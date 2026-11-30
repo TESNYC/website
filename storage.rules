@@ -1,0 +1,16 @@
+rules_version = '2';
+// Command Tower — Cloud Storage rules (v1, applied when Storage is enabled
+// after the Blaze upgrade). Documents/files live here; payroll truth stays
+// in the Google Sheet. V1: only the owner-admin can read/write. Staff
+// document access arrives with the Staff Portal phases.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isOwnerAdmin() {
+      return request.auth != null &&
+        request.auth.token.email == 'bismark@traveleventstaffing.com';
+    }
+    match /{allPaths=**} {
+      allow read, write: if isOwnerAdmin();
+    }
+  }
+}
