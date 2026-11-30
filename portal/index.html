@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Shifts — Travel Event Staffing</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="../tower/tower.css">
+</head>
+<body class="locked">
+<header>
+  <h1>⬢ MY SHIFTS</h1>
+  <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
+</header>
+<div id="authGate" class="notice">🔒 <strong>Staff only.</strong> Sign in above with your Google account to see your shifts, hours, and what you're owed. Nothing on this page is visible until you do.</div>
+<main id="pageMain">
+  <div class="notice" id="portalNotice">Loading your shifts…</div>
+
+  <div class="stats">
+    <div class="stat"><div class="label">Owed to Me</div><div class="value" id="pOwed">—</div><div class="sub">unpaid shifts (yellow rows)</div></div>
+    <div class="stat"><div class="label">Hours — This Month</div><div class="value" id="pHours">—</div><div class="sub" id="pHoursSub">—</div></div>
+    <div class="stat"><div class="label">My Shifts</div><div class="value" id="pCount">—</div><div class="sub">this year</div></div>
+  </div>
+
+  <div class="panel">
+    <h2 id="pTitle">My Shifts</h2>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Date</th><th>Event</th><th>Job</th><th>Time</th><th>Hours</th><th>Rate</th><th>Pay</th><th>Expenses</th><th>Total</th><th>Status</th></tr></thead>
+      <tbody id="pBody"><tr><td colspan="10">Loading…</td></tr></tbody>
+    </table></div>
+  </div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="../tower/firebase-config.js"></script>
+<script src="../tower/sync.js"></script>
+<script src="../tower/auth.js"></script>
+<script src="portal.js"></script>
+</body>
+</html>

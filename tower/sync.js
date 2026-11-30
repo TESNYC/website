@@ -66,6 +66,17 @@ const TowerSync = {
     const saved = localStorage.getItem("tes-tower-demo-shifts");
     return saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(SAMPLE_SHIFTS));
   },
+  async loadMyShifts(){
+    // Staff Portal: the endpoint returns ONLY the signed-in staffer's rows
+    // (their email must be linked in the sheet's "Staff Logins" tab).
+    const token = await this._token();
+    if (!token) throw new Error("Sign in first.");
+    const r = await fetch(SYNC.endpoint + "?action=myshifts&tab=" + encodeURIComponent(SYNC.yearTab) + "&token=" + encodeURIComponent(token));
+    if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
+    const data = await r.json();
+    if (data && data.error) throw new Error("Sync endpoint: " + data.error + (data.detail ? " — " + data.detail : ""));
+    return data; // {linked, admin?, name?, shifts:[...]}
+  },
   async saveShift(shift){
     if (SYNC.mode === "live") {
       const token = await this._token();

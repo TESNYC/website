@@ -108,10 +108,42 @@ function readShifts_(tabName) {
   return out;
 }
 
+function staffLoginFor_(email) {
+  // Staff Portal logins live in the "Staff Logins" tab of Master Hours
+  // (Email | Last | First) — Bismark controls who is linked, in the sheet.
+  // The tab is created (headers only) the first time a staff login checks in.
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Staff Logins");
+  if (!sh) {
+    sh = ss.insertSheet("Staff Logins");
+    sh.getRange(1, 1, 1, 3).setValues([["Email", "Last", "First"]]);
+    return null;
+  }
+  var vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) {
+    if (String(vals[i][0] || "").toLowerCase() === email) {
+      return { last: String(vals[i][1] || ""), first: String(vals[i][2] || "") };
+    }
+  }
+  return null;
+}
+
 function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
-    if (!verify_(p.token)) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
+    var email = verify_(p.token);
+    if (!email) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
+    if (p.action === "myshifts") {
+      // Staff Portal: a signed-in staffer gets ONLY their own rows. Admins
+      // are told to use the Command Tower instead.
+      if (ADMIN_EMAILS.indexOf(email) >= 0) return json_({ admin: true, linked: true, shifts: [] });
+      var who = staffLoginFor_(email);
+      if (!who) return json_({ linked: false, shifts: [] });
+      var mine = readShifts_(p.tab || "2026").filter(function (s) {
+        return s.last.toLowerCase() === who.last.toLowerCase() && s.first.toLowerCase() === who.first.toLowerCase();
+      });
+      return json_({ linked: true, name: who.first + " " + who.last, shifts: mine });
+    }
     if (p.action === "shifts") return json_(readShifts_(p.tab || "2026"));
     if (p.action === "rates") {
       var ss = SpreadsheetApp.openById(SHEET_ID);

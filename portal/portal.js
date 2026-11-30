@@ -1,0 +1,58 @@
+/* Staff Portal — a staffer sees ONLY their own shifts, hours, and owed pay.
+ * The endpoint decides whose rows come back: the signed-in email must be
+ * linked to a staff name in Master Hours' "Staff Logins" tab. Admins are
+ * pointed to the Command Tower instead. */
+const money = n => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const isOwed = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
+let loaded = false;
+
+async function loadMine() {
+  const notice = document.getElementById("portalNotice");
+  notice.textContent = "Loading your shifts from Master Hours… (first load can take ~15 seconds while Google's script wakes up)";
+  try {
+    const data = await TowerSync.loadMyShifts();
+    loaded = true;
+    if (data.admin) {
+      notice.innerHTML = "You're signed in as the admin — staff see their own page here. Yours is the <a href='../tower/' style='color:var(--gold)'>Command Tower</a>.";
+      document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Admin account — use the Command Tower.</td></tr>";
+      return;
+    }
+    if (!data.linked) {
+      notice.textContent = "Your login isn't linked to a staff name yet. Once Bismark adds your email in Master Hours (Staff Logins tab), your shifts, hours, and owed pay appear here automatically.";
+      document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Not linked yet — see the note above.</td></tr>";
+      return;
+    }
+    const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
+    const owed = shifts.filter(isOwed);
+    const owedSum = owed.reduce((a, s) => a + shiftDaily(s), 0);
+    const now = new Date();
+    const thisMonth = shifts.filter(s => shiftDate(s).getMonth() === now.getMonth() && shiftDate(s).getFullYear() === now.getFullYear());
+    document.getElementById("pTitle").textContent = "My Shifts — " + (data.name || "");
+    document.getElementById("pOwed").textContent = money(owedSum);
+    document.getElementById("pHours").textContent = thisMonth.reduce((a, s) => a + (Number(s.hours) || 0), 0);
+    document.getElementById("pHoursSub").textContent = now.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    document.getElementById("pCount").textContent = shifts.length;
+    notice.textContent = owed.length
+      ? "Live from Master Hours For Staff — you have " + owed.length + " unpaid shift" + (owed.length === 1 ? "" : "s") + "."
+      : "Live from Master Hours For Staff — you're all paid up.";
+    document.getElementById("pBody").innerHTML = shifts.length ? shifts.map(s =>
+      `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>` +
+      `<td>${s.event}</td><td>${s.job}</td><td>${s.start} – ${s.end}</td><td>${s.hours}</td>` +
+      `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
+      `<td>${money(shiftDaily(s))}</td>` +
+      `<td>${isOwed(s) ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
+      : "<tr><td colspan='10'>No shifts on file yet this year.</td></tr>";
+  } catch (e) {
+    notice.textContent = "Could not load your shifts: " + e.message;
+  }
+}
+
+/* Called by auth.js whenever sign-in state changes. */
+window.towerOnAuth = function (user) {
+  if (user && !loaded) loadMine();
+};
+
+(async function init() {
+  if (window.TowerAuth) await window.TowerAuth.ready;
+  if (window.TowerAuth && window.TowerAuth.user && !loaded) loadMine();
+})();
