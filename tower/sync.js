@@ -193,6 +193,9 @@ window.TZHelp = (() => {
     } catch (e) { return ""; }
   }
   function range(s, boss){
+    // Staff never see time zones at all — just their local time, plain.
+    // Zone labels and the ET conversion are Bismark's tools, Tower only.
+    if (!boss) return (s ? s.start + " – " + s.end : "");
     if (!s || !s.tz) return (s ? s.start + " – " + s.end : "");
     const sm = parseMins(s.start), em = parseMins(s.end);
     if (sm == null || em == null) return s.start + " – " + s.end;
