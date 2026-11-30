@@ -107,5 +107,34 @@ const TowerSync = {
     const data = await r.json();
     if (data && data.error) throw new Error("Sync endpoint: " + data.error + (data.detail ? " — " + data.detail : ""));
     return data; // {marked, paidDate, name, remainingOwed}
+  },
+  async _post(body){
+    const token = await this._token();
+    if (!token) throw new Error("Sign in first.");
+    const r = await fetch(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"text/plain"},
+      body: JSON.stringify(Object.assign({token, tab: SYNC.yearTab}, body))});
+    if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
+    const data = await r.json();
+    if (data && data.error) throw new Error("Sync endpoint: " + data.error + (data.detail ? " — " + data.detail : ""));
+    return data;
+  },
+  async _get(params){
+    const token = await this._token();
+    if (!token) throw new Error("Sign in first.");
+    const qs = Object.keys(params).map(k => k + "=" + encodeURIComponent(params[k])).join("&");
+    const r = await fetch(SYNC.endpoint + "?" + qs + "&token=" + encodeURIComponent(token));
+    if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
+    const data = await r.json();
+    if (data && data.error) throw new Error("Sync endpoint: " + data.error + (data.detail ? " — " + data.detail : ""));
+    return data;
+  },
+  async submitExpense(payload){
+    // Staff: {shiftId, date, amount, reason, note, fileName, fileMime, fileData}
+    return this._post(Object.assign({action:"submitExpense"}, payload));
+  },
+  async loadMyExpenses(){ return this._get({action:"myexpenses"}); },
+  async loadPendingExpenses(){ return this._get({action:"pendingExpenses"}); },
+  async reviewExpense(row, approve){
+    return this._post({action: approve ? "approveExpense" : "rejectExpense", row});
   }
 };

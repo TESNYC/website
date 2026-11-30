@@ -28,6 +28,7 @@ async function loadMine() {
       return;
     }
     const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
+    setupExpenses(shifts);
     const owed = shifts.filter(isOwed);
     const owedSum = owed.reduce((a, s) => a + shiftDaily(s), 0);
     const now = new Date();
@@ -51,6 +52,93 @@ async function loadMine() {
     notice.textContent = "Could not load your shifts: " + e.message;
   }
 }
+
+/* ---------- Expenses: submit against my own shifts + my submissions ---------- */
+function setupExpenses(shifts) {
+  const panel = document.getElementById("expensePanel");
+  if (!panel || !shifts.length) return;
+  panel.style.display = "";
+  document.getElementById("myExpPanel").style.display = "";
+  const sel = document.getElementById("exShift");
+  sel.innerHTML = shifts.map(s =>
+    `<option value="${s.shiftId}">${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} — ${s.event} — ${s.job}</option>`).join("");
+  const setDate = () => {
+    const s = shifts.find(x => x.shiftId === sel.value);
+    if (s) document.getElementById("exDate").value = shiftDate(s).toISOString().slice(0, 10);
+  };
+  sel.addEventListener("change", setDate);
+  setDate();
+  loadMyExpenses();
+}
+
+async function loadMyExpenses() {
+  const body = document.getElementById("exBody");
+  if (!body) return;
+  try {
+    const rows = await TowerSync.loadMyExpenses();
+    body.innerHTML = rows.length ? rows.map(r =>
+      `<tr><td>${r.date}</td><td>${r.event}</td><td>${money(r.amount)}</td><td>${r.reason}</td>` +
+      `<td>${r.status === "Pending" ? '<span style="color:var(--gold)">Pending approval</span>' : r.status}</td>` +
+      `<td>${r.receipt ? '<a href="' + r.receipt + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("")
+      : "<tr><td colspan='6'>No expenses submitted yet.</td></tr>";
+  } catch (e) {
+    body.innerHTML = "<tr><td colspan='6'>Could not load: " + e.message + "</td></tr>";
+  }
+}
+
+function fileToPayload(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve({});
+    const done = (dataUrl, name, mime) => resolve({ fileData: String(dataUrl).split(",")[1] || "", fileName: name, fileMime: mime });
+    if (file.type.indexOf("image/") === 0 && file.size > 2500000) {
+      // Downscale big phone photos so the upload stays fast and reliable.
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        done(c.toDataURL("image/jpeg", 0.82), file.name.replace(/\.[^.]+$/, "") + ".jpg", "image/jpeg");
+      };
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
+    } else {
+      const r = new FileReader();
+      r.onload = () => done(r.result, file.name, file.type || "");
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    }
+  });
+}
+
+document.getElementById("expenseForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target, msg = document.getElementById("exMsg"), btn = document.getElementById("exSubmit");
+  const amount = Number(f.amount.value);
+  if (!f.shiftId.value) { msg.textContent = "Pick the shift this expense belongs to."; return; }
+  if (!(amount > 0)) { msg.textContent = "Enter an amount above $0."; return; }
+  btn.disabled = true; msg.textContent = "Sending…";
+  try {
+    const file = document.getElementById("exFile").files[0];
+    const payload = await fileToPayload(file);
+    const res = await TowerSync.submitExpense(Object.assign({
+      shiftId: f.shiftId.value, date: f.date.value, amount,
+      reason: f.reason.value, note: f.note.value.trim()
+    }, payload));
+    msg.textContent = res.status === "Posted"
+      ? "✓ Posted — " + money(amount) + " added to that shift's expenses."
+      : "✓ Submitted — " + money(amount) + " is waiting on Bismark's approval. Once approved it's added to that shift's expenses.";
+    msg.style.color = "#7fc97f";
+    f.amount.value = ""; f.note.value = ""; document.getElementById("exFile").value = "";
+    loadMyExpenses();
+    if (res.status === "Posted") loadMine();
+  } catch (e) {
+    msg.textContent = "Could not submit: " + e.message;
+    msg.style.color = "var(--red)";
+  }
+  btn.disabled = false;
+});
 
 /* Called by auth.js whenever sign-in state changes. One login door, three
  * landings: Bismark (admin) is routed straight to his Command Tower;

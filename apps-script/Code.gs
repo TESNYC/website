@@ -7,6 +7,16 @@
  *   GET  ?action=rates&token=<Firebase ID token>           -> [staff, ...]
  *   POST {action:"saveShift", token, tab, shift}           -> saved row, read back
  *   POST {action:"markPaid", token, tab, last, first}      -> {marked, paidDate}
+ *   POST {action:"submitExpense", token, tab, shiftId, date, amount,
+ *         reason, note, fileName, fileMime, fileData(base64)} -> {status,...}
+ *        Staff (approved, own shifts only): receipt file goes to Drive
+ *        folder "Receipts"/<year>, named YYYY-MM-DD_Last-First_Event_$Amt;
+ *        the submission is logged in the "Expense Submissions" tab.
+ *        EXPENSE_AUTO_POST=false: status starts "Pending" and the amount
+ *        reaches the shift's Expenses cell only when Bismark approves.
+ *   POST {action:"approveExpense"|"rejectExpense", token, row} (admin)
+ *   GET  ?action=myexpenses&token=...    -> the caller's submissions
+ *   GET  ?action=pendingExpenses&token=  -> Pending submissions (admin)
  *        Sets today's Paid date and clears the yellow highlight on every
  *        owed row for that person (the one write that changes row color,
  *        and only at Bismark's tap in the Tower after paying at the bank).
@@ -36,6 +46,7 @@ var FIREBASE_API_KEY = "AIzaSyDkQXokcJGmqQgs6i9gW6aHvPmIBsUZwv8";
 var ADMIN_EMAILS = ["bismark@traveleventstaffing.com"];
 var VERIFY_DEBUG = "";
 var YELLOW = "#fff2cc";
+var EXPENSE_AUTO_POST = false; // true = staff submissions post to the shift's Expenses cell immediately
 var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 
 function json_(obj) {
@@ -143,6 +154,60 @@ function staffRecordFor_(email) {
   return null;
 }
 
+/* ---------- Staff expenses & receipts ---------- */
+
+function expenseLog_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Expense Submissions");
+  if (!sh) {
+    sh = ss.insertSheet("Expense Submissions");
+    sh.getRange(1, 1, 1, 13).setValues([["Timestamp", "Email", "Last", "First", "Date", "Event", "Shift ID", "Tab", "Amount", "Reason", "Note", "Receipt", "Status"]]);
+  }
+  return sh;
+}
+
+function readExpenseLog_() {
+  var sh = expenseLog_();
+  var vals = sh.getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < vals.length; i++) {
+    var r = vals[i];
+    if (!r[1] && !r[6]) continue;
+    out.push({ row: i + 1, timestamp: fmtDate_(r[0]), email: String(r[1] || ""), last: String(r[2] || ""), first: String(r[3] || ""),
+      date: String(r[4] || ""), event: String(r[5] || ""), shiftId: String(r[6] || ""), tab: String(r[7] || "2026"),
+      amount: num_(r[8]), reason: String(r[9] || ""), note: String(r[10] || ""), receipt: String(r[11] || ""), status: String(r[12] || "") });
+  }
+  return out;
+}
+
+function receiptsFolder_(year) {
+  var it = DriveApp.getFoldersByName("Receipts");
+  var root = it.hasNext() ? it.next() : DriveApp.createFolder("Receipts");
+  var sub = root.getFoldersByName(String(year));
+  return sub.hasNext() ? sub.next() : root.createFolder(String(year));
+}
+
+function findShiftRowById_(sh, shiftId) {
+  var lastRow = sh.getLastRow();
+  if (lastRow < 2) return 0;
+  var ids = sh.getRange(2, 18, lastRow - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(shiftId)) return i + 2;
+  return 0;
+}
+
+function addToShiftExpenses_(tab, shiftId, amount) {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(tab);
+  if (!sh) throw new Error("Tab not found: " + tab);
+  var row = findShiftRowById_(sh, shiftId);
+  if (!row) throw new Error("Shift not found: " + shiftId);
+  var cell = sh.getRange(row, 13); // Expenses (input column M)
+  var now = num_(cell.getValue()) + amount;
+  cell.setValue(now);
+  SpreadsheetApp.flush();
+  return now;
+}
+
 function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
@@ -161,7 +226,16 @@ function doGet(e) {
       });
       return json_({ approved: true, linked: true, name: rec.first + " " + rec.last, shifts: mine });
     }
+    if (p.action === "myexpenses") {
+      // A staffer's own expense submissions (any status), newest first.
+      var mineExp = readExpenseLog_().filter(function (x) { return x.email.toLowerCase() === email; });
+      mineExp.reverse();
+      return json_(mineExp.slice(0, 50));
+    }
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
+    if (p.action === "pendingExpenses") {
+      return json_(readExpenseLog_().filter(function (x) { return x.status === "Pending"; }));
+    }
     if (p.action === "shifts") return json_(readShifts_(p.tab || "2026"));
     if (p.action === "rates") {
       var ss = SpreadsheetApp.openById(SHEET_ID);
@@ -185,7 +259,67 @@ function doPost(e) {
     var body = JSON.parse(e.postData.contents);
     var email = verify_(body.token);
     if (!email) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
+    if (body.action === "submitExpense") {
+      // Staff submit against their OWN shifts only; name comes from the
+      // Staff Logins record, never from the request body.
+      var isBoss = ADMIN_EMAILS.indexOf(email) >= 0;
+      var recE = staffRecordFor_(email);
+      if (!isBoss && (!recE || String(recE.status).toLowerCase() !== "approved")) {
+        return json_({ error: "unauthorized", detail: "account not approved for expense submissions" });
+      }
+      var eLast = isBoss ? String(body.last || "") : recE.last;
+      var eFirst = isBoss ? String(body.first || "") : recE.first;
+      var eTab = body.tab || "2026";
+      var ssE = SpreadsheetApp.openById(SHEET_ID);
+      var shE = ssE.getSheetByName(eTab);
+      if (!shE) throw new Error("Tab not found: " + eTab);
+      var sRow = findShiftRowById_(shE, body.shiftId || "");
+      if (!sRow) throw new Error("Shift not found: " + (body.shiftId || ""));
+      var sVals = shE.getRange(sRow, 1, 1, 18).getValues()[0];
+      if (!isBoss && (String(sVals[0]).toLowerCase() !== eLast.toLowerCase() || String(sVals[1]).toLowerCase() !== eFirst.toLowerCase())) {
+        throw new Error("That shift belongs to someone else.");
+      }
+      var amount = num_(body.amount);
+      if (!(amount > 0)) throw new Error("Amount must be more than 0.");
+      var eDate = String(body.date || fmtDate_(new Date()));
+      var eEvent = String(sVals[5] || "");
+      var receiptUrl = "";
+      if (body.fileData) {
+        var ext = "bin";
+        var fn = String(body.fileName || "");
+        var dot = fn.lastIndexOf(".");
+        if (dot > 0) ext = fn.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
+        var safeEvent = eEvent.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, "_");
+        var fileName = eDate + "_" + eLast + "-" + eFirst + "_" + safeEvent + "_$" + amount.toFixed(2) + "." + ext;
+        var blob = Utilities.newBlob(Utilities.base64Decode(body.fileData), body.fileMime || "application/octet-stream", fileName);
+        var savedFile = receiptsFolder_(eDate.slice(0, 4)).createFile(blob);
+        receiptUrl = savedFile.getUrl();
+      }
+      var status = EXPENSE_AUTO_POST ? "Posted" : "Pending";
+      expenseLog_().appendRow([new Date(), email, eLast, eFirst, eDate, eEvent, String(body.shiftId || ""), eTab, amount, String(body.reason || ""), String(body.note || ""), receiptUrl, status]);
+      SpreadsheetApp.flush();
+      var expensesNow = null;
+      if (EXPENSE_AUTO_POST) expensesNow = addToShiftExpenses_(eTab, String(body.shiftId || ""), amount);
+      return json_({ ok: true, status: status, receipt: receiptUrl, expensesNow: expensesNow });
+    }
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
+    if (body.action === "approveExpense" || body.action === "rejectExpense") {
+      var logSh = expenseLog_();
+      var aRow = Number(body.row);
+      if (!aRow || aRow < 2) throw new Error("Bad submission row.");
+      var aVals = logSh.getRange(aRow, 1, 1, 13).getValues()[0];
+      if (String(aVals[12] || "") !== "Pending") throw new Error("That submission is already " + (aVals[12] || "processed") + ".");
+      var todayA = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+      if (body.action === "rejectExpense") {
+        logSh.getRange(aRow, 13).setValue("Rejected " + todayA);
+        SpreadsheetApp.flush();
+        return json_({ ok: true, status: "Rejected " + todayA });
+      }
+      var newExp = addToShiftExpenses_(String(aVals[7] || "2026"), String(aVals[6] || ""), num_(aVals[8]));
+      logSh.getRange(aRow, 13).setValue("Approved " + todayA);
+      SpreadsheetApp.flush();
+      return json_({ ok: true, status: "Approved " + todayA, expensesNow: newExp });
+    }
     if (body.action === "markPaid") {
       var last = String(body.last || "").toLowerCase(), first = String(body.first || "").toLowerCase();
       if (!last || !first) throw new Error("markPaid needs last and first name");

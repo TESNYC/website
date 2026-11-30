@@ -29,6 +29,7 @@ window.towerOnAuth = function(user){
   // is the admin's homepage only.
   if (user && (user.email || "").toLowerCase() !== "bismark@traveleventstaffing.com") { location.replace("../portal/"); return; }
   if (SYNC.mode === "live" && user && !dataLoaded) loadData();
+  if (SYNC.mode === "live" && user && !expLoaded) { expLoaded = true; loadExpenses(); }
   if (SYNC.mode === "live" && !user) {
     dataLoaded = false; SHIFTS = []; render();
     const n = document.getElementById("authNotice");
@@ -127,6 +128,51 @@ async function onSave(e){
     resetForm(); render();
   } catch(err){ document.getElementById("saveMsg").textContent = "Save failed: " + err.message; }
 }
+
+/* ---------- Expense review: staff submissions waiting on approval ---------- */
+let expLoaded = false;
+async function loadExpenses(){
+  const body = document.getElementById("expBody");
+  try {
+    const rows = await TowerSync.loadPendingExpenses();
+    document.getElementById("expCount").textContent = rows.length ? "(" + rows.length + " waiting)" : "";
+    body.innerHTML = rows.length ? rows.map(r =>
+      `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${r.date}</td><td>${r.event}</td>` +
+      `<td><strong>${money(r.amount)}</strong></td><td>${r.reason}</td><td>${r.note || ""}</td>` +
+      `<td>${r.receipt ? '<a href="' + r.receipt + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td>` +
+      `<td style="white-space:nowrap"><button class="small exp-approve" data-row="${r.row}">Approve</button> ` +
+      `<button class="small ghost exp-reject" data-row="${r.row}">Reject</button></td></tr>`).join("")
+      : '<tr><td colspan="8" style="color:#b8b8b8">Nothing waiting — all caught up.</td></tr>';
+  } catch(e) {
+    body.innerHTML = '<tr><td colspan="8">Could not load expenses: ' + e.message + '</td></tr>';
+  }
+}
+document.getElementById("expBody").addEventListener("click", async ev => {
+  const btn = ev.target.closest(".exp-approve, .exp-reject");
+  if (!btn) return;
+  const approve = btn.classList.contains("exp-approve");
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = "1";
+    const orig = btn.textContent;
+    btn.textContent = approve ? "Tap again to approve" : "Tap again to reject";
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = orig; } }, 6000);
+    return;
+  }
+  btn.disabled = true; btn.textContent = approve ? "Approving…" : "Rejecting…";
+  try {
+    const res = await TowerSync.reviewExpense(Number(btn.dataset.row), approve);
+    document.getElementById("expMsg").textContent = approve
+      ? "✓ Approved — posted to the shift's expenses (now " + money(res.expensesNow) + "). Totals updated."
+      : "✓ Rejected — nothing was posted.";
+    document.getElementById("expMsg").style.color = "#7fc97f";
+    loadExpenses();
+    if (approve) { dataLoaded = false; loadData(); }
+  } catch(e) {
+    document.getElementById("expMsg").textContent = "Could not " + (approve ? "approve" : "reject") + ": " + e.message;
+    document.getElementById("expMsg").style.color = "#e06c5c";
+    btn.disabled = false; delete btn.dataset.armed; btn.textContent = approve ? "Approve" : "Reject";
+  }
+});
 
 /* Weather — Open-Meteo, free, no API key */
 const WX_CODES = {0:"Clear",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Fog",51:"Light drizzle",53:"Drizzle",55:"Drizzle",61:"Light rain",63:"Rain",65:"Heavy rain",71:"Light snow",73:"Snow",75:"Heavy snow",80:"Showers",81:"Showers",82:"Heavy showers",95:"Thunderstorm",96:"Thunderstorm + hail",99:"Thunderstorm + hail"};

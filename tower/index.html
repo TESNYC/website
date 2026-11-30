@@ -76,6 +76,16 @@
   </div>
 
   <div class="panel">
+    <h2>🧾 Expenses to Review <span id="expCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Staff expense submissions waiting on you. <strong>Approve</strong> posts the amount to that shift's expenses in Master Hours — it flows into what we owe them. Receipts are filed in Drive → Receipts for taxes.</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Staff</th><th>Date</th><th>Event</th><th>Amount</th><th>Reason</th><th>Note</th><th>Receipt</th><th></th></tr></thead>
+      <tbody id="expBody"><tr><td colspan="8">Loading…</td></tr></tbody>
+    </table></div>
+    <p id="expMsg" style="margin-top:8px"></p>
+  </div>
+
+  <div class="panel">
     <h2>💵 Payroll by Person (all shifts in sheet)</h2>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Staff</th><th>Shifts</th><th>Hours</th><th>Paid</th><th>Owed</th></tr></thead>
