@@ -22,6 +22,7 @@ td{padding:8px 6px;border-bottom:1px solid #1f1f1f;vertical-align:top}
 tr:hover td{background:#1b1b1b}
 tr.unpaid td .owed{color:var(--red);font-weight:bold}
 .paid-tag{color:var(--green);font-size:.8rem}
+.sched-tag{color:var(--gold-light);font-size:.8rem}
 button,.btn{background:var(--gold-grad);color:#fff;border:0;padding:9px 16px;border-radius:6px;font-weight:700;cursor:pointer;font-size:.9rem}
 button.ghost{background:rgba(0,0,0,.35);color:var(--gold);border:1px solid var(--gold)}
 button.small{padding:5px 10px;font-size:.8rem}

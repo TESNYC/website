@@ -209,3 +209,20 @@ window.TZHelp = (() => {
   }
   return { range };
 })();
+
+/* ---------- Shift status ----------
+ * Three states, matching Bismark's flow: a shift he creates is Scheduled
+ * until the work is approved (row turns yellow = Owed), then Paid once he
+ * marks it paid. Before this, anything not yellow defaulted to "Paid" —
+ * including jobs that hadn't happened yet. */
+window.ShiftStatus = (s) => {
+  if (!s) return "Paid";
+  if (s.paidDate) return "Paid";
+  const owed = (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
+  if (owed) return "Owed";
+  const M = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  const d = new Date(Number(s.year), M.indexOf(s.month), Number(s.day));
+  const n = new Date();
+  const today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  return d >= today ? "Scheduled" : "Paid";
+};

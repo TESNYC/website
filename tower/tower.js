@@ -89,7 +89,7 @@ function render(){
     `<tr class="${isOwed(s)?"unpaid":""}"><td><strong>${s.first} ${s.last}</strong></td><td>${s.event}</td><td>${s.job}</td>
      <td>${TZHelp.range(s, true)}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
      <td class="owed">${money(shiftDaily(s))}</td>
-     <td>${isOwed(s) ? 'Owed (yellow)' : '<span class="paid-tag">Paid '+ (s.paidDate||"") +'</span>'}</td>
+     <td>${ShiftStatus(s) === "Owed" ? 'Owed (yellow)' : ShiftStatus(s) === "Scheduled" ? '<span class="sched-tag">Scheduled</span>' : '<span class="paid-tag">Paid '+ (s.paidDate||"") +'</span>'}</td>
      <td><button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`).join("")
     : '<tr><td colspan="9" style="color:#b8b8b8">No shifts on this date.</td></tr>';
 
@@ -100,7 +100,7 @@ function render(){
   const byPerson = {};
   SHIFTS.forEach(s => { const k = s.first+" "+s.last; byPerson[k] = byPerson[k] || {n:0,h:0,paid:0,owed:0};
     byPerson[k].n++; byPerson[k].h += Number(s.hours)||0;
-    if (isOwed(s)) byPerson[k].owed += shiftDaily(s); else byPerson[k].paid += shiftDaily(s); });
+    if (isOwed(s)) byPerson[k].owed += shiftDaily(s); else if (ShiftStatus(s) === "Paid") byPerson[k].paid += shiftDaily(s); });
   maybeAutoView();
   if (!saLoaded) { saLoaded = true; loadStaffAccounts(); }
   document.getElementById("payBody").innerHTML = Object.keys(byPerson).sort().map(k => { const p = byPerson[k];
@@ -329,7 +329,7 @@ async function loadStaffView(){
           `<td>${s.event}</td><td>${s.job}</td><td>${TZHelp.range(s, true)}</td><td>${s.hours}</td>` +
           `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
           `<td>${money(shiftDaily(s))}</td>` +
-          `<td>${isOwed(s) ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
+          `<td>${ShiftStatus(s) === "Owed" ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : ShiftStatus(s) === "Scheduled" ? '<span style="color:#b8b8b8">Scheduled</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
         : '<tr><td colspan="10">No shifts on file this year.</td></tr>'}</tbody>
       </table></div>` +
       (expRows ? `<h3 style="margin:16px 0 8px">Their Expense Submissions</h3>

@@ -48,7 +48,7 @@ async function loadMine() {
       `<td>${s.event}</td><td>${s.job}</td><td>${TZHelp.range(s, false)}</td><td>${s.hours}</td>` +
       `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
       `<td>${money(shiftDaily(s))}</td>` +
-      `<td>${isOwed(s) ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
+      `<td>${ShiftStatus(s) === "Owed" ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : ShiftStatus(s) === "Scheduled" ? '<span style="color:#b8b8b8">Scheduled</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
       : "<tr><td colspan='10'>No shifts on file yet this year.</td></tr>";
   } catch (e) {
     notice.textContent = "Could not load your shifts: " + e.message;
