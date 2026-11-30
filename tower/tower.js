@@ -8,15 +8,36 @@ function selectedDay(){ const v = document.getElementById("dayPick").value; retu
 function setDay(offset){ const d = new Date(); d.setDate(d.getDate()+offset);
   document.getElementById("dayPick").value = d.toISOString().slice(0,10); render(); }
 
+let dataLoaded = false;
+async function loadData(){
+  try { SHIFTS = await TowerSync.loadShifts(); dataLoaded = true; }
+  catch(e){ SHIFTS = []; if (SYNC.mode === "live") alert("Could not load shifts: " + e.message); }
+  render();
+}
+/* Called by auth.js whenever sign-in state changes. */
+window.towerOnAuth = function(user){
+  if (SYNC.mode === "live" && user && !dataLoaded) loadData();
+  if (SYNC.mode === "live" && !user) { dataLoaded = false; SHIFTS = []; render(); }
+};
+
 async function init(){
   const badge = document.getElementById("modeBadge");
   badge.textContent = SYNC.mode === "live" ? "● LIVE — synced to Master Hours" : "● DEMO — sample data";
   if (SYNC.mode !== "live") badge.classList.add("demo");
+  const notice = document.getElementById("authNotice");
+  if (notice) notice.textContent = SYNC.mode === "live"
+    ? "LIVE — shifts and payroll below are read from Master Hours For Staff. Sign in with an admin account to load them; saving a shift writes back to the sheet."
+    : "Preview build — DEMO mode with sample rows only. The live sync endpoint is being connected; do not use this page for real payroll until the badge says LIVE.";
   document.getElementById("dayPick").value = new Date().toISOString().slice(0,10);
   document.getElementById("dayPick").addEventListener("change", render);
   document.getElementById("shiftForm").addEventListener("submit", onSave);
-  try { SHIFTS = await TowerSync.loadShifts(); } catch(e){ SHIFTS = []; alert("Could not load shifts: " + e.message); }
-  render(); loadWeather();
+  if (SYNC.mode === "live") {
+    if (window.TowerAuth) await window.TowerAuth.ready;
+    if (window.TowerAuth && window.TowerAuth.user) await loadData(); else render();
+  } else {
+    await loadData();
+  }
+  loadWeather();
 }
 
 function render(){

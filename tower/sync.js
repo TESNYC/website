@@ -9,9 +9,10 @@
  *  - "demo": built-in sample rows + browser-local edits. Used until the live
  *    endpoint is connected. The header badge shows DEMO so it can never be
  *    mistaken for real payroll.
- *  - "live": talks to SYNC.endpoint — a small web endpoint (Firebase Cloud
- *    Function on Blaze, or an Apps Script web app) that reads/writes the
- *    sheet with the Sheets API. Contract: see docs/SYNC-CONTRACT.md.
+ *  - "live": talks to SYNC.endpoint — an Apps Script web app
+ *    (apps-script/Code.gs in this repo) that reads/writes the sheet.
+ *    Every call carries a Firebase ID token; the endpoint verifies it
+ *    server-side and only serves admins. Contract: docs/SYNC-CONTRACT.md.
  *
  * Sheet columns (2026 tab, A..R):
  * Last, First, Month, Day, Year, Event, Start, End, Job, Hours, Pay Rate,
@@ -40,29 +41,42 @@ const SAMPLE_SHIFTS = [
   {shiftId:"DEMO-003",last:"Anvarov",first:"Shock",month:"October",day:8,year:2026,event:"Crystal Symphony",start:"8:00 AM",end:"5:00 PM",job:"Hospitality",hours:9,rate:60,expenses:50,balanceToMin:0,paidDate:"2026-10-20",owed:false,city:"Boston"}
 ];
 
-function shiftTotal(s){ return (Number(s.hours)||0)*(Number(s.rate)||0)+(Number(s.balanceToMin)||0); }
-function shiftDaily(s){ return shiftTotal(s)+(Number(s.expenses)||0); }
+function shiftTotal(s){ if (typeof s.total === "number" && s.total) return s.total; return (Number(s.hours)||0)*(Number(s.rate)||0)+(Number(s.balanceToMin)||0); }
+function shiftDaily(s){ if (typeof s.dailyTotal === "number" && s.dailyTotal) return s.dailyTotal; return shiftTotal(s)+(Number(s.expenses)||0); }
 function shiftDate(s){
   const m = ["January","February","March","April","May","June","July","August","September","October","November","December"].indexOf(s.month);
   return new Date(Number(s.year), m < 0 ? 0 : m, Number(s.day));
 }
 
 const TowerSync = {
+  async _token(){
+    if (window.TowerAuth) { await window.TowerAuth.ready; return await window.TowerAuth.getIdToken(); }
+    return "";
+  },
   async loadShifts(){
     if (SYNC.mode === "live") {
-      const r = await fetch(SYNC.endpoint + "?action=shifts&tab=" + encodeURIComponent(SYNC.yearTab));
+      const token = await this._token();
+      if (!token) throw new Error("Sign in first — live payroll only loads for a signed-in admin.");
+      const r = await fetch(SYNC.endpoint + "?action=shifts&tab=" + encodeURIComponent(SYNC.yearTab) + "&token=" + encodeURIComponent(token));
       if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
-      return await r.json();
+      const data = await r.json();
+      if (data && data.error) throw new Error("Sync endpoint: " + data.error);
+      return data;
     }
     const saved = localStorage.getItem("tes-tower-demo-shifts");
     return saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(SAMPLE_SHIFTS));
   },
   async saveShift(shift){
     if (SYNC.mode === "live") {
-      const r = await fetch(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({action:"saveShift", tab: SYNC.yearTab, shift})});
+      const token = await this._token();
+      if (!token) throw new Error("Sign in first.");
+      // text/plain keeps this a "simple request" (no CORS preflight) for Apps Script.
+      const r = await fetch(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"text/plain"},
+        body: JSON.stringify({action:"saveShift", token, tab: SYNC.yearTab, shift})});
       if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
-      return await r.json(); // endpoint returns the row read back from the sheet for verification
+      const data = await r.json();
+      if (data && data.error) throw new Error("Sync endpoint: " + data.error);
+      return data; // endpoint returns the row read back from the sheet for verification
     }
     const all = await this.loadShifts();
     const i = all.findIndex(s => s.shiftId === shift.shiftId);
