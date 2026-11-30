@@ -22,7 +22,10 @@ async function init(){
 function render(){
   const day = selectedDay();
   const todays = SHIFTS.filter(s => sameDay(shiftDate(s), day));
-  const unpaid = SHIFTS.filter(s => !s.paidDate);
+  /* Owed = yellow-highlighted row in Master Hours. Live rows carry `owed`;
+     fall back to "no paid date" only for rows that don't carry the flag. */
+  const isOwed = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
+  const unpaid = SHIFTS.filter(isOwed);
   const owed = unpaid.reduce((a,s) => a + shiftDaily(s), 0);
   document.getElementById("statOwed").textContent = money(owed);
   document.getElementById("statOwedSub").textContent = unpaid.length + " unpaid shift" + (unpaid.length===1?"":"s");
@@ -35,17 +38,17 @@ function render(){
 
   const body = document.getElementById("crewBody");
   body.innerHTML = todays.length ? todays.map(s =>
-    `<tr class="${s.paidDate?"":"unpaid"}"><td><strong>${s.first} ${s.last}</strong></td><td>${s.event}</td><td>${s.job}</td>
+    `<tr class="${isOwed(s)?"unpaid":""}"><td><strong>${s.first} ${s.last}</strong></td><td>${s.event}</td><td>${s.job}</td>
      <td>${s.start} – ${s.end}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
      <td class="owed">${money(shiftDaily(s))}</td>
-     <td>${s.paidDate ? '<span class="paid-tag">Paid '+s.paidDate+'</span>' : 'Unpaid'}</td>
+     <td>${isOwed(s) ? 'Owed (yellow)' : '<span class="paid-tag">Paid '+ (s.paidDate||"") +'</span>'}</td>
      <td><button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`).join("")
     : '<tr><td colspan="9" style="color:#b8b8b8">No shifts on this date.</td></tr>';
 
   const byPerson = {};
   SHIFTS.forEach(s => { const k = s.first+" "+s.last; byPerson[k] = byPerson[k] || {n:0,h:0,paid:0,owed:0};
     byPerson[k].n++; byPerson[k].h += Number(s.hours)||0;
-    if (s.paidDate) byPerson[k].paid += shiftDaily(s); else byPerson[k].owed += shiftDaily(s); });
+    if (isOwed(s)) byPerson[k].owed += shiftDaily(s); else byPerson[k].paid += shiftDaily(s); });
   document.getElementById("payBody").innerHTML = Object.keys(byPerson).sort().map(k => { const p = byPerson[k];
     return `<tr><td><strong>${k}</strong></td><td>${p.n}</td><td>${p.h}</td><td>${money(p.paid)}</td><td style="color:${p.owed?'#e06c5c':'#7fc97f'};font-weight:bold">${money(p.owed)}</td></tr>`; }).join("");
 }

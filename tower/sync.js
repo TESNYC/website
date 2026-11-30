@@ -26,12 +26,18 @@ const SYNC = {
   yearTab: "2026"
 };
 
+/* OWED RULE (verified with Bismark 2026-11-29): in Master Hours, a shift is
+   OWED when its whole row is highlighted pale yellow (sheet color
+   rgb 1, 0.95, 0.8). The Paid date column alone does NOT decide it.
+   In live mode the endpoint returns "owed": true/false per row from the
+   row's background color. In demo mode the flag is set on the sample rows. */
+
 /* Sample rows mirror the real sheet's shape so the layout can be reviewed.
    They are NOT real payroll. Real rows load in live mode. */
 const SAMPLE_SHIFTS = [
-  {shiftId:"DEMO-001",last:"Barra",first:"Joseph",month:"November",day:11,year:2026,event:"UFC 322",start:"10:00 AM",end:"10:00 PM",job:"Airport Greeter JFK",hours:12,rate:30,expenses:0,balanceToMin:0,paidDate:"",city:"New York City"},
-  {shiftId:"DEMO-002",last:"Barra",first:"Joseph",month:"November",day:12,year:2026,event:"UFC 322",start:"10:00 AM",end:"11:00 PM",job:"Airport Greeter JFK",hours:13,rate:30,expenses:0,balanceToMin:0,paidDate:"",city:"New York City"},
-  {shiftId:"DEMO-003",last:"Anvarov",first:"Shock",month:"October",day:8,year:2026,event:"Crystal Symphony",start:"8:00 AM",end:"5:00 PM",job:"Hospitality",hours:9,rate:60,expenses:50,balanceToMin:0,paidDate:"2026-10-20",city:"Boston"}
+  {shiftId:"DEMO-001",last:"Barra",first:"Joseph",month:"November",day:11,year:2026,event:"UFC 322",start:"10:00 AM",end:"10:00 PM",job:"Airport Greeter JFK",hours:12,rate:30,expenses:0,balanceToMin:0,paidDate:"",owed:true,city:"New York City"},
+  {shiftId:"DEMO-002",last:"Barra",first:"Joseph",month:"November",day:12,year:2026,event:"UFC 322",start:"10:00 AM",end:"11:00 PM",job:"Airport Greeter JFK",hours:13,rate:30,expenses:0,balanceToMin:0,paidDate:"",owed:true,city:"New York City"},
+  {shiftId:"DEMO-003",last:"Anvarov",first:"Shock",month:"October",day:8,year:2026,event:"Crystal Symphony",start:"8:00 AM",end:"5:00 PM",job:"Hospitality",hours:9,rate:60,expenses:50,balanceToMin:0,paidDate:"2026-10-20",owed:false,city:"Boston"}
 ];
 
 function shiftTotal(s){ return (Number(s.hours)||0)*(Number(s.rate)||0)+(Number(s.balanceToMin)||0); }

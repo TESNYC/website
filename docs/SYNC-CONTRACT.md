@@ -54,6 +54,17 @@ Firestore keyed by Shift ID until/unless a City column is added to the sheet.
   The Tower displays the returned values — a save is only "verified" when
   the read-back matches.
 
+### Owed rule — YELLOW = OWED (verified 2026-11-29)
+A shift is **owed** when its entire row is highlighted pale yellow in the
+sheet (background rgb 1, 0.95, 0.8 — Google Sheets light yellow #FFF2CC
+family). The endpoint must read each row's background color and return
+`"owed": true/false`. The Paid date column does NOT decide owed status.
+Single orange/pink cells on some rows are cell-level flags, not row status.
+
+Snapshot at verification (2026 tab): 366 shift rows, 31 yellow rows,
+owed = $6,375.00 pay + $308.75 expenses = **$6,683.75** on the Daily Total
+basis. (For the Tower's headline number, sum Daily Total of yellow rows.)
+
 ### Conflict rule
 For money, the sheet wins. If the sheet row changed since the Tower loaded
 it, the endpoint returns the current sheet row and the Tower shows it
