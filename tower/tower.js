@@ -109,6 +109,7 @@ function render(){
     byPerson[k].n++; byPerson[k].h += Number(s.hours)||0;
     if (isOwed(s)) byPerson[k].owed += shiftDaily(s); else byPerson[k].paid += shiftDaily(s); });
   maybeAutoView();
+  if (!saLoaded) { saLoaded = true; loadStaffAccounts(); }
   document.getElementById("payBody").innerHTML = Object.keys(byPerson).sort().map(k => { const p = byPerson[k];
     return `<tr><td><strong>${k}</strong></td><td>${p.n}</td><td>${p.h}</td><td>${money(p.paid)}</td><td style="color:${p.owed?'#e06c5c':'#7fc97f'};font-weight:bold">${money(p.owed)}</td></tr>`; }).join("");
 }
@@ -250,6 +251,87 @@ function maybeAutoView(){
   } else if (vaTries++ < 8) {
     setTimeout(maybeAutoView, 1000);
   }
+}
+
+/* ---------- Staff Accounts: temporary-password logins ----------
+ * Creates REAL Firebase logins for approved Staff Logins rows on a
+ * secondary app instance, so Bismark's own admin session is never
+ * disturbed. Each created account is flagged Must Reset in Staff Logins:
+ * the staffer's first sign-in shows only the set-your-password screen.
+ * Temporary passwords are shown ONCE here — stored nowhere. */
+let SA_ROWS = [], SA_LAST_TEXT = "", saLoaded = false;
+function genTempPw(){
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  const buf = new Uint32Array(12);
+  crypto.getRandomValues(buf);
+  let s = "";
+  buf.forEach(n => { s += chars[n % chars.length]; });
+  return "TES-" + s.slice(0, 6) + "-" + s.slice(6);
+}
+async function loadStaffAccounts(){
+  const body = document.getElementById("saBody");
+  if (!body) return;
+  try {
+    SA_ROWS = await TowerSync.loadStaffLogins();
+    body.innerHTML = SA_ROWS.length ? SA_ROWS.map((r, i) =>
+      `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${r.email}</td><td>${r.role}</td><td>${r.status}</td>` +
+      `<td>${String(r.mustReset).toLowerCase() === "yes" ? '<span style="color:var(--red);font-weight:bold">Must reset</span>' : "—"}</td>` +
+      `<td>${String(r.status).toLowerCase() === "approved" ? `<button onclick="createOneAccount(${i})">Create Account</button>` : ""}</td></tr>`).join("")
+      : "<tr><td colspan='6'>No rows in Staff Logins yet — add staff emails there first.</td></tr>";
+  } catch (e) {
+    body.innerHTML = "<tr><td colspan='6'>Account tools activate with the next sync update (" + e.message + ").</td></tr>";
+  }
+}
+async function createAccountFor(row, password){
+  const seed = firebase.initializeApp(FIREBASE_CONFIG, "seed" + Date.now());
+  try {
+    await seed.auth().createUserWithEmailAndPassword(row.email, password);
+    await seed.auth().signOut();
+  } finally { try { await seed.delete(); } catch (e) {} }
+  let note = "";
+  try { await TowerSync.markTempPassword(row.email); }
+  catch (e) { note = " (account created; the must-reset flag lands with the next sync update)"; }
+  return note;
+}
+function showSaResult(lines, fails){
+  SA_LAST_TEXT = lines.join("\n");
+  let html = "";
+  if (lines.length) {
+    html += `<div style="border:1px solid var(--gold-deep);border-radius:12px;padding:12px">` +
+      `<p style="margin:0 0 8px"><strong>Save these now — shown once, stored nowhere.</strong></p>` +
+      lines.map(l => `<div style="font-family:monospace;margin:3px 0">${l}</div>`).join("") +
+      `<button style="margin-top:10px" onclick="copySaResults(this)">Copy All</button></div>`;
+  }
+  if (fails && fails.length) html += `<p style="color:var(--red)">${fails.join("<br>")}</p>`;
+  document.getElementById("saResults").innerHTML = html || "<p>Nothing to create.</p>";
+}
+function copySaResults(btn){
+  navigator.clipboard.writeText(SA_LAST_TEXT).then(() => { btn.textContent = "Copied ✓"; });
+}
+async function createOneAccount(i){
+  const row = SA_ROWS[i];
+  const shared = document.getElementById("saShared").value.trim();
+  const pw = shared || genTempPw();
+  try {
+    const note = await createAccountFor(row, pw);
+    showSaResult([`${row.first} ${row.last} — ${row.email} — ${pw}${note}`], []);
+    loadStaffAccounts();
+  } catch (e) {
+    showSaResult([], [`Could not create ${row.email}: ${e.message}`]);
+  }
+}
+async function createAllAccounts(){
+  const shared = document.getElementById("saShared").value.trim();
+  const targets = SA_ROWS.filter(r => String(r.status).toLowerCase() === "approved");
+  if (!targets.length) { showSaResult([], ["No approved staff rows yet."]); return; }
+  const lines = [], fails = [];
+  for (const row of targets) {
+    const pw = shared || genTempPw();
+    try { const note = await createAccountFor(row, pw); lines.push(`${row.first} ${row.last} — ${row.email} — ${pw}${note}`); }
+    catch (e) { fails.push(`${row.email}: ${e.message}`); }
+  }
+  showSaResult(lines, fails);
+  loadStaffAccounts();
 }
 
 /* Weather — Open-Meteo, free, no API key */
