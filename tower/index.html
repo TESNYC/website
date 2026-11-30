@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Command Tower — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="tower.css?v=171">
+<link rel="stylesheet" href="tower.css?v=172">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/logo-black.svg">
 <link rel="manifest" href="../manifest.json">
@@ -47,6 +47,7 @@
     </table></div>
   </div>
 
+  <div class="panel-row">
   <div class="panel" id="viewas">
     <h2>👁 Staff Pages — View As</h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Your back door into any staffer's page — see exactly what they see: their shifts, what they're owed, and their expense submissions. Read-only; they never know you looked.</p>
@@ -54,7 +55,6 @@
       <input id="vaCombo" type="text" placeholder="Pick or type a name…" autocomplete="off" style="width:100%">
       <div id="vaDrop" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:30;max-height:240px;overflow-y:auto;background:var(--card);border:1px solid var(--gold-deep);border-radius:10px;margin-top:4px;box-shadow:0 10px 30px rgba(0,0,0,.55)"></div>
     </div>
-    <div id="vaOut"><p style="color:#b8b8b8">Pick a person to preview their page.</p></div>
   </div>
 
     <div class="panel" id="accounts">
@@ -75,15 +75,22 @@
     </div>
     <div class="wx" id="wxOut"><p style="color:#b8b8b8">Loading forecast…</p></div>
   </div>
+  </div>
+
+  <div class="panel" id="vaPanel" style="display:none">
+    <h2>👁 Staff Page Preview</h2>
+    <div id="vaOut"><p style="color:#b8b8b8">Pick a person above to preview their page.</p></div>
+  </div>
 
   <div class="panel">
     <h2>➕ Create / Edit Shift <span style="color:#b8b8b8;font-size:.8rem">(saves back to Master Hours in live mode)</span></h2>
     <form class="shift" id="shiftForm">
-      <label>Last name <input name="last" required></label>
-      <label>First name <input name="first" required></label>
+      <label>Last name <input name="last" list="staffLastNames" autocomplete="off" required></label>
+      <label>First name <input name="first" list="staffFirstNames" autocomplete="off" required></label>
       <label>Date <input name="date" type="date" required></label>
       <label>Event <input name="event" required></label>
       <label>Job <input name="job" required></label>
+      <datalist id="staffLastNames"></datalist><datalist id="staffFirstNames"></datalist>
       <label>City <input name="city" list="cities"><datalist id="cities"><option>Orlando</option><option>New York City</option><option>Boston</option><option>Port Canaveral</option><option>Los Angeles</option><option>Las Vegas</option></datalist></label>
       <label>Start <input name="start" placeholder="9:00 AM" required></label>
       <label>End <input name="end" placeholder="5:00 PM" required></label>

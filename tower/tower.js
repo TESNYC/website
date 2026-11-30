@@ -322,10 +322,11 @@ async function loadStaffView(){
   const inp = document.getElementById("vaCombo");
   const typed = (inp && inp.value || "").trim();
   const name = VA_VALUE || (VA_PEOPLE.includes(typed) ? typed : "");
-  if (!name) { out.innerHTML = '<p style="color:#b8b8b8">Pick a person to preview their page.</p>'; return; }
+  if (!name) { out.innerHTML = '<p style="color:#b8b8b8">Pick a person to preview their page.</p>'; const vp0 = document.getElementById("vaPanel"); if (vp0) vp0.style.display = "none"; return; }
   const parts = name.split(" ");
   const first = parts[0], last = parts.slice(1).join(" ");
   out.innerHTML = '<p style="color:#b8b8b8">Loading ' + name + "'s page…</p>";
+  const vp = document.getElementById("vaPanel"); if (vp) vp.style.display = "";
   try {
     const data = await TowerSync.loadStaffView(last, first);
     const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
@@ -447,3 +448,52 @@ async function loadWeather(){
   } catch(e){ out.innerHTML = '<p style="color:#e06c5c">Weather unavailable right now.</p>'; }
 }
 init();
+
+/* ---------- Shift form: name auto-fill ----------
+ * Typing a staffer's last name fills their first name, and vice
+ * versa. The roster is the union of the Staff Logins list and every
+ * name already in the shifts, so it works whichever loads first and
+ * never blocks typing a brand-new name. When several staff share a
+ * name (the Carvajals, the Velezes), the other field's suggestions
+ * narrow to that family instead of guessing. */
+function staffPairs(){
+  const seen = {}, out = [];
+  const add = (last, first) => {
+    last = String(last || "").trim(); first = String(first || "").trim();
+    if (!last || !first) return;
+    const k = last.toLowerCase() + "|" + first.toLowerCase();
+    if (seen[k]) return; seen[k] = 1; out.push({ last, first });
+  };
+  (typeof LOGIN_ROWS !== "undefined" ? LOGIN_ROWS : []).forEach(r => add(r.last, r.first));
+  (typeof SHIFTS !== "undefined" ? SHIFTS : []).forEach(s => add(s.last, s.first));
+  return out;
+}
+function fillNameLists(){
+  const pairs = staffPairs();
+  const lastDl = document.getElementById("staffLastNames");
+  const firstDl = document.getElementById("staffFirstNames");
+  if (lastDl) lastDl.innerHTML = [...new Set(pairs.map(p => p.last))].sort().map(n => `<option value="${n}">`).join("");
+  if (firstDl) firstDl.innerHTML = [...new Set(pairs.map(p => p.first))].sort().map(n => `<option value="${n}">`).join("");
+}
+(function wireNameAutofill(){
+  const form = document.getElementById("shiftForm");
+  if (!form) return;
+  const lastEl = form.querySelector('[name="last"]');
+  const firstEl = form.querySelector('[name="first"]');
+  if (!lastEl || !firstEl) return;
+  const syncFrom = (srcEl, dstEl, srcKey, dstKey, dlId) => {
+    const v = srcEl.value.trim().toLowerCase();
+    if (!v) { fillNameLists(); return; }
+    const group = staffPairs().filter(p => p[srcKey].toLowerCase() === v);
+    if (!group.length) return;
+    const dl = document.getElementById(dlId);
+    if (dl) dl.innerHTML = [...new Set(group.map(p => p[dstKey]))].map(n => `<option value="${n}">`).join("");
+    const cur = dstEl.value.trim().toLowerCase();
+    if (group.length === 1 && cur !== group[0][dstKey].toLowerCase()) dstEl.value = group[0][dstKey];
+    else if (group.length > 1 && !group.some(p => p[dstKey].toLowerCase() === cur)) dstEl.value = "";
+  };
+  lastEl.addEventListener("input", () => syncFrom(lastEl, firstEl, "last", "first", "staffFirstNames"));
+  firstEl.addEventListener("input", () => syncFrom(firstEl, lastEl, "first", "last", "staffLastNames"));
+  lastEl.addEventListener("focus", fillNameLists);
+  firstEl.addEventListener("focus", fillNameLists);
+})();

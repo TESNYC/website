@@ -15,6 +15,9 @@ body.locked #authGate{display:block}
 .stat .value{font-size:1.7rem;color:var(--gold-light);margin-top:4px}
 .stat .sub{color:var(--mut);font-size:.85rem}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
+.panel-row{display:grid;grid-template-columns:1fr;gap:18px;margin-bottom:18px}
+.panel-row .panel{margin-bottom:0}
+@media(min-width:1100px){.panel-row{grid-template-columns:repeat(3,1fr)}}
 .panel h2{color:var(--gold-light);font-size:1.1rem;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 th{text-align:left;color:var(--mut);font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;padding:8px 6px;border-bottom:1px solid var(--line)}
