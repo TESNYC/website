@@ -92,9 +92,9 @@
       <label>Job <input name="job" required></label>
       <datalist id="staffLastNames"></datalist><datalist id="staffFirstNames"></datalist>
       <label>City <input name="city" list="cities"><datalist id="cities"><option>Orlando</option><option>New York City</option><option>Boston</option><option>Port Canaveral</option><option>Los Angeles</option><option>Las Vegas</option></datalist></label>
-      <label>Start <input name="start" placeholder="9:00 AM" required></label>
-      <label>End <input name="end" placeholder="5:00 PM" required></label>
-      <label>Hours <input name="hours" type="number" step="0.25" min="0" required></label>
+      <label>Start <input name="start" placeholder="9:00 AM — or blank if TBD"></label>
+      <label>End <input name="end" placeholder="5:00 PM — or blank if TBD"></label>
+      <label>Hours <input name="hours" type="number" step="0.25" min="0"></label>
       <label>Pay rate ($) <input name="rate" type="number" step="0.01" min="0" required></label>
       <label>Expenses ($) <input name="expenses" type="number" step="0.01" min="0" value="0"></label>
       <label>Balance to min ($) <input name="balanceToMin" type="number" step="0.01" min="0" value="0"></label>
@@ -152,7 +152,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=210"></script>
+<script src="sync.js?v=212"></script>
 <script src="tower.js?v=210"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>

@@ -195,10 +195,16 @@ window.TZHelp = (() => {
   function range(s, boss){
     // Staff never see time zones at all — just their local time, plain.
     // Zone labels and the ET conversion are Bismark's tools, Tower only.
-    if (!boss) return (s ? s.start + " – " + s.end : "");
-    if (!s || !s.tz) return (s ? s.start + " – " + s.end : "");
-    const sm = parseMins(s.start), em = parseMins(s.end);
-    if (sm == null || em == null) return s.start + " – " + s.end;
+    // A shift can be saved before its times are confirmed (Bismark,
+    // Nov 30 2026): with both times blank it reads "Time TBD"
+    // everywhere instead of a broken " – ".
+    if (!s) return "";
+    const st = String(s.start || "").trim(), en = String(s.end || "").trim();
+    if (!st && !en) return "Time TBD";
+    if (!boss) return st + " – " + en;
+    if (!s.tz) return st + " – " + en;
+    const sm = parseMins(st), em = parseMins(en);
+    if (sm == null || em == null) return st + " – " + en;
     const endAdd = em <= sm ? 1 : 0;
     const label = abbr(s, sm, 0);
     let out = s.start + " – " + s.end + (label ? " " + label : "");
