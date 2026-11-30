@@ -635,6 +635,11 @@ function doPost(e) {
         if (f) sh.getRange(target, c).setFormula(f.replace(/(\$?[A-Z]{1,3})(\d+)/g, "$1" + target));
       });
     }
+    // Bismark assigns shifts on the fly and adds them retroactively.
+    // The form's "we owe them" flag paints the row yellow (owed); a paid
+    // date clears it (paid). Otherwise the row color is left untouched.
+    if (s.paidDate) sh.getRange(target, 1, 1, 18).setBackground(null);
+    else if (s.owed === true) sh.getRange(target, 1, 1, 18).setBackground(YELLOW);
     SpreadsheetApp.flush();
 
     var rowVals = sh.getRange(target, 1, 1, 23).getValues()[0];

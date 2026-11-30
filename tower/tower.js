@@ -114,6 +114,7 @@ function editShift(id){
   f.city.value = s.city||""; f.start.value = s.start; f.end.value = s.end; f.hours.value = s.hours;
   f.rate.value = s.rate; f.expenses.value = s.expenses||0; f.balanceToMin.value = s.balanceToMin||0;
   f.paidDate.value = s.paidDate||""; f.shiftId.value = s.shiftId;
+  f.owedFlag.checked = !!s.owed;
   f.tz.value = s.tz || "America/New_York"; f.siteAddress.value = s.siteAddress || "";
   f.siteRadius.value = s.siteRadius || ""; f.siteLat.value = s.siteLat || ""; f.siteLng.value = s.siteLng || "";
   f.dataset.siteAddr = s.siteAddress || "";
@@ -139,6 +140,7 @@ async function onSave(e){
     city: f.city.value.trim(), start: f.start.value.trim(), end: f.end.value.trim(),
     hours: Number(f.hours.value), rate: Number(f.rate.value), expenses: Number(f.expenses.value)||0,
     balanceToMin: Number(f.balanceToMin.value)||0, paidDate: f.paidDate.value || "",
+    owed: f.owedFlag.checked,
     tz: f.tz.value, siteAddress: f.siteAddress.value.trim(), siteRadius: Number(f.siteRadius.value)||0,
     siteLat: Number(f.siteLat.value)||0, siteLng: Number(f.siteLng.value)||0 };
   if (shift.siteAddress && (!shift.siteLat || f.dataset.siteAddr !== shift.siteAddress)) {
