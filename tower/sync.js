@@ -154,3 +154,55 @@ const TowerSync = {
     return this._post({action: approve ? "approveExpense" : "rejectExpense", row});
   }
 };
+
+/* ---------- Shift time zones ----------
+ * A shift's Start/End in Master Hours are the EVENT's local time, and the
+ * shift carries its own IANA zone (col S). Staff see their local time
+ * labeled ("8:30 AM – 4:30 PM PST"); the Tower (boss view) also shows the
+ * Eastern equivalent so Bismark never has to do the math. */
+window.TZHelp = (() => {
+  const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  const ET = "America/New_York";
+  function parseMins(str){
+    const m = String(str || "").trim().match(/^(\d{1,2}):(\d{2})\s*([AP]M)?$/i);
+    if (!m) return null;
+    let h = Number(m[1]) % 12;
+    if (m[3] && m[3].toUpperCase() === "PM") h += 12;
+    return h * 60 + Number(m[2]);
+  }
+  function offsetMs(zone, utcDate){
+    const parts = {};
+    new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+      .formatToParts(utcDate).forEach(p => parts[p.type] = p.value);
+    return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second) - utcDate.getTime();
+  }
+  function instantFor(s, mins, addDays){
+    const y = Number(s.year), mo = MONTHS.indexOf(s.month) + 1, d = Number(s.day) + (addDays || 0);
+    const naive = Date.UTC(y, mo - 1, d, Math.floor(mins / 60), mins % 60);
+    return new Date(naive - offsetMs(s.tz, new Date(naive)));
+  }
+  function fmtIn(instant, zone){
+    return new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(instant);
+  }
+  function abbr(s, mins, addDays){
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", { timeZone: s.tz, timeZoneName: "short" }).formatToParts(instantFor(s, mins, addDays));
+      const p = parts.find(x => x.type === "timeZoneName");
+      return p ? p.value : "";
+    } catch (e) { return ""; }
+  }
+  function range(s, boss){
+    if (!s || !s.tz) return (s ? s.start + " – " + s.end : "");
+    const sm = parseMins(s.start), em = parseMins(s.end);
+    if (sm == null || em == null) return s.start + " – " + s.end;
+    const endAdd = em <= sm ? 1 : 0;
+    const label = abbr(s, sm, 0);
+    let out = s.start + " – " + s.end + (label ? " " + label : "");
+    if (boss && s.tz !== ET) {
+      out += " (" + fmtIn(instantFor(s, sm, 0), ET) + " – " + fmtIn(instantFor(s, em, endAdd), ET) + " ET)";
+    }
+    return out;
+  }
+  return { range };
+})();

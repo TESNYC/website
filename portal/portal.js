@@ -45,7 +45,7 @@ async function loadMine() {
       : "Live from Master Hours For Staff — you're all paid up.";
     document.getElementById("pBody").innerHTML = shifts.length ? shifts.map(s =>
       `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>` +
-      `<td>${s.event}</td><td>${s.job}</td><td>${s.start} – ${s.end}</td><td>${s.hours}</td>` +
+      `<td>${s.event}</td><td>${s.job}</td><td>${TZHelp.range(s, false)}</td><td>${s.hours}</td>` +
       `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
       `<td>${money(shiftDaily(s))}</td>` +
       `<td>${isOwed(s) ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
@@ -117,7 +117,7 @@ function renderClock() {
     }
     return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;flex-wrap:wrap">' +
       '<div><strong>' + shiftDate(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + ' — ' + s.event + '</strong><br>' +
-      '<span style="color:#b8b8b8">' + s.job + ' · scheduled ' + s.start + ' – ' + s.end + '</span><br>' + state + '</div>' +
+      '<span style="color:#b8b8b8">' + s.job + ' · scheduled ' + TZHelp.range(s, false) + '</span><br>' + state + '</div>' +
       '<div>' + btn + '</div></div>';
   }).join("") : '<p style="color:#b8b8b8">No shifts today or tomorrow — your clock buttons appear here when a shift is near.</p>';
   if (body) {
@@ -142,8 +142,8 @@ async function doClock(kind, shiftId) {
     const payload = Object.assign({ shiftId, time: new Date().toISOString() }, loc);
     const res = kind === "in" ? await TowerSync.clockIn(payload) : await TowerSync.clockOut(payload);
     msg.textContent = kind === "in"
-      ? "✓ Clocked in at " + fmtClockTime(res.clockIn) + "."
-      : "✓ Clocked out — " + res.hours + " hrs sent to Bismark for approval.";
+      ? "✓ Clocked in at " + fmtClockTime(res.clockIn) + "." + (res.fence ? " Location check: " + res.fence + "." : "")
+      : "✓ Clocked out — " + res.hours + " hrs sent to Bismark for approval." + (res.fence ? " Location check: " + res.fence + "." : "");
     msg.style.color = "#7fc97f";
     loadMyClock();
   } catch (e) {

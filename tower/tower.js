@@ -87,7 +87,7 @@ function render(){
   const body = document.getElementById("crewBody");
   body.innerHTML = todays.length ? todays.map(s =>
     `<tr class="${isOwed(s)?"unpaid":""}"><td><strong>${s.first} ${s.last}</strong></td><td>${s.event}</td><td>${s.job}</td>
-     <td>${s.start} – ${s.end}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
+     <td>${TZHelp.range(s, true)}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
      <td class="owed">${money(shiftDaily(s))}</td>
      <td>${isOwed(s) ? 'Owed (yellow)' : '<span class="paid-tag">Paid '+ (s.paidDate||"") +'</span>'}</td>
      <td><button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`).join("")
@@ -114,10 +114,22 @@ function editShift(id){
   f.city.value = s.city||""; f.start.value = s.start; f.end.value = s.end; f.hours.value = s.hours;
   f.rate.value = s.rate; f.expenses.value = s.expenses||0; f.balanceToMin.value = s.balanceToMin||0;
   f.paidDate.value = s.paidDate||""; f.shiftId.value = s.shiftId;
+  f.tz.value = s.tz || "America/New_York"; f.siteAddress.value = s.siteAddress || "";
+  f.siteRadius.value = s.siteRadius || ""; f.siteLat.value = s.siteLat || ""; f.siteLng.value = s.siteLng || "";
+  f.dataset.siteAddr = s.siteAddress || "";
   f.date.value = shiftDate(s).toISOString().slice(0,10);
   window.scrollTo({top: document.getElementById("shiftForm").offsetTop - 80, behavior:"smooth"});
 }
 function resetForm(){ document.getElementById("shiftForm").reset(); document.getElementById("shiftForm").shiftId.value=""; }
+
+async function geocodeSite(addr){
+  try {
+    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(addr));
+    const j = await r.json();
+    if (j && j.length) return { lat: Number(j[0].lat), lng: Number(j[0].lon) };
+  } catch (e) {}
+  return { lat: 0, lng: 0 };
+}
 
 async function onSave(e){
   e.preventDefault();
@@ -126,7 +138,13 @@ async function onSave(e){
     month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(), event: f.event.value.trim(), job: f.job.value.trim(),
     city: f.city.value.trim(), start: f.start.value.trim(), end: f.end.value.trim(),
     hours: Number(f.hours.value), rate: Number(f.rate.value), expenses: Number(f.expenses.value)||0,
-    balanceToMin: Number(f.balanceToMin.value)||0, paidDate: f.paidDate.value || "" };
+    balanceToMin: Number(f.balanceToMin.value)||0, paidDate: f.paidDate.value || "",
+    tz: f.tz.value, siteAddress: f.siteAddress.value.trim(), siteRadius: Number(f.siteRadius.value)||0,
+    siteLat: Number(f.siteLat.value)||0, siteLng: Number(f.siteLng.value)||0 };
+  if (shift.siteAddress && (!shift.siteLat || f.dataset.siteAddr !== shift.siteAddress)) {
+    const g = await geocodeSite(shift.siteAddress);
+    shift.siteLat = g.lat; shift.siteLng = g.lng;
+  }
   try {
     const saved = await TowerSync.saveShift(shift);
     const i = SHIFTS.findIndex(s => s.shiftId === saved.shiftId);
@@ -194,6 +212,11 @@ function locLink(loc) {
   const ll = String(loc).split(" ")[0];
   return '<a href="https://www.google.com/maps?q=' + ll + '" target="_blank" rel="noopener" style="color:var(--gold)">' + loc + '</a>';
 }
+function fenceBadge(f){
+  const away = String(f).indexOf("AWAY") === 0, on = String(f).indexOf("On site") === 0;
+  const color = away ? "var(--red)" : on ? "#7bc47f" : "#b8b8b8";
+  return '<span style="color:' + color + '">' + (away ? "⚠ " : on ? "✓ " : "") + f + "</span>";
+}
 async function loadClocks(){
   const body = document.getElementById("clkBody");
   if (!body) return;
@@ -203,7 +226,7 @@ async function loadClocks(){
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${r.date}</td><td>${r.event}</td>` +
       `<td>${fmtPunch(r.clockIn)}</td><td>${fmtPunch(r.clockOut)}</td>` +
-      `<td>In: ${locLink(r.inLoc)}<br>Out: ${locLink(r.outLoc)}</td>` +
+      `<td>In: ${locLink(r.inLoc)}${r.inFence ? "<br>" + fenceBadge(r.inFence) : ""}<br>Out: ${locLink(r.outLoc)}${r.outFence ? "<br>" + fenceBadge(r.outFence) : ""}</td>` +
       `<td><input type="number" step="0.25" min="0" value="${r.hours}" id="clkHrs-${r.row}" style="width:84px"></td>` +
       `<td style="white-space:nowrap"><button class="small clk-approve" data-row="${r.row}">Approve</button> ` +
       `<button class="small ghost clk-reject" data-row="${r.row}">Reject</button></td></tr>`).join("")
@@ -303,7 +326,7 @@ async function loadStaffView(){
         <thead><tr><th>Date</th><th>Event</th><th>Job</th><th>Time</th><th>Hours</th><th>Rate</th><th>Pay</th><th>Expenses</th><th>Total</th><th>Status</th></tr></thead>
         <tbody>${shifts.length ? shifts.map(s =>
           `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>` +
-          `<td>${s.event}</td><td>${s.job}</td><td>${s.start} – ${s.end}</td><td>${s.hours}</td>` +
+          `<td>${s.event}</td><td>${s.job}</td><td>${TZHelp.range(s, true)}</td><td>${s.hours}</td>` +
           `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
           `<td>${money(shiftDaily(s))}</td>` +
           `<td>${isOwed(s) ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")

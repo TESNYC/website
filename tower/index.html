@@ -90,6 +90,17 @@
       <label>Expenses ($) <input name="expenses" type="number" step="0.01" min="0" value="0"></label>
       <label>Balance to min ($) <input name="balanceToMin" type="number" step="0.01" min="0" value="0"></label>
       <label>Paid date <input name="paidDate" type="date"></label>
+      <label>Shift time zone — the event's local time
+        <select name="tz">
+          <option value="America/New_York">Eastern (ET)</option>
+          <option value="America/Chicago">Central (CT)</option>
+          <option value="America/Denver">Mountain (MT)</option>
+          <option value="America/Phoenix">Arizona (MST)</option>
+          <option value="America/Los_Angeles">Pacific (PT)</option>
+        </select></label>
+      <label>Job site address (clock-in geofence) <input name="siteAddress" placeholder="e.g. Madison Square Garden, New York, NY"></label>
+      <label>Geofence radius (meters) <input name="siteRadius" type="number" min="50" step="50" placeholder="500"></label>
+      <input type="hidden" name="siteLat"><input type="hidden" name="siteLng">
       <input type="hidden" name="shiftId">
       <div style="display:flex;gap:8px;align-items:end">
         <button type="submit">Save Shift</button>

@@ -35,7 +35,7 @@ async function loadOwed() {
       const rows = p.shifts
         .sort((a, b) => shiftDate(a) - shiftDate(b))
         .map(s => `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>
-          <td>${s.event}</td><td>${s.job}</td><td class="hide-m">${s.start} – ${s.end}</td>
+          <td>${s.event}</td><td>${s.job}</td><td class="hide-m">${TZHelp.range(s, true)}</td>
           <td>${s.hours}</td><td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td>
           <td>${money(s.expenses || 0)}</td><td class="owed" style="color:var(--red);font-weight:bold">${money(shiftDaily(s))}</td></tr>`).join("");
       return `<div class="panel"><h2>${k} — <span style="color:var(--red)">${money(p.total)}</span> <span style="color:var(--mut);font-size:.85rem">(${p.shifts.length} shift${p.shifts.length === 1 ? "" : "s"})</span></h2>

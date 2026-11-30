@@ -123,7 +123,9 @@ function rowToShift_(row, bg) {
     total: num_(row[11]), expenses: num_(row[12]), balanceToMin: num_(row[13]),
     dailyTotal: num_(row[14]), paidDate: fmtDate_(row[16]),
     shiftId: String(row[17] || ""), owed: String(bg || "").toLowerCase() === YELLOW,
-    city: ""
+    city: "",
+    tz: String(row[18] || ""), siteAddress: String(row[19] || ""),
+    siteLat: num_(row[20]), siteLng: num_(row[21]), siteRadius: num_(row[22])
   };
 }
 
@@ -133,7 +135,7 @@ function readShifts_(tabName) {
   if (!sh) throw new Error("Tab not found: " + tabName);
   var lastRow = sh.getLastRow();
   if (lastRow < 2) return [];
-  var range = sh.getRange(2, 1, lastRow - 1, 18);
+  var range = sh.getRange(2, 1, lastRow - 1, 23);
   var values = range.getValues();
   var bgs = range.getBackgrounds();
   var out = [];
@@ -214,7 +216,9 @@ function clockLog_() {
   var sh = ss.getSheetByName("Time Clock");
   if (!sh) {
     sh = ss.insertSheet("Time Clock");
-    sh.getRange(1, 1, 1, 14).setValues([["Timestamp", "Email", "Last", "First", "Date", "Event", "Shift ID", "Tab", "Clock In", "Clock Out", "In Location", "Out Location", "Hours", "Status"]]);
+    sh.getRange(1, 1, 1, 17).setValues([["Timestamp", "Email", "Last", "First", "Date", "Event", "Shift ID", "Tab", "Clock In", "Clock Out", "In Location", "Out Location", "Hours", "Status", "In Fence", "Out Fence", "Site"]]);
+  } else if (!sh.getRange(1, 15).getValue()) {
+    sh.getRange(1, 15, 1, 3).setValues([["In Fence", "Out Fence", "Site"]]);
   }
   return sh;
 }
@@ -229,7 +233,8 @@ function readClockLog_() {
     out.push({ row: i + 1, email: String(r[1] || ""), last: String(r[2] || ""), first: String(r[3] || ""),
       date: String(r[4] || ""), event: String(r[5] || ""), shiftId: String(r[6] || ""), tab: String(r[7] || "2026"),
       clockIn: String(r[8] || ""), clockOut: String(r[9] || ""), inLoc: String(r[10] || ""), outLoc: String(r[11] || ""),
-      hours: num_(r[12]), status: String(r[13] || "") });
+      hours: num_(r[12]), status: String(r[13] || ""),
+      inFence: String(r[14] || ""), outFence: String(r[15] || ""), site: String(r[16] || "") });
   }
   return out;
 }
@@ -239,6 +244,26 @@ function locStr_(body) {
   if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return "";
   var acc = Number(body.acc);
   return lat.toFixed(5) + "," + lng.toFixed(5) + (isFinite(acc) && acc > 0 ? " (±" + Math.round(acc) + "m)" : "");
+}
+
+function distM_(lat1, lng1, lat2, lng2) {
+  var R = 6371000, p = Math.PI / 180;
+  var a = Math.sin((lat2 - lat1) * p / 2) * Math.sin((lat2 - lat1) * p / 2) +
+          Math.cos(lat1 * p) * Math.cos(lat2 * p) * Math.sin((lng2 - lng1) * p / 2) * Math.sin((lng2 - lng1) * p / 2);
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function fenceStr_(body, shiftRow) {
+  // Geofence check: the punch location vs the shift's job site (Master
+  // Hours cols T-W: address, lat, lng, radius m). FLAG ONLY — the punch
+  // is always recorded; Bismark sees On site / AWAY at review.
+  var lat = Number(body.lat), lng = Number(body.lng);
+  if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return "No GPS";
+  var sLat = num_(shiftRow[20]), sLng = num_(shiftRow[21]);
+  if (!sLat && !sLng) return "No site set";
+  var rad = num_(shiftRow[22]); if (!(rad > 0)) rad = 500;
+  var d = distM_(lat, lng, sLat, sLng);
+  return (d <= rad ? "On site" : "AWAY") + " (" + Math.round(d) + " m)";
 }
 
 /* ---------- Staff expenses & receipts ---------- */
@@ -454,7 +479,7 @@ function doPost(e) {
       if (!shC) throw new Error("Tab not found: " + cTab);
       var cRow = findShiftRowById_(shC, body.shiftId || "");
       if (!cRow) throw new Error("Shift not found: " + (body.shiftId || ""));
-      var cVals = shC.getRange(cRow, 1, 1, 18).getValues()[0];
+      var cVals = shC.getRange(cRow, 1, 1, 23).getValues()[0];
       if (!isBossC && (String(cVals[0]).toLowerCase() !== cLast.toLowerCase() || String(cVals[1]).toLowerCase() !== cFirst.toLowerCase())) {
         throw new Error("That shift belongs to someone else.");
       }
@@ -465,9 +490,10 @@ function doPost(e) {
       if (body.action === "clockIn") {
         if (openS) throw new Error("You are already clocked in for this shift.");
         var inIso = String(body.time || new Date().toISOString());
-        logC.appendRow([new Date(), email, cLast, cFirst, fmtDate_(new Date(inIso)), String(cVals[5] || ""), String(body.shiftId || ""), cTab, inIso, "", locStr_(body), "", "", "Open"]);
+        var fenceIn = fenceStr_(body, cVals);
+        logC.appendRow([new Date(), email, cLast, cFirst, fmtDate_(new Date(inIso)), String(cVals[5] || ""), String(body.shiftId || ""), cTab, inIso, "", locStr_(body), "", "", "Open", fenceIn, "", String(cVals[19] || "")]);
         SpreadsheetApp.flush();
-        return json_({ ok: true, status: "Open", clockIn: inIso });
+        return json_({ ok: true, status: "Open", clockIn: inIso, fence: fenceIn });
       }
       // clockOut
       if (!openS) throw new Error("No open clock-in for this shift.");
@@ -478,8 +504,10 @@ function doPost(e) {
       logC.getRange(openS.row, 12).setValue(locStr_(body));
       logC.getRange(openS.row, 13).setValue(hrsC);
       logC.getRange(openS.row, 14).setValue("Pending");
+      var fenceOut = fenceStr_(body, cVals);
+      logC.getRange(openS.row, 16).setValue(fenceOut);
       SpreadsheetApp.flush();
-      return json_({ ok: true, status: "Pending", clockOut: outIso, hours: hrsC });
+      return json_({ ok: true, status: "Pending", clockOut: outIso, hours: hrsC, fence: fenceOut });
     }
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
     if (body.action === "reviewClock") {
@@ -581,7 +609,8 @@ function doPost(e) {
       1: s.last || "", 2: s.first || "", 3: s.month || "", 4: s.day || "", 5: s.year || "",
       6: s.event || "", 7: s.start || "", 8: s.end || "", 9: s.job || "",
       10: num_(s.hours), 11: num_(s.rate), 13: num_(s.expenses), 14: num_(s.balanceToMin),
-      17: s.paidDate || "", 18: s.shiftId || ""
+      17: s.paidDate || "", 18: s.shiftId || "",
+      19: s.tz || "", 20: s.siteAddress || "", 21: num_(s.siteLat), 22: num_(s.siteLng), 23: num_(s.siteRadius)
     };
 
     // Find existing row by Shift ID (column R).
@@ -608,7 +637,7 @@ function doPost(e) {
     }
     SpreadsheetApp.flush();
 
-    var rowVals = sh.getRange(target, 1, 1, 18).getValues()[0];
+    var rowVals = sh.getRange(target, 1, 1, 23).getValues()[0];
     var rowBg = sh.getRange(target, 1).getBackground();
     var saved = rowToShift_(rowVals, rowBg);
     saved.row = target;
