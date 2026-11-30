@@ -1,4 +1,4 @@
-/* Who I Owe — every yellow (owed) row in Master Hours, grouped by person. */
+/* Who We Owe — every yellow (owed) row in Master Hours, grouped by person. */
 const money = n => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const isOwed = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
 let loaded = false;
@@ -56,7 +56,7 @@ window.towerOnAuth = function (user) {
 (async function init() {
   if (window.TowerAuth) await window.TowerAuth.ready;
   if (window.TowerAuth && !window.TowerAuth.user) {
-    document.getElementById("owedNotice").textContent = "🔒 Sign in above with an admin account to see who you owe.";
+    document.getElementById("owedNotice").textContent = "🔒 Sign in above with an admin account to see who we owe.";
     return;
   }
   loadOwed();
