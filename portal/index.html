@@ -17,6 +17,17 @@
 <main id="pageMain">
   <div class="notice" id="portalNotice">Loading your shifts…</div>
 
+  <div class="panel" id="resetPanel" style="display:none">
+    <h2>🔑 Set Your Password</h2>
+    <p style="color:#b8b8b8">You're signed in with a temporary password. Set your own password to continue — you only do this once.</p>
+    <form class="shift" id="resetForm">
+      <label>New password <input id="rsNew" type="password" autocomplete="new-password" required></label>
+      <label>Confirm password <input id="rsConfirm" type="password" autocomplete="new-password" required></label>
+      <div style="display:flex;gap:8px;align-items:end"><button type="submit" id="rsSubmit">Set My Password</button></div>
+    </form>
+    <p id="rsMsg" style="margin-top:10px"></p>
+  </div>
+
   <div class="stats">
     <div class="stat"><div class="label">Owed to Me</div><div class="value" id="pOwed">—</div><div class="sub">unpaid shifts (yellow rows)</div></div>
     <div class="stat"><div class="label">Hours — This Month</div><div class="value" id="pHours">—</div><div class="sub" id="pHoursSub">—</div></div>

@@ -151,10 +151,29 @@ function staffRecordFor_(email) {
   var vals = sh.getDataRange().getValues();
   for (var i = 1; i < vals.length; i++) {
     if (String(vals[i][0] || "").toLowerCase() === email) {
-      return { last: String(vals[i][1] || ""), first: String(vals[i][2] || ""), role: String(vals[i][3] || "staff"), status: String(vals[i][4] || "") };
+      return { last: String(vals[i][1] || ""), first: String(vals[i][2] || ""), role: String(vals[i][3] || "staff"), status: String(vals[i][4] || ""), mustReset: String(vals[i][5] || "") };
     }
   }
   return null;
+}
+
+function setMustReset_(email, val) {
+  // Column F of Staff Logins: "Yes" = signed in with a temporary password,
+  // must set their own before the portal shows anything. Set by the Tower's
+  // account creator (admin) and cleared by the staffer after their reset.
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Staff Logins");
+  if (!sh) return false;
+  if (!sh.getRange(1, 6).getValue()) sh.getRange(1, 6).setValue("Must Reset");
+  var vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) {
+    if (String(vals[i][0] || "").toLowerCase() === String(email).toLowerCase()) {
+      sh.getRange(i + 1, 6).setValue(val);
+      SpreadsheetApp.flush();
+      return true;
+    }
+  }
+  return false;
 }
 
 /* ---------- Staff expenses & receipts ---------- */
@@ -227,7 +246,7 @@ function doGet(e) {
       var mine = readShifts_(p.tab || "2026").filter(function (s) {
         return s.last.toLowerCase() === rec.last.toLowerCase() && s.first.toLowerCase() === rec.first.toLowerCase();
       });
-      return json_({ approved: true, linked: true, name: rec.first + " " + rec.last, shifts: mine });
+      return json_({ approved: true, linked: true, name: rec.first + " " + rec.last, mustReset: String(rec.mustReset || "").toLowerCase() === "yes", shifts: mine });
     }
     if (p.action === "myexpenses") {
       // A staffer's own expense submissions (any status), newest first.
@@ -251,6 +270,19 @@ function doGet(e) {
       });
       vExp.reverse();
       return json_({ name: p.first + " " + p.last, shifts: vShifts, expenses: vExp.slice(0, 50) });
+    }
+    if (p.action === "staffLogins") {
+      var ssL = SpreadsheetApp.openById(SHEET_ID);
+      var shL = ssL.getSheetByName("Staff Logins");
+      var outL = [];
+      if (shL) {
+        var vL = shL.getDataRange().getValues();
+        for (var j = 1; j < vL.length; j++) {
+          if (!vL[j][0]) continue;
+          outL.push({ email: String(vL[j][0] || ""), last: String(vL[j][1] || ""), first: String(vL[j][2] || ""), role: String(vL[j][3] || "staff"), status: String(vL[j][4] || ""), mustReset: String(vL[j][5] || "") });
+        }
+      }
+      return json_(outL);
     }
     if (p.action === "shifts") return json_(readShifts_(p.tab || "2026"));
     if (p.action === "rates") {
@@ -318,7 +350,18 @@ function doPost(e) {
       if (EXPENSE_AUTO_POST) expensesNow = addToShiftExpenses_(eTab, String(body.shiftId || ""), amount);
       return json_({ ok: true, status: status, receipt: receiptUrl, expensesNow: expensesNow });
     }
+    if (body.action === "passwordResetDone") {
+      // A staffer who just set their own password clears their own
+      // temporary-password flag. Own email only — it comes from the token.
+      setMustReset_(email, "No");
+      return json_({ ok: true });
+    }
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
+    if (body.action === "markTempPassword") {
+      // Tower account creator: flag this login as on a temporary password.
+      setMustReset_(String(body.email || ""), "Yes");
+      return json_({ ok: true });
+    }
     if (body.action === "approveExpense" || body.action === "rejectExpense") {
       var logSh = expenseLog_();
       var aRow = Number(body.row);

@@ -135,6 +135,9 @@ const TowerSync = {
   async loadMyExpenses(){ return this._get({action:"myexpenses"}); },
   async loadPendingExpenses(){ return this._get({action:"pendingExpenses"}); },
   async loadStaffView(last, first){ return this._get({action:"staffView", last, first}); },
+  async loadStaffLogins(){ return this._get({action:"staffLogins"}); },
+  async markTempPassword(email){ return this._post({action:"markTempPassword", email}); },
+  async passwordResetDone(){ return this._post({action:"passwordResetDone"}); },
   async reviewExpense(row, approve){
     return this._post({action: approve ? "approveExpense" : "rejectExpense", row});
   }

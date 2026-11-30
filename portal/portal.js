@@ -27,6 +27,7 @@ async function loadMine() {
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Not linked yet — see the note above.</td></tr>";
       return;
     }
+    if (data.mustReset) { showForcedReset(); return; }
     const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
     setupExpenses(shifts);
     const owed = shifts.filter(isOwed);
@@ -138,6 +139,41 @@ document.getElementById("expenseForm").addEventListener("submit", async ev => {
     msg.style.color = "var(--red)";
   }
   btn.disabled = false;
+});
+
+/* ---------- Forced first-login password reset ----------
+ * Accounts Bismark creates carry a temporary password and a "Must Reset"
+ * flag in Staff Logins. Until the staffer sets their own password, the
+ * portal shows ONLY this panel — no shifts, no expenses, nothing. */
+function showForcedReset() {
+  const main = document.getElementById("pageMain");
+  [...main.children].forEach(el => {
+    if (el.id !== "portalNotice" && el.id !== "resetPanel") el.style.display = "none";
+  });
+  document.getElementById("resetPanel").style.display = "";
+  document.getElementById("portalNotice").textContent = "Welcome — set your own password to continue.";
+}
+
+document.getElementById("resetForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const pw = document.getElementById("rsNew").value;
+  const pw2 = document.getElementById("rsConfirm").value;
+  const msg = document.getElementById("rsMsg");
+  const btn = document.getElementById("rsSubmit");
+  if (pw.length < 8) { msg.textContent = "Use at least 8 characters."; msg.style.color = "var(--red)"; return; }
+  if (pw !== pw2) { msg.textContent = "Those passwords don't match."; msg.style.color = "var(--red)"; return; }
+  btn.disabled = true;
+  try {
+    await firebase.auth().currentUser.updatePassword(pw);
+    await TowerSync.passwordResetDone();
+    msg.textContent = "✓ Password set — loading your page…";
+    msg.style.color = "#7fc97f";
+    location.reload();
+  } catch (e) {
+    msg.textContent = "Could not set your password: " + e.message + " If it asks for a recent login, sign out and back in with the temporary password, then try again.";
+    msg.style.color = "var(--red)";
+    btn.disabled = false;
+  }
 });
 
 /* Called by auth.js whenever sign-in state changes. One login door, three
