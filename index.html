@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Travel Event Staffing | Nationwide Event Staffing &amp; Management</title>
 <meta name="description" content="Travel Event Staffing is an Orlando-based event staffing company providing event staff, licensed tour guides, dispatchers, and destination management support in Orlando, NYC, Boston &amp; nationwide.">
-<link rel="stylesheet" href="assets/styles.css">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="icon" href="assets/logo-black.svg">
 <script type="application/ld+json">
 {
@@ -34,77 +33,833 @@
   ]
 }
 </script>
+<style>
+/* ===== TES homepage clone — values audited from the live Webflow site (Nov 30, 2026) ===== */
+:root{
+  --bg:#191919; --black:#000; --white:#fff; --mut:#b2b2b2; --line:#ffffff33;
+  --gold:#d6a03c; --gold-light:#f7d57b; --gold-deep:#a26f20;
+  --gold-grad:linear-gradient(333deg,#e7c56c,#ba894f 10%,#edd799 19%,#e8b371 42%,#a0713d 55%,#e8b371 66%,#f2f2b3 79%,#edde94 89%,#e7c56c);
+  --gradientbg:linear-gradient(90deg,#111,#181818 20%,#141414 45%,#121212 70%,#1a1a1a);
+  --radius:16px;
+}
+@property --angle{syntax:'<angle>';initial-value:0deg;inherits:false}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+html{scroll-behavior:smooth}
+body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:var(--white);font-size:1rem;line-height:1.5;overflow-x:hidden}
+img{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+.padding-global{padding-left:5%;padding-right:5%}
+.container-large{width:100%;max-width:80rem;margin-left:auto;margin-right:auto}
+.padding-section-large{padding-top:7rem;padding-bottom:7rem}
+.padding-section-medium{padding-top:5rem;padding-bottom:5rem}
+.text-align-center{text-align:center}
+.align-center{margin-left:auto;margin-right:auto}
+.max-width-large{width:100%;max-width:48rem}
+.max-width-medium{width:100%;max-width:35rem}
+.heading-style-h1{letter-spacing:-.035rem;font-size:3.5rem;font-weight:100;line-height:1.2}
+.heading-style-h2{letter-spacing:-.03rem;font-size:3rem;font-weight:100;line-height:1.2}
+.heading-style-h3{letter-spacing:-.025rem;font-size:2.5rem;font-weight:100;line-height:1.2}
+.heading-style-h5{letter-spacing:-.015rem;font-size:1.5rem;font-weight:500;line-height:1.4}
+.heading-style-h6{letter-spacing:-.0125rem;font-size:1.25rem;font-weight:700;line-height:1.4}
+.text-size-medium{font-size:1.125rem}
+.text-weight-semibold{font-weight:600}
+.gold-text{background:linear-gradient(90deg,#E7C56C 0%,#BA894F 10%,#EDD799 19%,#E8B371 42%,#A0713D 55%,#E8B371 66%,#F2F2B3 79%,#EDDE94 89%,#E7C56C 100%);background-size:800% auto;background-repeat:no-repeat;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:goldFlow 12s ease-in-out infinite}
+@keyframes goldFlow{0%{background-position:0% center}100%{background-position:100% center}}
+.gradientbg{background-image:var(--gradientbg)}
+/* buttons — live .button system */
+.button{grid-column-gap:.5rem;background-color:#000;box-shadow:inset 0 -2px 1px 0 #0003,inset 0 32px 24px 0 #ffffff0d,inset 0 1px 1px 1px #ffffff40,inset 0 0 0 1px #00000026,0 1px 2px 0 #0000000d;color:#fff;text-align:center;border-radius:6px;justify-content:center;align-items:center;padding:.75rem 1.5rem;font-weight:500;font-size:1rem;font-family:inherit;text-decoration:none;transition:transform .2s,box-shadow .2s,background-color .2s;display:inline-flex;border:0;cursor:pointer}
+.button.is-small{background-image:var(--gold-grad);background-color:#0000;padding:.5rem 1.25rem}
+.shimmer-button{position:relative;overflow:hidden;background:linear-gradient(90deg,#d4af37,#f9d86e,#d4af37);color:#fff;font-weight:600;letter-spacing:.03em;border-radius:6px;z-index:0}
+.shimmer-button::after{content:"";position:absolute;top:0;left:-80%;width:50%;height:100%;background:linear-gradient(100deg,transparent,#ffffff80,transparent);transform:skewX(-20deg);animation:shimmer 3.2s ease-in-out infinite}
+@keyframes shimmer{0%{left:-80%}55%{left:130%}100%{left:130%}}
+.button.is-secondary.is-alternate{background-color:#d7a365;color:#fff;box-shadow:0 1px 2px 0 #0000000d,inset 0 -2px 1px 0 #0000000d,inset 0 0 0 1px #ffffff1a;backdrop-filter:blur(100px);-webkit-backdrop-filter:blur(100px)}
+.button.is-secondary.is-alternate.gradientbg{background-image:var(--gradientbg);background-color:#0000}
+.conic-border{position:relative;z-index:0}
+.conic-border::before{content:"";position:absolute;top:-2px;left:-2px;right:-2px;bottom:-2px;border-radius:inherit;background:conic-gradient(from var(--angle,0deg),#d4af37,transparent 10%,transparent 90%,#d4af37);z-index:-2;pointer-events:none;animation:angleSpin 5s linear infinite}
+.conic-border::after{content:"";position:absolute;inset:0;border-radius:inherit;background:inherit;z-index:-1}
+@keyframes angleSpin{to{--angle:360deg}}
+.button-group{grid-column-gap:1rem;grid-row-gap:1rem;flex-wrap:wrap;align-items:center;display:flex}
+.button-group.is-center{justify-content:center}
+/* ===== navbar (live navbar13) ===== */
+.navbar13_component{position:fixed;top:0;left:0;right:0;z-index:1000;display:flex;justify-content:center;margin-top:1.5rem;margin-left:5%;margin-right:5%}
+.navbar13_container{flex:1;display:flex;justify-content:space-between;align-items:center;width:100%;min-height:4.5rem;padding-left:2rem;padding-right:2rem;border:1px solid var(--line);border-radius:var(--radius);background-color:#000000a6;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);grid-column-gap:1rem}
+.navbar13_logo-link{display:flex;align-items:center;flex:none}
+.navbar13_logo{height:4rem;width:4rem;border-radius:50%;object-fit:cover}
+.navbar13_menu{display:flex;align-items:center}
+.navbar13_link{position:relative;display:inline-block;padding:.5rem 1rem;border-radius:6px;font-weight:400;color:#fff;transition:all .3s ease}
+.navbar13_link:hover,.footer1_link:hover{background:linear-gradient(90deg,#E7C56C,#BA894F 10%,#EDD799 19%,#E8B371 42%,#A0713D 55%,#E8B371 66%,#F2F2B3 79%,#EDDE94 89%,#E7C56C);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.navbar13_button-wrapper{display:flex;align-items:center;gap:.5rem;flex:none}
+.navbar13_menu-button{display:none;background:none;border:0;cursor:pointer;padding:.5rem;flex:none}
+.navbar13_menu-button span{display:block;width:26px;height:2px;background:#fff;margin:6px 0;transition:.3s}
+/* full-screen menu overlay (live fullsizenavmenu) */
+.fullsizenavmenu{position:fixed;inset:0;z-index:1001;background-image:var(--gradientbg);background-color:#0d0d0d;display:none;flex-direction:column;padding:2rem 5%}
+.fullsizenavmenu.open{display:flex}
+.menu-overlay_close-wrapper{display:flex;justify-content:flex-end}
+.menu-overlay_close{background:none;border:0;color:#fff;font-family:inherit;font-size:1rem;letter-spacing:.15em;cursor:pointer;padding:.5rem}
+.menu-overlay_content{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:.5rem;max-width:80rem;width:100%;margin:0 auto}
+.menu-overlay_link{font-size:2.6rem;font-weight:600;line-height:1.25;color:#fff;padding:.25rem 0}
+.menu-overlay_cta{margin-top:2rem}
+.menu-overlay_social{margin-top:2.5rem}
+.menu-overlay_social a{display:inline-flex;align-items:center;gap:.5rem;color:#fff;font-weight:600}
+/* ===== hero (live header7) ===== */
+.section_header7{position:relative;color:#fff}
+.header7_background-video-wrapper{position:absolute;inset:0;z-index:0;overflow:hidden;background-image:linear-gradient(#00000080,#00000080)}
+.hero-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero-vid.mob{display:none}
+.video-wrapper{position:absolute;inset:0}
+.video-wrapper video{width:100%;height:100%;object-fit:cover;position:absolute;top:0;left:0}
+.video-wrapper .overlay{position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.25);pointer-events:none}
+.video-overlay-layer{position:absolute;inset:0;background:rgba(0,0,0,.25);pointer-events:none}
+.header7_content{position:relative;z-index:1;display:flex;align-items:center;min-height:100svh;max-height:60rem;width:100%}
+.hero-heading-strong{font-weight:700}
+.section_header7 .text-size-medium{margin-top:1.5rem}
+.section_header7 .button-group{margin-top:2rem}
+/* ===== logo marquee (live logo3) ===== */
+.section_logo3{background-color:#000}
+.section_logo3 .heading-style-h6{text-align:center;margin-bottom:3rem}
+.logo3_component{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.logo3_list{display:flex;width:max-content;animation:marquee 42s linear infinite}
+.logo3_component:hover .logo3_list{animation-play-state:paused}
+@keyframes marquee{to{transform:translateX(-50%)}}
+.logo3_wrapper{width:12.5rem;flex:none;display:flex;justify-content:flex-start;align-items:center;margin-right:2rem}
+.logo3_logo{max-height:3.5rem;max-width:100%;width:auto}
+</style>
 </head>
 <body>
-<header class="site">
-  <div class="logo"><img src="assets/logo-black.svg" alt="Travel Event Staffing logo">TRAVEL EVENT STAFFING</div>
-  <nav>
-    <a href="index.html">Home</a><a href="services.html">Services</a><a href="about.html">About</a><a href="contact.html">Contact</a><a class="login-btn" href="portal/">Staff Login</a>
-  </nav>
-</header>
-
-<div class="hero">
-  <div class="brand-hero">
-    <img src="assets/logo-black.svg" alt="Travel Event Staffing logo">
-    <div class="brand-name">TRAVEL EVENT STAFFING</div>
+<!-- ================= NAVBAR ================= -->
+<div class="navbar13_component">
+  <div class="navbar13_container navbar-blur">
+    <a href="index.html" class="navbar13_logo-link" aria-label="Travel Event Staffing — Home"><img src="assets/logo-black.svg" alt="Travel Event Staffing logo" class="navbar13_logo"></a>
+    <nav class="navbar13_menu">
+      <a href="index.html" class="navbar13_link">Home</a>
+      <a href="services.html" class="navbar13_link">Services</a>
+      <a href="about.html" class="navbar13_link">About Us</a>
+      <a href="https://www.traveleventstaffing.com/events" class="navbar13_link">Events</a>
+      <a href="https://www.traveleventstaffing.com/gallery" class="navbar13_link">Gallery</a>
+      <a href="https://www.traveleventstaffing.com/testimonials" class="navbar13_link">Testimonials</a>
+      <a href="#" class="navbar13_link" data-open-form>Contact</a>
+      <a href="portal/" class="navbar13_link">Staff Login</a>
+    </nav>
+    <div class="navbar13_button-wrapper">
+      <a href="#" class="button is-small shimmer-button" data-open-form>Plan Your Event</a>
+      <button class="navbar13_menu-button" id="menuOpen" aria-label="Open menu"><span></span><span></span><span></span></button>
+    </div>
   </div>
-  <h1>Nationwide Event Staffing &amp; Management</h1>
-  <p>Your event deserves more than just staff — it deserves a partner. Event staff, licensed tour guides, dispatchers, and destination management support, delivered with 30+ years of experience.</p>
-  <a class="btn" href="contact.html">Request Staff</a>
-  <a class="btn ghost" href="services.html">Our Services</a>
+</div>
+<div class="fullsizenavmenu" id="menuOverlay" aria-hidden="true">
+  <div class="menu-overlay_close-wrapper"><button class="menu-overlay_close" id="menuClose">CLOSE ✕</button></div>
+  <div class="menu-overlay_content">
+    <a href="index.html" class="menu-overlay_link gold-text">Home</a>
+    <a href="services.html" class="menu-overlay_link">Services</a>
+    <a href="about.html" class="menu-overlay_link">About Us</a>
+    <a href="https://www.traveleventstaffing.com/events" class="menu-overlay_link">Events</a>
+    <a href="https://www.traveleventstaffing.com/gallery" class="menu-overlay_link">Gallery</a>
+    <a href="https://www.traveleventstaffing.com/testimonials" class="menu-overlay_link">Testimonials</a>
+    <a href="#" class="menu-overlay_link" data-open-form>Contact</a>
+    <a href="portal/" class="menu-overlay_link">Staff Login</a>
+    <div class="menu-overlay_cta"><a href="#" class="button is-small shimmer-button" data-open-form>Plan Your Next Event</a></div>
+    <div class="menu-overlay_social"><a href="https://www.linkedin.com/company/traveleventstaffing" target="_blank" rel="noopener">LinkedIn</a></div>
+  </div>
 </div>
 
-<section>
-  <p class="center"><strong style="color:#fff">Travel Event Staffing (TES) is an event staffing and destination management company based in Orlando, Florida.</strong> We provide event staff, licensed tour guides, pier and airport dispatchers, greeters, and transportation coordination for destination management companies, tour operators, brands, and sports organizations. TES is headquartered in Orlando and staffs programs in New York City, Boston, Port Canaveral, and nationwide — including UFC events, FIDE tournaments, and Samsung brand programs. To request staff for an event, contact us at <a href="mailto:bismark@traveleventstaffing.com">bismark@traveleventstaffing.com</a>.</p>
-</section>
+<!-- ================= HERO ================= -->
+<header class="section_header7">
+  <div class="header7_content">
+    <div class="padding-global" style="width:100%">
+      <div class="container-large">
+        <div class="max-width-medium">
+          <h1 class="heading-style-h1"><strong class="hero-heading-strong gold-text">Premier Event Staffing &amp; Management for Global Brands</strong></h1>
+          <p class="text-size-medium">From elite sporting championships to luxury brand showcases, Travel Event Staffing delivers world-class personnel, logistics, and on-site management. Our nationwide network of vetted professionals ensures every event runs seamlessly, is on-brand, and unforgettable.</p>
+          <div class="button-group">
+            <a href="#" class="button is-small shimmer-button" data-open-form>Plan Your Event</a>
+            <a href="https://www.traveleventstaffing.com/events" class="button is-secondary is-alternate gradientbg conic-border">Past Events</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="header7_background-video-wrapper">
+    <div class="video-wrapper hero-vid dsk"><video playsinline autoplay muted loop preload="auto"><source src="https://www.dropbox.com/scl/fi/49a0zbzt5ozbkjydmugjf/202506111622-1.mp4?rlkey=2nqhz1jb3vr5g25t8wgq17erp&amp;raw=1" type="video/mp4"></video><div class="overlay"></div></div>
+    <div class="video-wrapper hero-vid mob"><video playsinline autoplay muted loop preload="auto"><source src="https://www.dropbox.com/scl/fi/un89w39okweg4go3j9doi/Mobile-1.mp4?rlkey=pyw7vwjvecg6efl4yu45atn0c&amp;raw=1" type="video/mp4"></video><div class="overlay"></div></div>
+    <video class="hero-vid dsk" autoplay loop muted playsinline preload="auto" poster="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/69271a8b70ebd798406a8dd8_11-26%20Updated%20(1)_poster.0000000.jpg"><source src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/69271a8b70ebd798406a8dd8_11-26%20Updated%20(1)_mp4.mp4" type="video/mp4"><source src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/69271a8b70ebd798406a8dd8_11-26%20Updated%20(1)_webm.webm" type="video/webm"></video>
+    <video class="hero-vid mob" autoplay loop muted playsinline preload="auto" poster="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/69271f4360b0d304d582813e_11-26%20Updated%20Mobile_poster.0000000.jpg"><source src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/69271f4360b0d304d582813e_11-26%20Updated%20Mobile_mp4.mp4" type="video/mp4"><source src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/69271f4360b0d304d582813e_11-26%20Updated%20Mobile_webm.webm" type="video/webm"></video>
+    <div class="video-overlay-layer"></div>
+  </div>
+</header>
 
-<section>
-  <h2>Trusted by the World's Leading Brands</h2>
-  <div class="logos">
-    <span>Hilton Hotels &amp; Resorts</span><span>UFC / Zuffa</span><span>Samsung</span><span>Cartier</span><span>American Express</span><span>Apple</span><span>Aeroméxico</span><span>Chanel</span><span>Tiffany &amp; Co.</span><span>FIDE</span><span>Dave's Hot Chicken</span><span>Mapfre</span><span>Kiehl's</span><span>Cheil</span>
+<!-- ================= TRUSTED BY ================= -->
+<section class="section_logo3 gradientbg">
+  <div class="padding-section-medium">
+    <div class="padding-global">
+      <div class="container-large">
+        <h2 class="heading-style-h6 gold-text">Trusted by the World’s Leading Brands</h2>
+        <div class="logo3_component">
+          <div class="logo3_list" id="logoTrack"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+(function(){
+  var logos = [
+    ["assets/logos/hilton.svg","Hilton Hotels & Resorts logo"],["assets/logos/zuffa.svg","Zuffa logo"],
+    ["assets/logos/daves-hot-chicken.svg","Dave's Hot Chicken logo"],["assets/logos/cartier.svg","Cartier logo"],
+    ["assets/logos/amex.svg","American Express logo"],["assets/logos/apple.svg","Apple logo"],
+    ["assets/logos/aeromexico.svg","Aeroméxico logo"],["assets/logos/samsung.svg","Samsung logo"],
+    ["assets/logos/ufc.svg","UFC logo"],["assets/logos/chanel.svg","Chanel logo"],
+    ["assets/logos/tiffany.svg","Tiffany & Co. logo"],["assets/logos/fide.svg","FIDE logo"],
+    ["assets/logos/mapfre.svg","Mapfre logo"],["assets/logos/kiehls.svg","Kiehl's logo"],
+    ["assets/logos/cheil.svg","Cheil logo"]
+  ];
+  var html = logos.map(function(l){return '<div class="logo3_wrapper"><img src="'+l[0]+'" alt="'+l[1]+'" class="logo3_logo" loading="lazy"></div>';}).join("");
+  document.getElementById("logoTrack").innerHTML = html + html;
+})();
+</script>
+<style>
+/* ===== recent events (live layout521) ===== */
+.section-head{margin-bottom:5rem}
+.section-head .text-size-medium{margin-top:1rem}
+.layout521_grid-list{display:grid;grid-template-columns:1fr;gap:2rem}
+.layout521_row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2rem}
+.event-link-block{display:block}
+.layout521_card{border-radius:var(--radius);flex-direction:column;padding:1.5rem;display:flex;position:relative;overflow:hidden;height:50svh;color:#fff;transition:transform 400ms cubic-bezier(.25,1,.5,1)}
+.event-link-block:hover .layout521_card{transform:scale(1.03)}
+.layout521_background-image-wrapper{position:absolute;inset:0;z-index:0}
+.layout521_background-image-wrapper::after{content:"";position:absolute;inset:0;background:linear-gradient(#00000080,#00000080)}
+.layout521_background-image{object-fit:cover;object-position:50% 0;width:100%;height:100%;position:absolute;inset:0}
+.layout521_background-image.wstc{object-position:49% 50%}
+.layout521_background-image.ufc{object-position:45% 50%}
+.layout521_card-content{flex-direction:column;flex:1;justify-content:flex-end;display:flex;position:relative;z-index:1}
+.layout521_item-icon-wrapper{display:inline-block;margin-bottom:auto}
+.icon-1x1-medium{height:2.5rem;width:auto;max-width:9rem;object-fit:contain;object-position:left center}
+.layout521_card-content .heading-style-h5{margin-bottom:.5rem}
+.layout521_card-content p{color:#e8e8e8;margin-bottom:1rem}
+.text-block-2{font-weight:600;color:var(--gold-light)}
+/* ===== offer sections (live layout472/478/469/476/473/475) ===== */
+.offer_component{display:grid;grid-template-columns:1fr 1fr;gap:4rem;align-items:center}
+.offer_content .text-size-medium{margin-top:1rem;color:#e8e8e8}
+.offer_content .button-group{margin-top:2rem}
+.offer_image-group{position:relative;width:100%}
+.offer_image-wrapper1{border-radius:var(--radius);width:100%;margin-left:10%;margin-right:10%;overflow:hidden}
+.offer_image1{aspect-ratio:1;object-fit:cover;object-position:100% 50%;width:100%;height:100%}
+.offer_image-wrapper2{border-radius:var(--radius);width:35%;position:absolute;inset:auto auto 10% 0;overflow:hidden;z-index:1}
+.offer_image2{aspect-ratio:1;object-fit:cover;width:100%;height:100%}
+.offer_image3{display:none}
+.offer_component.flip .offer_image-wrapper1{margin:0 15% 15% 0}
+.offer_component.flip .offer_image-wrapper2{width:70%;inset:auto 0 0 auto}
+/* ===== why choose (live layout408 sticky cards) ===== */
+.layout408_card{border-radius:var(--radius);background-color:#000;border:.5px solid #a57745;grid-template-columns:1fr 1fr;align-content:center;align-items:stretch;height:60vh;margin-bottom:10vh;display:grid;position:sticky;top:20%;overflow:hidden}
+.layout408_card:last-child{margin-bottom:0}
+.layout408_card-content{padding:3rem;display:flex;flex-direction:column;justify-content:center}
+.layout408_card-content .heading-style-h3{margin-bottom:1rem}
+.layout408_card-content p{color:#e8e8e8;font-size:1.125rem}
+.layout408_image-wrapper{position:relative;height:60vh;overflow:hidden}
+.layout408_image-wrapper img,.layout408_image-wrapper video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* ===== stats (live stats12) ===== */
+.section_stats12{position:relative;color:#fff}
+.stats12_background-video-wrapper{position:absolute;inset:0;z-index:0;overflow:hidden}
+.stats12_background-video-wrapper::after{content:"";position:absolute;inset:0;background:linear-gradient(#00000080,#00000080)}
+.stats12_background-video{object-fit:cover;width:100%;height:100%}
+.stats12_component{position:relative;z-index:1}
+.stats12_head{max-width:48rem;margin-bottom:5rem}
+.stats12_list{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4rem 3rem;width:100%}
+.stats12_item{border-left:1px solid #fff;flex-direction:column;align-items:center;width:100%;padding-left:2rem;display:flex;text-align:center}
+.stats12_number{font-size:5rem;font-weight:700;line-height:1.3}
+.stats12_item .heading-style-h6{color:#fff;margin-top:.5rem}
+/* ===== testimonials (live testimonial25) ===== */
+.testimonial25_grid-list{display:grid;grid-template-columns:1fr 1fr;gap:2rem;align-items:stretch}
+.testimonial25_card{border:1px solid var(--line);border-radius:var(--radius);flex-direction:column;justify-content:space-between;align-items:flex-start;width:100%;padding:2rem;display:flex;overflow:hidden}
+.testimonial25_rating-wrapper{display:flex;gap:.25rem;margin-bottom:1.25rem}
+.testimonial25_rating-wrapper svg{width:1.25rem;height:1.25rem;fill:#E7C56C}
+.testimonial25_card .text-size-medium{text-align:left}
+.testimonial25_client{display:flex;align-items:center;gap:1rem;margin-top:1.5rem}
+.testimonial25_customer-image{object-fit:cover;border-radius:100%;width:3rem;min-width:3rem;height:3rem;min-height:3rem}
+.testimonial25_client-info .role{color:var(--mut)}
+/* scroll-in animation (approximation of live Webflow ix2 stagger-fade-up) */
+.fade-up{opacity:0;transform:translateY(3rem);transition:opacity .8s ease,transform .8s ease}
+.fade-left{opacity:0;transform:translateX(-3rem);transition:opacity .8s ease,transform .8s ease}
+.fade-right{opacity:0;transform:translateX(3rem);transition:opacity .8s ease,transform .8s ease}
+.fade-up.in,.fade-left.in,.fade-right.in{opacity:1;transform:none}
+</style>
+
+<!-- ================= RECENT EVENTS ================= -->
+<section class="section_layout521">
+  <div class="padding-section-large">
+    <div class="padding-global">
+      <div class="container-large">
+        <div class="section-head text-align-center max-width-large align-center fade-up">
+          <h2 class="heading-style-h2 gold-text">Our Most Recent Events</h2>
+          <p class="text-size-medium">Discover our latest successful events and experiences.</p>
+        </div>
+        <div class="layout521_grid-list">
+          <div class="layout521_row">
+            <a href="#" class="event-link-block" data-open-gallery="aeromexico" aria-label="Aeroméxico IPO at NYSE '25 — view event highlights">
+              <div class="layout521_card">
+                <div class="layout521_background-image-wrapper"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/6927204454855308383c6e73_aeromexico3.jpeg" alt="" class="layout521_background-image"></div>
+                <div class="layout521_card-content">
+                  <div class="layout521_item-icon-wrapper"><img src="assets/logos/aeromexico-card.svg" alt="Aeroméxico" class="icon-1x1-medium"></div>
+                  <h3 class="heading-style-h5">Aeroméxico IPO at NYSE ’25</h3>
+                  <p>Supported floor operations and coordinated executive movement during the Opening Bell ceremony.</p>
+                  <div class="button-group"><span class="text-block-2">View event highlights</span></div>
+                </div>
+              </div>
+            </a>
+            <a href="#" class="event-link-block" data-open-gallery="wstc" aria-label="World Schools' Team Championship '25 — view event highlights">
+              <div class="layout521_card">
+                <div class="layout521_background-image-wrapper"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/689ecc1e0dbefa1fca140d61_54704926106_dd572398fd_k.jpg" alt="" class="layout521_background-image wstc"></div>
+                <div class="layout521_card-content">
+                  <div class="layout521_item-icon-wrapper"><img src="assets/logos/wstc.svg" alt="World Schools' Team Championship" class="icon-1x1-medium"></div>
+                  <h3 class="heading-style-h5">World Schools' Team Championship ’25</h3>
+                  <p>Managed floor and guest flow for the World Schools Team Chess Championship 2025</p>
+                  <div class="button-group"><span class="text-block-2">View event highlights</span></div>
+                </div>
+              </div>
+            </a>
+            <a href="#" class="event-link-block" data-open-gallery="ufc" aria-label="UFC 23'-25' — view event highlights">
+              <div class="layout521_card">
+                <div class="layout521_background-image-wrapper"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/684a1daae9d0302c3de192a4_IMG_6856-1-scaled.webp" alt="" class="layout521_background-image ufc"></div>
+                <div class="layout521_card-content">
+                  <div class="layout521_item-icon-wrapper"><img src="assets/logos/ufc-card.svg" alt="UFC" class="icon-1x1-medium"></div>
+                  <h3 class="heading-style-h5">UFC 23'-25'</h3>
+                  <p>Provided elite staffing and logistical support for major UFC events.</p>
+                  <div class="button-group"><span class="text-block-2">View event highlights</span></div>
+                </div>
+              </div>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
-<section>
-  <h2>Why Choose Travel Event Staffing</h2>
-  <div class="grid">
-    <div class="card"><h3>Real Experience. Real Results.</h3><p>We've been in the game for over 30 years, supporting everything from international tournaments to major brand activations. When it comes to running smooth, high-impact events — we know what it takes.</p></div>
-    <div class="card"><h3>Full-Service, No Stress</h3><p>Staffing? Done. Rentals? Handled. Security and transportation? Covered. We take care of it all so you can focus on what matters most — hosting an incredible event.</p></div>
-    <div class="card"><h3>Your Event, Your Way</h3><p>No two events are the same. That's why we customize every detail to your unique goals — whether it's a corporate conference, private party, or major sporting event. We make it happen, your way.</p></div>
+<!-- ================= WHAT WE OFFER ================= -->
+<header class="section_portfolio-header1">
+  <div class="padding-section-large">
+    <div class="padding-global">
+      <div class="container-large">
+        <div class="text-align-center max-width-large align-center fade-up">
+          <h2 class="heading-style-h1 gold-text">What We Offer</h2>
+          <p class="text-size-medium" style="margin-top:1rem">Explore our full range of event services designed to elevate your next gathering.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- Elite Staff -->
+<header class="section_layout472">
+  <div class="padding-section-large"><div class="padding-global"><div class="container-large">
+    <div class="offer_component">
+      <div class="offer_content fade-left">
+        <h2 class="heading-style-h2 gold-text">Elite Staff for World-Class Events</h2>
+        <p class="text-size-medium">From exclusive fashion showcases to multi-day global tournaments, our deeply vetted event professionals deliver the polish, hospitality, and high-touch experience your guests remember—always aligned with your brand’s vision and tone.</p>
+        <div class="button-group"><a href="services.html" class="button is-secondary is-alternate gradientbg conic-border">Learn More</a></div>
+      </div>
+      <div class="offer_image-group fade-up">
+        <div class="offer_image-wrapper1"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/68669a1b6ae736ff87d130b6_Samsung%E2%80%99s-%E2%80%98AI-for-All%E2%80%99-Vision-Unveiled-at-CES-2024_dl1.webp" alt="Samsung 'AI for All' showcase staffed by Travel Event Staffing" class="offer_image1"></div>
+        <div class="offer_image-wrapper2"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/68669cf960b603cc57e5a559_AdobeStock_333199511_Preview.webp" alt="Event staff at a luxury event" class="offer_image2"></div>
+        <img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/68503b4e8f82a4a653f89472_IMG_2256-min.jpg" alt="" class="offer_image3">
+      </div>
+    </div>
+  </div></div></div>
+</header>
+
+<!-- Event Management -->
+<header class="section_layout478">
+  <div class="padding-section-large"><div class="padding-global"><div class="container-large">
+    <div class="offer_component flip">
+      <div class="offer_image-group fade-up">
+        <div class="offer_image-wrapper1"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/687bc3d4ae45851b5bdb1f0a_UFC%20ring.webp" alt="UFC ring event managed by Travel Event Staffing" class="offer_image1"></div>
+        <div class="offer_image-wrapper2"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/6866a075fee56d475f879b09_AdobeStock_195421782-min.jpeg" alt="Event production and management" class="offer_image2"></div>
+      </div>
+      <div class="offer_content fade-right">
+        <h2 class="heading-style-h2 gold-text">Event Management</h2>
+        <p class="text-size-medium">With over 30 years of combined expertise, our event producers and on-site leads manage every detail—from initial concepts and vendor selection to real-time logistics—ensuring each experience is seamless, on-brand, and executed with intention.</p>
+        <div class="button-group"><a href="services.html" class="button is-secondary is-alternate gradientbg conic-border">Learn More</a></div>
+      </div>
+    </div>
+  </div></div></div>
+</header>
+
+<!-- Hotel Sourcing -->
+<header class="section_layout469">
+  <div class="padding-section-large"><div class="padding-global"><div class="container-large">
+    <div class="offer_component">
+      <div class="offer_content fade-left">
+        <h2 class="heading-style-h2 gold-text">Hotel Sourcing</h2>
+        <p class="text-size-medium">We secure premium accommodations tailored to your guests' needs, coordinating everything from boutique options to full-scale room blocks—all while ensuring proximity, quality, and value are never compromised.</p>
+        <div class="button-group"><a href="services.html" class="button is-secondary is-alternate gradientbg conic-border">Learn More</a></div>
+      </div>
+      <div class="offer_image-group fade-up">
+        <div class="offer_image-wrapper1"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/6866a776b0e7042e4878039e_Ballroom.jpg" alt="Hotel ballroom sourced for an event" class="offer_image1"></div>
+        <div class="offer_image-wrapper2"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/6866a81d3055a536228221af_AdobeStock_29133877_Preview.webp" alt="Premium hotel accommodations" class="offer_image2"></div>
+      </div>
+    </div>
+  </div></div></div>
+</header>
+
+<!-- Transportation -->
+<header class="section_layout476">
+  <div class="padding-section-large"><div class="padding-global"><div class="container-large">
+    <div class="offer_component flip">
+      <div class="offer_image-group fade-up">
+        <div class="offer_image-wrapper1"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/686b9772217cfc36387f42ce_AdobeStock_673218038-min.webp" alt="Luxury event transportation" class="offer_image1"></div>
+        <div class="offer_image-wrapper2"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/6866ac938cfcf2cb116709a6_rolls-royce-phantom-and-rolls-royce-cullinan.jpg" alt="Rolls-Royce Phantom and Cullinan" class="offer_image2"></div>
+      </div>
+      <div class="offer_content fade-right">
+        <h2 class="heading-style-h2 gold-text">Transportation Solutions</h2>
+        <p class="text-size-medium">From black car service for VIPs to coordinated group transfers across cities, our transportation network delivers reliable, elegant, and on-time travel experiences—allowing you to focus on the event, not the ride.</p>
+        <div class="button-group"><a href="services.html" class="button is-secondary is-alternate gradientbg conic-border">Learn More</a></div>
+      </div>
+    </div>
+  </div></div></div>
+</header>
+
+<!-- Event Supply Rentals -->
+<header class="section_layout473">
+  <div class="padding-section-large"><div class="padding-global"><div class="container-large">
+    <div class="offer_component">
+      <div class="offer_content fade-left">
+        <h2 class="heading-style-h2 gold-text">Event Supply Rentals</h2>
+        <p class="text-size-medium">From modern furniture and ambient lighting to AV, backdrops, and décor, we source, deliver, and install elevated event essentials that complement your space and reflect your brand—without the overhead of purchasing.</p>
+        <div class="button-group"><a href="services.html" class="button is-secondary is-alternate gradientbg conic-border">Learn More</a></div>
+      </div>
+      <div class="offer_image-group fade-up">
+        <div class="offer_image-wrapper1"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/686977e55499af0f5a02008f_AdobeStock_1238068216-min.webp" alt="Event rentals and décor setup" class="offer_image1"></div>
+        <div class="offer_image-wrapper2"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/686978f09e49815b5535e819_AdobeStock_1450864586-min.webp" alt="Elevated event furniture and lighting" class="offer_image2"></div>
+      </div>
+    </div>
+  </div></div></div>
+</header>
+
+<!-- Professional Security -->
+<header class="section_layout475">
+  <div class="padding-section-large"><div class="padding-global"><div class="container-large">
+    <div class="offer_component flip">
+      <div class="offer_image-group fade-up">
+        <div class="offer_image-wrapper1"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/686b98bffa5b34a7cbc826ee_AdobeStock_295040839.webp" alt="Professional event security" class="offer_image1"></div>
+        <div class="offer_image-wrapper2"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/686b993287270569bd3af999_AdobeStock_259078837-min.webp" alt="Discreet security staff at an event" class="offer_image2"></div>
+      </div>
+      <div class="offer_content fade-right">
+        <h2 class="heading-style-h2 gold-text">Professional Security</h2>
+        <p class="text-size-medium">Our highly trained, discreet, and brand-aligned security teams protect both guests and assets—from intimate soirées to large-scale public activations—with a calming presence and an unwavering commitment to safety and service.</p>
+        <div class="button-group"><a href="services.html" class="button is-secondary is-alternate gradientbg conic-border">Learn More</a></div>
+      </div>
+    </div>
+  </div></div></div>
+</header>
+
+<!-- ================= WHY CHOOSE ================= -->
+<section class="section_layout408">
+  <div class="padding-section-large"><div class="padding-global"><div class="container-large">
+    <div class="section-head text-align-center max-width-large align-center fade-up">
+      <h2 class="heading-style-h2 gold-text">Why Choose Travel Event Staffing</h2>
+      <p class="text-size-medium">Your Event Deserves More Than Just Staff — It Deserves a Partner.</p>
+    </div>
+    <div class="layout408_card">
+      <div class="layout408_card-content gradientbg">
+        <h3 class="heading-style-h3 gold-text">Real Experience. Real Results.</h3>
+        <p>We’ve been in the game for over 30 years, supporting everything from international tournaments to major brand activations. When it comes to running smooth, high-impact events — we know what it takes.</p>
+      </div>
+      <div class="layout408_image-wrapper"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/689196283c6070f44055e652_Tiff%20reopening-min.webp" alt="Tiffany &amp; Co. store reopening ribbon cutting staffed by Travel Event Staffing"></div>
+    </div>
+    <div class="layout408_card">
+      <div class="layout408_image-wrapper"><video autoplay loop muted playsinline preload="metadata" poster="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/68669ac938def993f69179ae_IMG_2137-poster-00001.jpg"><source src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/68669ac938def993f69179ae_IMG_2137-transcode.mp4" type="video/mp4"><source src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/68669ac938def993f69179ae_IMG_2137-transcode.webm" type="video/webm"></video></div>
+      <div class="layout408_card-content gradientbg">
+        <h3 class="heading-style-h3 gold-text">Full-Service, No Stress</h3>
+        <p>Staffing? Done. Rentals? Handled. Security and transportation? Covered. We take care of it all so you can focus on what matters most — hosting an incredible event.</p>
+      </div>
+    </div>
+    <div class="layout408_card">
+      <div class="layout408_card-content gradientbg">
+        <h3 class="heading-style-h3 gold-text">Your Event, Your Way</h3>
+        <p>No two events are the same. That’s why we customize every detail to your unique goals—whether it's a corporate conference, private party, or major sporting event. We make it happen, your way.</p>
+      </div>
+      <div class="layout408_image-wrapper"><img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/689196bd4bb73bfd5cae7cef_RescueGalaIMG_0115.webp" alt="Second Chance Rescue Ball group photo"></div>
+    </div>
+  </div></div></div>
+</section>
+
+<!-- ================= STATS ================= -->
+<section class="section_stats12">
+  <div class="padding-section-large"><div class="padding-global"><div class="container-large">
+    <div class="stats12_component">
+      <div class="stats12_head fade-up"><h2 class="heading-style-h3 gold-text">Backed by Results, Chosen by the Best</h2></div>
+      <div class="stats12_list fade-up">
+        <div class="stats12_item"><div class="stats12_number gold-text">95%</div><div class="heading-style-h6">Client Satisfaction Rate</div></div>
+        <div class="stats12_item"><div class="stats12_number gold-text">20%</div><div class="heading-style-h6">Event Growth Rate</div></div>
+        <div class="stats12_item"><div class="stats12_number gold-text">75%</div><div class="heading-style-h6">Repeat Business Rate</div></div>
+      </div>
+    </div>
+  </div></div></div>
+  <div class="stats12_background-video-wrapper">
+    <video class="stats12_background-video" autoplay loop muted playsinline preload="metadata" poster="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/684ef40030fbb5a2815e1f7e_AdobeStock_876913865-poster-00001.jpg"><source src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/684ef40030fbb5a2815e1f7e_AdobeStock_876913865-transcode.mp4" type="video/mp4"><source src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/684ef40030fbb5a2815e1f7e_AdobeStock_876913865-transcode.webm" type="video/webm"></video>
   </div>
 </section>
 
-<section>
-  <h2>Backed by Results, Chosen by the Best</h2>
-  <div class="stats">
-    <div class="stat"><div class="num">95%</div><p>Client Satisfaction Rate</p></div>
-    <div class="stat"><div class="num">20%</div><p>Event Growth Rate</p></div>
-    <div class="stat"><div class="num">75%</div><p>Repeat Business Rate</p></div>
-  </div>
+<!-- ================= TESTIMONIALS ================= -->
+<section class="section_testimonial25">
+  <div class="padding-section-large"><div class="padding-global"><div class="container-large">
+    <div class="section-head text-align-center max-width-large align-center fade-up">
+      <h2 class="heading-style-h2 gold-text">What Our Clients Say</h2>
+      <p class="text-size-medium">Real feedback from global brands who trust us to deliver excellence, every time.</p>
+    </div>
+    <div class="testimonial25_grid-list">
+      <div class="testimonial25_card gradientbg fade-up">
+        <div>
+          <div class="testimonial25_rating-wrapper"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7L5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7L5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7L5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7L5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7L5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg></div>
+          <p class="text-size-medium">Bismark exceeded my expectations in every way. The team was exceptionally organized, attentive to detail, and demonstrated a genuine passion for creating memorable moments. I wholeheartedly recommend Travel Event Staffing for anyone looking to elevate their event and create lasting memories for your customers.</p>
+        </div>
+        <div class="testimonial25_client">
+          <img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/686680037a3c9706373c8d04_Steve%20Peters.png" alt="Steve Peters" class="testimonial25_customer-image">
+          <div class="testimonial25_client-info"><div class="text-weight-semibold">Steve Peters, MBA</div><div class="role">Samsung Experience NYC</div></div>
+        </div>
+      </div>
+      <div class="testimonial25_card gradientbg fade-up">
+        <div>
+          <div class="testimonial25_rating-wrapper"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7L5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7L5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7L5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7L5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7L5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg></div>
+          <p class="text-size-medium">"Liz and Bismark are as reliable as they come in the event industry. Having utilized them for multiple projects they bring an exceptional level of service and attention to detail to all of their projects. Their staff and transportation network provides solutions nationwide and integrate seamlessly with any team they work with. Highly recommended"</p>
+        </div>
+        <div class="testimonial25_client">
+          <img src="https://cdn.prod.website-files.com/6849acb538340af2f5027f66/687db9076a0868b35b69316f_Keith%20Hernandez.jpeg" alt="Keith Hernandez" class="testimonial25_customer-image">
+          <div class="testimonial25_client-info"><div class="text-weight-semibold">Keith Hernandez</div><div class="role">Supervising Producer at Cheil</div></div>
+        </div>
+      </div>
+    </div>
+  </div></div></div>
+</section>
+<style>
+/* ===== gallery overlays (live gallery18 — fixed full-screen sliders) ===== */
+.section_gallery18{position:fixed;inset:0;width:100vw;background:#000000e0;z-index:999999;display:none;overflow:hidden;color:#fff}
+.section_gallery18.open{display:block}
+.gal_scroll{height:100%;overflow-y:auto;padding:6.5rem 0 3rem}
+.gal_component{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2rem;min-height:80svh}
+.gal_head{text-align:center;max-width:48rem}
+.gal_head .text-size-medium{margin-top:1rem}
+.gal_close{position:absolute;top:6.5rem;right:4%;z-index:2;width:3rem;height:3rem;border-radius:50%;border:1px solid var(--line);background:#131313;color:#fff;font-size:1.15rem;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.gal_slider{position:relative;width:100%;display:flex;align-items:center;justify-content:center}
+.gal_viewport{overflow:hidden;width:100%}
+.gal_track{display:flex;transition:transform .55s cubic-bezier(.25,1,.5,1)}
+.gal_slide{flex:0 0 33.33%;padding:0 1rem}
+.gal_image-wrapper{border-radius:var(--radius);width:100%;overflow:hidden}
+.gal_image{aspect-ratio:1;object-fit:cover;width:100%;height:100%}
+.gal_arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:3rem;height:3rem;border-radius:50%;border:1px solid var(--line);background:#131313;color:#fff;font-size:1.5rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.gal_arrow.prev{left:.5rem}.gal_arrow.next{right:.5rem}
+.gal_dots{display:flex;gap:.5rem;justify-content:center;min-height:1.75rem;align-items:center}
+.gal_dots button{width:.55rem;height:.55rem;border-radius:50%;border:0;background:#ffffff59;cursor:pointer;padding:0}
+.gal_dots button.active{background:var(--gold-light)}
+/* ===== footer (live footer1) ===== */
+.footer1_component{background-color:#000;color:#fff}
+.footer1_top-wrapper{display:grid;grid-template-columns:.75fr 1fr;gap:1rem 8vw;align-items:start;padding-top:6rem}
+.footer1_left-wrapper{text-align:center}
+.footer1_logo-link{display:inline-block;margin-bottom:1.5rem}
+.footer1_logo{height:5rem;width:5rem;border-radius:50%;object-fit:cover}
+.footer-cta-text-1{text-align:center;font-size:1.125rem;margin-bottom:1.5rem}
+.button-group.footer{justify-content:center}
+.footer1_menu-wrapper{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem 2rem;align-items:start}
+.footer1_col-title{font-weight:600;margin-bottom:.75rem}
+.footer1_link{display:block;padding:.5rem 0;font-size:.875rem;transition:opacity .6s}
+.divider-horizontal{border-top:1px solid var(--line);margin-top:4rem}
+.footer1_bottom-wrapper{display:flex;justify-content:space-between;align-items:center;padding-top:2rem;padding-bottom:3rem}
+.footer1_credit-text{font-size:.875rem;color:var(--mut)}
+.footer1_social-link{display:inline-flex;align-items:center;gap:.5rem;padding:.5rem 0;font-size:.875rem}
+.footer1_social-link .in-badge{display:inline-flex;align-items:center;justify-content:center;width:1.4rem;height:1.4rem;border-radius:4px;background:#fff;color:#000;font-weight:800;font-size:.8rem;font-style:italic}
+/* ===== multi-step form modal (live multi-form23) ===== */
+.multi-form23{position:fixed;inset:0;z-index:1000000;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.85);padding:1rem}
+.multi-form23.open{display:flex}
+.mf_card{width:100%;max-width:44rem;max-height:92svh;overflow-y:auto;border-radius:var(--radius);border:1px solid var(--line);padding:2.5rem;position:relative;background-color:#0d0d0d}
+.mf_close{position:absolute;top:1rem;right:1rem;width:2.5rem;height:2.5rem;border-radius:50%;border:1px solid var(--line);background:transparent;color:#fff;font-size:1rem;cursor:pointer}
+.mf_title{text-align:center;margin-bottom:1.5rem}
+.mf_progress{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin-bottom:2rem}
+.mf_progress-item{display:flex;gap:.45rem;align-items:center;font-size:.85rem;color:var(--mut);padding:.4rem .8rem;border:1px solid var(--line);border-radius:999px}
+.mf_progress-item.active{background-image:var(--gold-grad);color:#000;border-color:transparent;font-weight:700}
+.mf_step h3{font-size:1.9rem;font-weight:600;line-height:1.25;margin-bottom:.5rem}
+.mf_step .sub{color:var(--mut);margin-bottom:1.5rem}
+.mf_field{margin-bottom:1rem}
+.mf_field label{display:block;margin-bottom:.4rem;font-weight:600;font-size:.9rem}
+.mf_field input{width:100%;background:#0f0f0f;border:1px solid var(--line);color:#fff;padding:.75rem 1rem;border-radius:6px;font-family:inherit;font-size:1rem}
+.mf_checks{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+.mf_check{display:flex;gap:.6rem;align-items:center;border:1px solid var(--line);border-radius:6px;padding:.75rem 1rem;cursor:pointer;font-size:.95rem}
+.mf_check input{accent-color:#d6a03c;width:1.1rem;height:1.1rem;flex:none}
+.mf_nav{display:flex;justify-content:space-between;gap:1rem;margin-top:2rem}
+.mf_success,.mf_error{display:none;text-align:center;padding:2.5rem 0;font-size:1.125rem}
+.mf_error{color:#e06c5c}
+/* ===== responsive (Webflow breakpoints) ===== */
+@media(max-width:991px){
+  .navbar13_menu{display:none}
+  .navbar13_menu-button{display:block}
+  .heading-style-h1{font-size:3rem}.heading-style-h2{font-size:2.5rem}.heading-style-h3{font-size:2.1rem}
+  .layout521_row{grid-template-columns:1fr 1fr}
+  .offer_component{grid-template-columns:1fr;gap:3rem}
+  .layout408_card{position:static;height:auto;grid-template-columns:1fr;margin-bottom:3rem}
+  .layout408_image-wrapper{height:40vh}
+  .stats12_number{font-size:4rem}
+  .footer1_top-wrapper{grid-template-columns:1fr;gap:3rem}
+  .gal_slide{flex-basis:55%}
+}
+@media(max-width:767px){
+  .heading-style-h1{font-size:2.5rem}.heading-style-h2{font-size:2.25rem}.heading-style-h3{font-size:1.75rem}
+  .padding-section-large{padding-top:4rem;padding-bottom:4rem}
+  .padding-section-medium{padding-top:3rem;padding-bottom:3rem}
+  .navbar13_container{padding-left:1rem;padding-right:1rem;min-height:4rem}
+  .navbar13_logo{height:3.25rem;width:3.25rem}
+  .hero-vid.dsk{display:none}
+  .hero-vid.mob{display:block}
+  .layout521_row{grid-template-columns:1fr}
+  .layout521_card{height:70svh}
+  .stats12_list{grid-template-columns:1fr;grid-row-gap:2rem}
+  .stats12_number{font-size:3.5rem}
+  .testimonial25_grid-list{grid-template-columns:1fr}
+  .footer1_menu-wrapper{grid-template-columns:1fr 1fr}
+  .mf_checks{grid-template-columns:1fr}
+  .mf_card{padding:1.75rem 1.25rem}
+  .menu-overlay_link{font-size:2rem}
+  .gal_slide{flex-basis:70%}
+  .section-head{margin-bottom:3rem}
+  .stats12_head{margin-bottom:3rem}
+}
+@media(max-width:479px){
+  .gal_slide{flex-basis:95%}
+  .navbar13_button-wrapper .button{padding:.5rem .8rem;font-size:.85rem}
+}
+</style>
+
+<!-- ================= GALLERY OVERLAYS ================= -->
+<section class="section_gallery18" id="gal-aeromexico" aria-hidden="true">
+  <button class="gal_close" data-close-gallery aria-label="Close gallery">✕</button>
+  <div class="gal_scroll"><div class="padding-global"><div class="container-large"><div class="gal_component">
+    <div class="gal_head"><h2 class="heading-style-h2 gold-text">AeroMexico @ NYSE 25'</h2><p class="text-size-medium">Supported floor operations and coordinated executive movement during the Opening Bell ceremony</p></div>
+    <div class="gal_slider"><button class="gal_arrow prev" aria-label="Previous">‹</button><div class="gal_viewport"><div class="gal_track"></div></div><button class="gal_arrow next" aria-label="Next">›</button></div>
+    <div class="gal_dots"></div>
+  </div></div></div></div>
+</section>
+<section class="section_gallery18" id="gal-ufc" aria-hidden="true">
+  <button class="gal_close" data-close-gallery aria-label="Close gallery">✕</button>
+  <div class="gal_scroll"><div class="padding-global"><div class="container-large"><div class="gal_component">
+    <div class="gal_head"><h2 class="heading-style-h2 gold-text">UFC Events: 2023–2025</h2><p class="text-size-medium">We’ve provided elite staffing and logistics for some of UFC’s biggest moments — coast to coast.</p></div>
+    <div class="gal_slider"><button class="gal_arrow prev" aria-label="Previous">‹</button><div class="gal_viewport"><div class="gal_track"></div></div><button class="gal_arrow next" aria-label="Next">›</button></div>
+    <div class="gal_dots"></div>
+  </div></div></div></div>
+</section>
+<section class="section_gallery18" id="gal-wstc" aria-hidden="true">
+  <button class="gal_close" data-close-gallery aria-label="Close gallery">✕</button>
+  <div class="gal_scroll"><div class="padding-global"><div class="container-large"><div class="gal_component">
+    <div class="gal_head"><h2 class="heading-style-h2 gold-text">WSTC 2025</h2><p class="text-size-medium">Managed the floor and guest flow ensuring smooth operations and a seamless experience for all attendees.</p></div>
+    <div class="gal_slider"><button class="gal_arrow prev" aria-label="Previous">‹</button><div class="gal_viewport"><div class="gal_track"></div></div><button class="gal_arrow next" aria-label="Next">›</button></div>
+    <div class="gal_dots"></div>
+  </div></div></div></div>
 </section>
 
-<section>
-  <h2>What Our Clients Say</h2>
-  <div class="grid">
-    <blockquote><p>Bismark exceeded my expectations in every way. The team was exceptionally organized, attentive to detail, and demonstrated a genuine passion for creating memorable moments. I wholeheartedly recommend Travel Event Staffing for anyone looking to elevate their event and create lasting memories for your customers.</p><footer>Steve Peters, MBA — Samsung Experience NYC</footer></blockquote>
-    <blockquote><p>Liz and Bismark are as reliable as they come in the event industry. Having utilized them for multiple projects they bring an exceptional level of service and attention to detail to all of their projects. Their staff and transportation network provides solutions nationwide and integrate seamlessly with any team they work with. Highly recommended.</p><footer>Keith Hernandez — Supervising Producer at Cheil</footer></blockquote>
-  </div>
-</section>
-
-<section>
-  <h2>Frequently Asked Questions</h2>
-  <details><summary>What does Travel Event Staffing do?</summary><p>Travel Event Staffing is an Orlando-based event staffing company that provides event staff, licensed tour guides, pier and airport dispatchers, greeters, and program leads for events and tours across the United States.</p></details>
-  <details><summary>Which cities does Travel Event Staffing serve?</summary><p>TES is based in Orlando, Florida, and regularly staffs programs in New York City, Boston, and Port Canaveral, with nationwide coverage for multi-city and touring events.</p></details>
-  <details><summary>Who hires Travel Event Staffing?</summary><p>TES works with destination management companies (DMCs), tour operators, corporate brands, and sports organizations — including programs for UFC, FIDE, and Samsung.</p></details>
-  <details><summary>Do you provide licensed tour guides?</summary><p>Yes. TES staffs licensed local tour guides for private and group tours, including German-speaking guides for private tours in New York City.</p></details>
-  <details><summary>Do you staff cruise and airport arrivals?</summary><p>Yes. TES provides pier dispatchers, surface dispatchers, and greeters for cruise excursions, airport arrivals, and hotel check-ins, including Port Canaveral, Boston, and New York programs.</p></details>
-  <details><summary>How far in advance do we need to book?</summary><p>Early booking is best, but TES regularly staffs last-minute and same-week programs when roster availability allows. Send your date, city, and the roles you need, and we will confirm availability promptly.</p></details>
-  <details><summary>How do we get a quote?</summary><p>Email bismark@traveleventstaffing.com with your event date, city, headcount, and the roles you need staffed, and we will respond with availability and pricing.</p></details>
-</section>
-
-<footer class="site">
-  <p>Travel Event Staffing — Based in Orlando, FL · Serving New York City, Boston, Port Canaveral &amp; Nationwide</p>
-  <p><a href="mailto:bismark@traveleventstaffing.com">bismark@traveleventstaffing.com</a></p>
+<!-- ================= FOOTER ================= -->
+<footer class="footer1_component">
+  <div class="padding-global"><div class="container-large">
+    <div class="footer1_top-wrapper">
+      <div class="footer1_left-wrapper">
+        <a href="index.html" class="footer1_logo-link"><img src="assets/logo-black.svg" alt="Travel Event Staffing logo" class="footer1_logo"></a>
+        <p class="footer-cta-text-1">Share your vision with us and we’ll take care of every detail—from concept to execution.</p>
+        <div class="button-group footer">
+          <a href="#" class="button is-small shimmer-button" data-open-form>Plan Your Event</a>
+          <a href="https://www.traveleventstaffing.com/careers" class="button is-secondary is-alternate gradientbg conic-border">Join Our Team</a>
+        </div>
+      </div>
+      <div class="footer1_menu-wrapper">
+        <div class="footer1_link-column">
+          <div class="footer1_col-title">Company</div>
+          <div class="footer1_link-list">
+            <a href="index.html" class="footer1_link gold-text">Home</a>
+            <a href="about.html" class="footer1_link">About Us</a>
+            <a href="https://www.traveleventstaffing.com/gallery" class="footer1_link">Gallery</a>
+            <a href="https://www.traveleventstaffing.com/testimonials" class="footer1_link">Testimonials</a>
+            <a href="https://www.traveleventstaffing.com/careers" class="footer1_link">Careers</a>
+          </div>
+        </div>
+        <div class="footer1_link-column">
+          <div class="footer1_col-title">Services &amp; Events</div>
+          <div class="footer1_link-list">
+            <a href="services.html" class="footer1_link">Event Staffing</a>
+            <a href="services.html" class="footer1_link">Event Management</a>
+            <a href="services.html" class="footer1_link">Hotel Sourcing</a>
+            <a href="services.html" class="footer1_link">Event Rentals</a>
+            <a href="services.html" class="footer1_link">Transportation</a>
+            <a href="services.html" class="footer1_link">Security</a>
+            <a href="https://www.traveleventstaffing.com/events" class="footer1_link">Events</a>
+          </div>
+        </div>
+        <div class="footer1_link-column">
+          <div class="footer1_col-title">Follow us</div>
+          <div class="footer1_link-list">
+            <a href="https://www.linkedin.com/company/traveleventstaffing" target="_blank" rel="noopener" class="footer1_social-link"><span class="in-badge">in</span>LinkedIn</a>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="divider-horizontal"></div>
+    <div class="footer1_bottom-wrapper">
+      <div class="footer1_credit-text">© 2026 Travel Event Staffing. All rights reserved.</div>
+    </div>
+  </div></div>
 </footer>
+
+<!-- ================= MULTI-STEP FORM MODAL ================= -->
+<div class="multi-form23" id="multiForm" aria-hidden="true">
+  <div class="mf_card gradientbg">
+    <button class="mf_close" data-close-form aria-label="Close form">✕</button>
+    <h2 class="heading-style-h3 gold-text mf_title">Tell Us About Your Next Event</h2>
+    <div class="mf_progress" id="mfProgress">
+      <div class="mf_progress-item active"><span>1</span> Contact Info</div>
+      <div class="mf_progress-item"><span>2</span> Event Details</div>
+      <div class="mf_progress-item"><span>3</span> Services</div>
+      <div class="mf_progress-item"><span>4</span> Submit</div>
+    </div>
+    <form id="mfForm" novalidate>
+      <div class="mf_step" data-step="1">
+        <h3>Let’s start with your contact information</h3>
+        <p class="sub">Share your contact details so we can follow up with the right information.</p>
+        <div class="mf_field"><label for="mfName">Enter your name</label><input id="mfName" name="Client-Name" type="text" placeholder="John Doe" required></div>
+        <div class="mf_field"><label for="mfEmail">Enter your email</label><input id="mfEmail" name="Client-Email" type="email" placeholder="hello@traveleventstaffing.com" required></div>
+        <div class="mf_field"><label for="mfPhone">Enter your phone number</label><input id="mfPhone" name="Client-Phone-Number" type="tel" placeholder="(123) 456-7890" required></div>
+        <div class="mf_nav"><button type="button" class="button is-secondary is-alternate gradientbg conic-border" data-close-form>Cancel</button><button type="button" class="button is-small shimmer-button" data-mf-next>Next</button></div>
+      </div>
+      <div class="mf_step" data-step="2" hidden>
+        <h3>Next, the event details</h3>
+        <p class="sub">Tell us when and where your event is happening.</p>
+        <div class="mf_field"><label for="mfLoc">Event Location</label><input id="mfLoc" name="Event-Location" type="text" placeholder="City, State or Venue Name"></div>
+        <div class="mf_field"><label for="mfDates">Event Date(s)</label><input id="mfDates" name="Event-Dates" type="text" placeholder="MM/DD/YYYY - MM/DD/YYYY"></div>
+        <div class="mf_nav"><button type="button" class="button is-secondary is-alternate gradientbg conic-border" data-mf-back>Back</button><button type="button" class="button is-small shimmer-button" data-mf-next>Next</button></div>
+      </div>
+      <div class="mf_step" data-step="3" hidden>
+        <h3>What event services will you need?</h3>
+        <p class="sub">Select everything you need help with—no request is too big or too small.</p>
+        <div class="mf_checks">
+          <label class="mf_check"><input type="checkbox" name="Event-Staffing"> Event Staffing</label>
+          <label class="mf_check"><input type="checkbox" name="Event-Management"> Event Management</label>
+          <label class="mf_check"><input type="checkbox" name="Hotel-Sourcing"> Hotel Sourcing</label>
+          <label class="mf_check"><input type="checkbox" name="Transportation-Services"> Transportation Services</label>
+          <label class="mf_check"><input type="checkbox" name="Event-Supply-Rentals"> Event Supply Rentals</label>
+          <label class="mf_check"><input type="checkbox" name="Event-Security"> Event Security</label>
+        </div>
+        <div class="mf_nav"><button type="button" class="button is-secondary is-alternate gradientbg conic-border" data-mf-back>Back</button><button type="button" class="button is-small shimmer-button" data-mf-next>Next</button></div>
+      </div>
+      <div class="mf_step" data-step="4" hidden>
+        <h3>Additional Details</h3>
+        <p class="sub">Anything else we should know?</p>
+        <div class="mf_field"><label for="mfNotes">Additional notes</label><input id="mfNotes" name="Special-Requests-Additional-Notes" type="text" placeholder="Share any special requirements or notes here"></div>
+        <div class="mf_nav"><button type="button" class="button is-secondary is-alternate gradientbg conic-border" data-mf-back>Back</button><button type="submit" class="button is-small shimmer-button">Submit</button></div>
+      </div>
+      <div class="mf_success" id="mfSuccess">Your form has been submitted successfully! Our team will review your details and get back to you as soon as possible.</div>
+      <div class="mf_error" id="mfError">Oops! Something went wrong while submitting the form.</div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  /* ---------- full-screen menu ---------- */
+  var overlay = document.getElementById("menuOverlay");
+  document.getElementById("menuOpen").addEventListener("click", function(){ overlay.classList.add("open"); overlay.setAttribute("aria-hidden","false"); });
+  function closeMenu(){ overlay.classList.remove("open"); overlay.setAttribute("aria-hidden","true"); }
+  document.getElementById("menuClose").addEventListener("click", closeMenu);
+  overlay.querySelectorAll("a").forEach(function(a){ a.addEventListener("click", closeMenu); });
+
+  /* ---------- galleries ---------- */
+  var CDN = "https://cdn.prod.website-files.com/6849acb538340af2f5027f66/";
+  var GALLERIES = {
+    aeromexico: ["692720447e26d80af3d1b794_AeroMexico.jpeg","69272044fa5122ee5c75da72_Aeromexico%202.jpeg","692725e71466fe13fbed9f96_PHOTO-2025-11-25-13-42-43%202.jpg","692725e71ae7206d184086a2_PHOTO-2025-11-25-13-42-42.jpg","692725e7dee788e93d1246f2_PHOTO-2025-11-25-13-42-43.jpg","692725e6fbb6c7ea2a195e92_PHOTO-2025-11-25-13-43-12.jpg","69272653169ef03795380ade_G6nnLmsWQAApZmX.jpeg"],
+    ufc: ["68ab39fe963b806f21e40d50_fc9f63fa120f042b10b93c6c6ced55d1_76306153007-91-2786425.jpg","68ab39fecc071081e45182c0_2184834523.webp","68ab39fd6c9998dce63b0646_eedb71b357138ecfb4a905d70d2053f8.avif","68ab39fe444e896511b94596_483065448_1208553877301403_6964057717029959421_n.jpg","68ab39febc6c3016c12177b8_960x0.jpg","68ab39fe8ff43bfc9112d87c_GettyImages-2194645669_resized.avif","68ab39feb497193ee04ac526_504232823_1129081225932273_1261538574909366938_n.jpg","68ab3ba962f5d47407882a4d_505111344_1130678595772536_7988713421903805313_n.jpg","68ab39fe08b87beb37810814_960x0%20(1).jpg","68ab39feff05795fa8dc2536_504920544_1129894139184315_2155237854300901087_n.jpg"],
+    wstc: ["689ecdb167ac4978db5ddbc6_54701083967_753acaff3a_k.jpg","689e13b5387e19e6a21cf2e7_WSTC%206-min.jpg","689ecdb1b653856a097bfc48_54694752867_849268b4cd_k.jpg","689ecdb2053665ea67414f50_54704942186_c157feedb2_k.jpg","689e13b6b1edfa24ffb99895_54697492093_4d6edfbfab_o-min.jpg","689e13b566a33c7919d728a1_WSTC%203-min.webp","689ecdb1d20b53aa8e42e29e_54695788673_9ef1261a86_k.jpg","689e13b6781f30417666cb09_54697578649_3b5e43564d_o-min.jpg","689e13b6083a03ced35fee51_54696454677_5d682309c2_o-min.jpg","689e13b4a75ea86864c0437a_WSTC%201-min.webp"]
+  };
+  Object.keys(GALLERIES).forEach(function(key){
+    var section = document.getElementById("gal-" + key);
+    var track = section.querySelector(".gal_track");
+    var dotsWrap = section.querySelector(".gal_dots");
+    track.innerHTML = GALLERIES[key].map(function(f){
+      return '<div class="gal_slide"><div class="gal_image-wrapper"><img class="gal_image" loading="lazy" src="' + CDN + f + '" alt=""></div></div>';
+    }).join("");
+    var idx = 0;
+    function visible(){ var w = section.querySelector(".gal_slide").offsetWidth; var vw = section.querySelector(".gal_viewport").clientWidth; return Math.max(1, Math.round(vw / w)); }
+    function maxIdx(){ return Math.max(0, GALLERIES[key].length - visible()); }
+    function render(){
+      var w = section.querySelector(".gal_slide").offsetWidth;
+      idx = Math.max(0, Math.min(idx, maxIdx()));
+      track.style.transform = "translateX(" + (-idx * w) + "px)";
+      dotsWrap.innerHTML = "";
+      for (var i = 0; i <= maxIdx(); i++){
+        var b = document.createElement("button");
+        if (i === idx) b.className = "active";
+        b.setAttribute("aria-label", "Go to slide " + (i + 1));
+        (function(n){ b.addEventListener("click", function(){ idx = n; render(); }); })(i);
+        dotsWrap.appendChild(b);
+      }
+    }
+    section.querySelector(".gal_arrow.prev").addEventListener("click", function(){ idx = idx > 0 ? idx - 1 : maxIdx(); render(); });
+    section.querySelector(".gal_arrow.next").addEventListener("click", function(){ idx = idx < maxIdx() ? idx + 1 : 0; render(); });
+    section.addEventListener("transitionend", render);
+    window.addEventListener("resize", function(){ if (section.classList.contains("open")) render(); });
+    section._render = render;
+  });
+  document.querySelectorAll("[data-open-gallery]").forEach(function(el){
+    el.addEventListener("click", function(ev){
+      ev.preventDefault();
+      var s = document.getElementById("gal-" + el.getAttribute("data-open-gallery"));
+      s.classList.add("open"); s.setAttribute("aria-hidden","false");
+      document.body.style.overflow = "hidden";
+      requestAnimationFrame(function(){ s._render && s._render(); });
+    });
+  });
+  document.querySelectorAll("[data-close-gallery]").forEach(function(el){
+    el.addEventListener("click", function(){
+      var s = el.closest(".section_gallery18");
+      s.classList.remove("open"); s.setAttribute("aria-hidden","true");
+      document.body.style.overflow = "";
+    });
+  });
+
+  /* ---------- multi-step form modal ---------- */
+  var modal = document.getElementById("multiForm");
+  var form = document.getElementById("mfForm");
+  var steps = Array.prototype.slice.call(form.querySelectorAll(".mf_step"));
+  var progress = Array.prototype.slice.call(document.querySelectorAll(".mf_progress-item"));
+  var current = 0;
+  function showStep(n){
+    current = n;
+    steps.forEach(function(s, i){ s.hidden = i !== n; });
+    progress.forEach(function(p, i){ p.classList.toggle("active", i === n); });
+    document.getElementById("mfSuccess").style.display = "none";
+    document.getElementById("mfError").style.display = "none";
+  }
+  function openForm(){ modal.classList.add("open"); modal.setAttribute("aria-hidden","false"); document.body.style.overflow = "hidden"; showStep(0); }
+  function closeForm(){ modal.classList.remove("open"); modal.setAttribute("aria-hidden","true"); document.body.style.overflow = ""; }
+  document.querySelectorAll("[data-open-form]").forEach(function(el){ el.addEventListener("click", function(ev){ ev.preventDefault(); openForm(); }); });
+  document.querySelectorAll("[data-close-form]").forEach(function(el){ el.addEventListener("click", function(){ closeForm(); }); });
+  modal.addEventListener("click", function(ev){ if (ev.target === modal) closeForm(); });
+  form.querySelectorAll("[data-mf-next]").forEach(function(b){ b.addEventListener("click", function(){
+    if (current === 0){
+      var ok = true;
+      ["mfName","mfEmail","mfPhone"].forEach(function(id){ var f = document.getElementById(id); if (!f.value.trim() || (f.type === "email" && f.value.indexOf("@") < 0)) { ok = false; f.style.borderColor = "#e06c5c"; } else { f.style.borderColor = ""; } });
+      if (!ok) return;
+    }
+    showStep(Math.min(current + 1, steps.length - 1));
+  }); });
+  form.querySelectorAll("[data-mf-back]").forEach(function(b){ b.addEventListener("click", function(){ showStep(Math.max(current - 1, 0)); }); });
+  form.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    steps.forEach(function(s){ s.hidden = true; });
+    progress.forEach(function(p){ p.classList.remove("active"); });
+    document.getElementById("mfSuccess").style.display = "block";
+  });
+  document.addEventListener("keydown", function(ev){
+    if (ev.key === "Escape"){ closeForm(); closeMenu(); document.querySelectorAll(".section_gallery18.open").forEach(function(s){ s.classList.remove("open"); }); document.body.style.overflow = ""; }
+  });
+
+  /* ---------- scroll-in animations ---------- */
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){ if (e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); } });
+  }, { threshold: 0.12 });
+  document.querySelectorAll(".fade-up,.fade-left,.fade-right").forEach(function(el){ io.observe(el); });
+})();
+</script>
 </body>
 </html>
