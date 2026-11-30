@@ -55,6 +55,7 @@ async function init(){
   document.getElementById("dayPick").value = new Date().toISOString().slice(0,10);
   document.getElementById("dayPick").addEventListener("change", render);
   document.getElementById("shiftForm").addEventListener("submit", onSave);
+  loadWeather(); // independent of the shift data — start it now, not after
   if (SYNC.mode === "live") {
     if (window.TowerAuth) await window.TowerAuth.ready;
     if (window.TowerAuth && window.TowerAuth.user) await loadData();
@@ -66,7 +67,6 @@ async function init(){
   } else {
     await loadData();
   }
-  loadWeather();
 }
 
 function render(){
