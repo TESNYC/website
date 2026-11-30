@@ -131,6 +131,8 @@ function readShifts_(tabName) {
   for (var i = 0; i < values.length; i++) {
     var r = values[i];
     if (!r[0] && !r[1] && !r[5]) continue; // skip blank rows
+    if (String(r[8] || "").trim().toLowerCase() === "totals") continue; // per-person Totals rows are not shifts
+    if (!monthName_(r[2])) continue; // rows with no month are subtotal/spacer rows, not shifts
     out.push(rowToShift_(r, bgs[i][0]));
   }
   return out;
