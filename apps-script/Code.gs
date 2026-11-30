@@ -66,6 +66,14 @@ function json_(obj) {
 function verify_(token) {
   VERIFY_DEBUG = "";
   if (!token) { VERIFY_DEBUG = "no token sent"; return null; }
+  // V13 SPEED: verifying costs a network round trip on EVERY request.
+  // Cache token -> email for 10 minutes, keyed by a HASH of the token
+  // (the token itself is never stored). Firebase tokens live 1 hour;
+  // worst case a revoked token works a few extra minutes.
+  var vCache = CacheService.getScriptCache();
+  var vKey = "vfy_" + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token)).replace(/[^a-zA-Z0-9]/g, "").slice(0, 40);
+  var vHit = vCache.get(vKey);
+  if (vHit) return vHit;
   // Verify via Firebase Auth's accounts:lookup (POST, JSON body). Two earlier
   // attempts failed in production 2026-11-29: GET tokeninfo put the long ID
   // token in the URL ("Limit Exceeded: URLFetch URL Length"), and POST
@@ -80,6 +88,7 @@ function verify_(token) {
   if (!users.length) { VERIFY_DEBUG = "lookup returned no user"; return null; }
   var email = String(users[0].email || "").toLowerCase();
   if (!email) { VERIFY_DEBUG = "token has no email"; return null; }
+  try { vCache.put(vKey, email, 600); } catch (e) { /* cache is best-effort */ }
   return email;
 }
 
@@ -154,6 +163,52 @@ function readShifts_(tabName) {
     out.push(rowToShift_(r, bgs[i][0]));
   }
   return out;
+}
+
+/* ---------- V13 SPEED: cached shift reads ----------
+ * readShifts_ pulls 500+ rows x 23 columns PLUS every cell background
+ * (needed for the yellow/green rules) on every single request — that
+ * is the bulk of the load time Bismark feels. Cache the built array
+ * per tab for 60 seconds, chunked across CacheService's 100 KB
+ * per-value limit. Every action that writes shift rows busts the
+ * cache (saveShift, markPaid, reviewClock approve, approveExpense),
+ * so the numbers Bismark sees after a change are never stale. A
+ * direct edit in the sheet itself can lag by at most the 60 s TTL. */
+var SHIFTS_CACHE_TTL = 60;
+function readShiftsCached_(tabName) {
+  var cache = CacheService.getScriptCache();
+  var meta = cache.get("shiftsmeta_" + tabName);
+  if (meta) {
+    var n = parseInt(meta, 10), keys = [], got, joined = "", ok = true;
+    for (var i = 0; i < n; i++) keys.push("shifts_" + tabName + "_" + i);
+    got = cache.getAll(keys);
+    for (var j = 0; j < n; j++) {
+      var part = got[keys[j]];
+      if (part == null) { ok = false; break; }
+      joined += part;
+    }
+    if (ok) { try { return JSON.parse(joined); } catch (e) { /* fall through to a fresh read */ } }
+  }
+  var fresh = readShifts_(tabName);
+  try {
+    var s = JSON.stringify(fresh), put = {}, chunks = 0;
+    for (var k = 0; k < s.length; k += 90000) { put["shifts_" + tabName + "_" + chunks] = s.slice(k, k + 90000); chunks++; }
+    if (chunks) { cache.putAll(put, SHIFTS_CACHE_TTL); cache.put("shiftsmeta_" + tabName, String(chunks), SHIFTS_CACHE_TTL); }
+  } catch (e) { /* cache is an optimization — never fail a read over it */ }
+  return fresh;
+}
+function bustShiftsCache_(tabName) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var tabs = tabName ? [String(tabName)] : ["2025", "2026"];
+    tabs.forEach(function (t) {
+      var meta = cache.get("shiftsmeta_" + t);
+      var n = meta ? parseInt(meta, 10) : 0;
+      var keys = ["shiftsmeta_" + t];
+      for (var i = 0; i < n + 3; i++) keys.push("shifts_" + t + "_" + i);
+      cache.removeAll(keys);
+    });
+  } catch (e) { /* ignore */ }
 }
 
 function staffRecordFor_(email) {
@@ -389,7 +444,7 @@ function doGet(e) {
       if (!rec) return json_({ approved: false, linked: false, shifts: [] });
       if (String(rec.status).toLowerCase() !== "approved") return json_({ approved: false, linked: true, shifts: [] });
       if (String(rec.role).toLowerCase() === "admin") return json_({ admin: true, approved: true, linked: true, shifts: [] });
-      var mine = readShifts_(p.tab || "2026").filter(function (s) {
+      var mine = readShiftsCached_(p.tab || "2026").filter(function (s) {
         return s.last.toLowerCase() === rec.last.toLowerCase() && s.first.toLowerCase() === rec.first.toLowerCase();
       });
       return json_({ approved: true, linked: true, name: rec.first + " " + rec.last, mustReset: String(rec.mustReset || "").toLowerCase() === "yes", shifts: mine });
@@ -417,7 +472,7 @@ function doGet(e) {
       // Admin back door: exactly what a staffer's portal page shows them —
       // their shifts (with owed flags) and their expense submissions.
       var vLast = String(p.last || "").toLowerCase(), vFirst = String(p.first || "").toLowerCase();
-      var vShifts = readShifts_(p.tab || "2026").filter(function (s) {
+      var vShifts = readShiftsCached_(p.tab || "2026").filter(function (s) {
         return s.last.toLowerCase() === vLast && s.first.toLowerCase() === vFirst;
       });
       var vExp = readExpenseLog_().filter(function (x) {
@@ -439,7 +494,7 @@ function doGet(e) {
       }
       return json_(outL);
     }
-    if (p.action === "shifts") return json_(readShifts_(p.tab || "2026"));
+    if (p.action === "shifts") return json_(readShiftsCached_(p.tab || "2026"));
     if (p.action === "rates") {
       var ss = SpreadsheetApp.openById(SHEET_ID);
       var sh = ss.getSheetByName("Rates");
@@ -599,6 +654,7 @@ function doPost(e) {
         shR.getRange(rowR, 1, 1, 18).setBackground(YELLOW);
         SpreadsheetApp.flush();
       }
+      bustShiftsCache_(tabR);
       return json_({ ok: true, status: "Approved " + todayR, hoursPosted: totalH });
     }
     if (body.action === "markTempPassword") {
@@ -627,6 +683,7 @@ function doPost(e) {
       if (rowA) shA.getRange(rowA, 1, 1, 18).setBackground(YELLOW);
       logSh.getRange(aRow, 13).setValue("Approved " + todayA);
       SpreadsheetApp.flush();
+      bustShiftsCache_(String(aVals[7] || "2026"));
       return json_({ ok: true, status: "Approved " + todayA, expensesNow: newExp });
     }
     if (body.action === "markPaid") {
@@ -652,6 +709,7 @@ function doPost(e) {
         }
       }
       SpreadsheetApp.flush();
+      bustShiftsCache_(tab2);
       var remaining = readShifts_(tab2).filter(function (x) { return x.owed && x.last.toLowerCase() === last && x.first.toLowerCase() === first; }).length;
       return json_({ marked: marked, paidDate: today, name: body.first + " " + body.last, remainingOwed: remaining });
     }
@@ -702,6 +760,7 @@ function doPost(e) {
     else if (isNew) sh.getRange(target, 1, 1, 18).setBackground(GREEN);
     SpreadsheetApp.flush();
 
+    bustShiftsCache_(tabName);
     var rowVals = sh.getRange(target, 1, 1, 23).getValues()[0];
     var rowBg = sh.getRange(target, 1).getBackground();
     var saved = rowToShift_(rowVals, rowBg);
