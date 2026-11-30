@@ -15,7 +15,7 @@ body.locked #authGate{display:block}
 .stat .value{font-size:1.7rem;color:var(--gold-light);margin-top:4px}
 .stat .sub{color:var(--mut);font-size:.85rem}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
-.panel h2{color:var(--gold);font-size:1.1rem;margin-bottom:12px}
+.panel h2{color:var(--gold-light);font-size:1.1rem;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 th{text-align:left;color:var(--mut);font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;padding:8px 6px;border-bottom:1px solid var(--line)}
 td{padding:8px 6px;border-bottom:1px solid #1f1f1f;vertical-align:top}
@@ -26,7 +26,7 @@ tr.unpaid td .owed{color:var(--red);font-weight:bold}
 button,.btn{background:var(--gold-grad);color:#fff;border:0;padding:9px 16px;border-radius:6px;font-weight:700;cursor:pointer;font-size:.9rem}
 button.ghost{background:rgba(0,0,0,.35);color:var(--gold);border:1px solid var(--gold)}
 button.small{padding:5px 10px;font-size:.8rem}
-tr.day-head td{background:rgba(214,160,60,.12);color:var(--gold);font-weight:700;border-top:2px solid var(--gold-deep)}
+tr.day-head td{background:rgba(214,160,60,.12);color:var(--gold-light);font-weight:700;border-top:2px solid var(--gold-deep)}
 tr.day-head .day-sub{float:right;color:#b8b8b8;font-weight:400;font-size:.85em}
 form.shift{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 form.shift label{font-size:.78rem;color:var(--mut);display:grid;gap:4px}
