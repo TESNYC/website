@@ -4,7 +4,7 @@ body{font-family:Georgia,'Times New Roman',serif;background:var(--black);color:v
 a{color:var(--gold);text-decoration:none}
 header.site{position:sticky;top:0;background:rgba(10,10,10,.95);border-bottom:1px solid #2a2a2a;padding:14px 5%;display:flex;justify-content:space-between;align-items:center;z-index:10}
 .logo{font-size:1.25rem;letter-spacing:.12em;color:var(--gold);font-weight:bold;display:flex;align-items:center;gap:12px}
-.logo img{height:46px;width:46px;border-radius:50%;object-fit:cover;flex:none}
+.logo img{height:68px;width:68px;border-radius:50%;object-fit:cover;flex:none}
 nav a{margin-left:22px;color:var(--white);font-size:.95rem}
 nav a:hover{color:var(--gold)}
 a.login-btn{border:1px solid var(--gold);color:var(--gold);padding:6px 14px;border-radius:20px;font-weight:600}
@@ -35,3 +35,5 @@ footer.site{border-top:1px solid #2a2a2a;padding:34px 5%;text-align:center;color
 form.inquiry{max-width:640px;margin:0 auto;display:grid;gap:12px}
 form.inquiry input,form.inquiry textarea,form.inquiry select{background:#111;border:1px solid #333;color:#fff;padding:12px;border-radius:4px;font-family:inherit}
 @media(max-width:640px){.hero h1{font-size:1.9rem}nav a{margin-left:12px}}
+
+@media (max-width:640px){.logo img{height:44px;width:44px}.logo{font-size:1.05rem}}
