@@ -40,3 +40,5 @@ form.shift input,form.shift select{background:#0f0f0f;border:1px solid #333;colo
 a.stat-link{text-decoration:none;cursor:pointer;display:block}
 a.stat-link:hover{border-color:var(--gold)}
 @media(max-width:700px){table{font-size:.82rem}.hide-m{display:none}}
+
+.logo-img{height:42px;width:42px;border-radius:50%;object-fit:cover;vertical-align:-11px;margin-right:10px}

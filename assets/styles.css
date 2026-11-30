@@ -3,7 +3,8 @@
 body{font-family:Georgia,'Times New Roman',serif;background:var(--black);color:var(--white);line-height:1.6}
 a{color:var(--gold);text-decoration:none}
 header.site{position:sticky;top:0;background:rgba(10,10,10,.95);border-bottom:1px solid #2a2a2a;padding:14px 5%;display:flex;justify-content:space-between;align-items:center;z-index:10}
-.logo{font-size:1.25rem;letter-spacing:.12em;color:var(--gold);font-weight:bold}
+.logo{font-size:1.25rem;letter-spacing:.12em;color:var(--gold);font-weight:bold;display:flex;align-items:center;gap:12px}
+.logo img{height:46px;width:46px;border-radius:50%;object-fit:cover;flex:none}
 nav a{margin-left:22px;color:var(--white);font-size:.95rem}
 nav a:hover{color:var(--gold)}
 a.login-btn{border:1px solid var(--gold);color:var(--gold);padding:6px 14px;border-radius:20px;font-weight:600}
