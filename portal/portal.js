@@ -1,7 +1,7 @@
 /* Staff Portal — a staffer sees ONLY their own shifts, hours, and owed pay.
  * The endpoint decides whose rows come back: the signed-in email must be
- * linked to a staff name in Master Hours' "Staff Logins" tab. Admins are
- * pointed to the Command Tower instead. */
+ * linked to a staff name in Master Hours' "Staff Logins" tab. Admin accounts
+ * get no staff view here, and nothing on the website links to admin tools. */
 const money = n => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const isOwed = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
 let loaded = false;
@@ -13,8 +13,8 @@ async function loadMine() {
     const data = await TowerSync.loadMyShifts();
     loaded = true;
     if (data.admin) {
-      notice.innerHTML = "You're signed in as the admin — staff see their own page here. Yours is the <a href='../tower/' style='color:var(--gold)'>Command Tower</a>.";
-      document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Admin account — use the Command Tower.</td></tr>";
+      notice.textContent = "This is an admin account. The staff page only shows personal shifts, and admin tools are not linked from this website.";
+      document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Nothing to show here for an admin account.</td></tr>";
       return;
     }
     if (!data.linked) {
