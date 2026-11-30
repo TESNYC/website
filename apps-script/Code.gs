@@ -176,6 +176,25 @@ function setMustReset_(email, val) {
   return false;
 }
 
+function clearTempPw_(email) {
+  // Column G of Staff Logins holds the temporary password Bismark issued.
+  // When the staffer completes their first-login password change, the
+  // stored temp password is wiped — an empty cell is his confirmation
+  // that the staffer has logged in and set their own password.
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Staff Logins");
+  if (!sh) return false;
+  var vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) {
+    if (String(vals[i][0] || "").toLowerCase() === String(email).toLowerCase()) {
+      sh.getRange(i + 1, 7).setValue("");
+      SpreadsheetApp.flush();
+      return true;
+    }
+  }
+  return false;
+}
+
 /* ---------- Staff expenses & receipts ---------- */
 
 function expenseLog_() {
@@ -352,8 +371,11 @@ function doPost(e) {
     }
     if (body.action === "passwordResetDone") {
       // A staffer who just set their own password clears their own
-      // temporary-password flag. Own email only — it comes from the token.
+      // temporary-password flag and wipes the stored temp password —
+      // the empty Temp Password cell is Bismark's confirmation that
+      // they logged in. Own email only — it comes from the token.
       setMustReset_(email, "No");
+      clearTempPw_(email);
       return json_({ ok: true });
     }
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
