@@ -12,14 +12,21 @@ let dataLoaded = false;
 async function loadData(){
   const owedEl = document.getElementById("statOwed");
   if (owedEl && !dataLoaded) { owedEl.textContent = "Loading…"; document.getElementById("statOwedSub").textContent = "Reading Master Hours (first load can take ~15 seconds)"; }
-  try { SHIFTS = await TowerSync.loadShifts(); dataLoaded = true; }
+  try { SHIFTS = await TowerSync.loadShifts(); dataLoaded = true;
+    const n = document.getElementById("authNotice");
+    if (n) n.textContent = "Live — showing your real shifts and payroll from Master Hours For Staff (loaded " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + "). Saving a shift writes back to the sheet.";
+  }
   catch(e){ SHIFTS = []; if (SYNC.mode === "live") alert("Could not load shifts: " + e.message); }
   render();
 }
 /* Called by auth.js whenever sign-in state changes. */
 window.towerOnAuth = function(user){
   if (SYNC.mode === "live" && user && !dataLoaded) loadData();
-  if (SYNC.mode === "live" && !user) { dataLoaded = false; SHIFTS = []; render(); }
+  if (SYNC.mode === "live" && !user) {
+    dataLoaded = false; SHIFTS = []; render();
+    const n = document.getElementById("authNotice");
+    if (n) n.textContent = "Sign in with an admin account to load your shifts and payroll from Master Hours For Staff.";
+  }
 };
 
 async function init(){
@@ -28,7 +35,7 @@ async function init(){
   if (SYNC.mode !== "live") badge.classList.add("demo");
   const notice = document.getElementById("authNotice");
   if (notice) notice.textContent = SYNC.mode === "live"
-    ? "LIVE — shifts and payroll below are read from Master Hours For Staff. Sign in with an admin account to load them; saving a shift writes back to the sheet."
+    ? "Your shifts and payroll live in Master Hours For Staff — this page reads them live, and saving a shift writes back to the sheet."
     : "Preview build — DEMO mode with sample rows only. The live sync endpoint is being connected; do not use this page for real payroll until the badge says LIVE.";
   document.getElementById("dayPick").value = new Date().toISOString().slice(0,10);
   document.getElementById("dayPick").addEventListener("change", render);
