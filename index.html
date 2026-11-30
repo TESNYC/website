@@ -1292,13 +1292,13 @@ html.clone-anim .clone-in{opacity:1!important;transform:none!important}
    can never collapse to a logo-only pill or vanish behind a section. */
 @media (min-width:992px){.navbar13_component.color-scheme-2{width:calc(100% - 2rem);max-width:59.375rem;left:50%;right:auto;transform:translateX(-50%);margin-left:0;margin-right:0}}
 .navbar13_component{z-index:2000}
-/* FIX PASS 4: the backdrop-filter path is dropped — over the sticky,
-   will-change:transform Why Choose cards it painted the pill's
-   background in fragments (a black rounded rect around the logo at
-   that one scroll position). A solid 82% black reads the same over
-   the darkened hero and is identical over black sections, with no
-   backdrop layer left to fragment. */
-.navbar13_container.navbar-blur{background-color:rgba(0,0,0,.82);-webkit-backdrop-filter:none;backdrop-filter:none}
+/* FIX PASS 5: back to live's own frosted values. Fix pass 4's solid
+   background cured nothing (the Why Choose logo rect persisted with a
+   solid fill too, so the backdrop-filter was never its cause) and it
+   flattened the hero pill, which on live is translucent with the
+   video showing through. The rect's cause is being identified by
+   element inspection, not by further visual guessing. */
+.navbar13_container.navbar-blur{background-color:#000000a6;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 @media (min-width:992px){.navbar-links-wrapper{display:flex !important}.navbar13_menu{display:block !important}.navbar13_button-wrapper{display:flex !important}}
 /* 2. Hero: the Dropbox master (highest-resolution source live references) is the
    visible layer; the poster paints immediately as the wrapper background. */
