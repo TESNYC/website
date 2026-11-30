@@ -8,7 +8,7 @@
  *   POST {action:"saveShift", token, tab, shift}           -> saved row, read back
  *
  * Security: every call must carry a Firebase ID token from project
- * command-tower-72fbf, verified against Google's tokeninfo endpoint, and
+ * command-tower-72fbf, verified via Firebase Auth accounts:lookup, and
  * the token's email must be on ADMIN_EMAILS. Deploy as:
  *   Execute as: Me  |  Access: Anyone   (the token check is the lock;
  *   "Anyone" just lets the web page reach the endpoint without a Google
@@ -26,7 +26,9 @@
 
 var SHEET_ID = "1Fbr7E1tPAG6LGBaztDwziTcZ_g9CFtbwAlnQdvI9AKo";
 var FIREBASE_PROJECT = "command-tower-72fbf";
+var FIREBASE_API_KEY = "AIzaSyDkQXokcJGmqQgs6i9gW6aHvPmIBsUZwv8";
 var ADMIN_EMAILS = ["bismark@traveleventstaffing.com"];
+var VERIFY_DEBUG = "";
 var YELLOW = "#fff2cc";
 var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 
@@ -35,16 +37,23 @@ function json_(obj) {
 }
 
 function verify_(token) {
-  if (!token) return null;
-  // POST, not GET: Firebase ID tokens are long, and a GET tokeninfo URL can
-  // exceed Apps Script's URLFetch URL-length limit ("Limit Exceeded:
-  // URLFetch URL Length" — hit in production 2026-11-29).
-  var res = UrlFetchApp.fetch("https://oauth2.googleapis.com/tokeninfo", { method: "post", payload: { id_token: token }, muteHttpExceptions: true });
-  if (res.getResponseCode() !== 200) return null;
-  var info = JSON.parse(res.getContentText());
-  if (info.aud !== FIREBASE_PROJECT) return null;
-  if (ADMIN_EMAILS.indexOf(String(info.email || "").toLowerCase()) < 0) return null;
-  return info.email;
+  VERIFY_DEBUG = "";
+  if (!token) { VERIFY_DEBUG = "no token sent"; return null; }
+  // Verify via Firebase Auth's accounts:lookup (POST, JSON body). Two earlier
+  // attempts failed in production 2026-11-29: GET tokeninfo put the long ID
+  // token in the URL ("Limit Exceeded: URLFetch URL Length"), and POST
+  // tokeninfo rejected the token ("unauthorized"). accounts:lookup validates
+  // the token for THIS project (the API key is project-scoped) and returns
+  // the signed-in user's email; the ADMIN_EMAILS check below is the lock.
+  var res = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + FIREBASE_API_KEY, {
+    method: "post", contentType: "application/json",
+    payload: JSON.stringify({ idToken: token }), muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) { VERIFY_DEBUG = "lookup HTTP " + res.getResponseCode() + ": " + res.getContentText().slice(0, 180); return null; }
+  var users = JSON.parse(res.getContentText()).users || [];
+  if (!users.length) { VERIFY_DEBUG = "lookup returned no user"; return null; }
+  var email = String(users[0].email || "").toLowerCase();
+  if (ADMIN_EMAILS.indexOf(email) < 0) { VERIFY_DEBUG = "not an admin email: " + email; return null; }
+  return email;
 }
 
 function fmtTime_(v) {
@@ -102,7 +111,7 @@ function readShifts_(tabName) {
 function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
-    if (!verify_(p.token)) return json_({ error: "unauthorized" });
+    if (!verify_(p.token)) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
     if (p.action === "shifts") return json_(readShifts_(p.tab || "2026"));
     if (p.action === "rates") {
       var ss = SpreadsheetApp.openById(SHEET_ID);
@@ -124,7 +133,7 @@ function doGet(e) {
 function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents);
-    if (!verify_(body.token)) return json_({ error: "unauthorized" });
+    if (!verify_(body.token)) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
     if (body.action !== "saveShift") return json_({ error: "unknown action" });
     var s = body.shift || {};
     var tabName = body.tab || "2026";

@@ -60,7 +60,7 @@ const TowerSync = {
       const r = await fetch(SYNC.endpoint + "?action=shifts&tab=" + encodeURIComponent(SYNC.yearTab) + "&token=" + encodeURIComponent(token));
       if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
       const data = await r.json();
-      if (data && data.error) throw new Error("Sync endpoint: " + data.error);
+      if (data && data.error) throw new Error("Sync endpoint: " + data.error + (data.detail ? " — " + data.detail : ""));
       return data;
     }
     const saved = localStorage.getItem("tes-tower-demo-shifts");
@@ -75,7 +75,7 @@ const TowerSync = {
         body: JSON.stringify({action:"saveShift", token, tab: SYNC.yearTab, shift})});
       if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
       const data = await r.json();
-      if (data && data.error) throw new Error("Sync endpoint: " + data.error);
+      if (data && data.error) throw new Error("Sync endpoint: " + data.error + (data.detail ? " — " + data.detail : ""));
       return data; // endpoint returns the row read back from the sheet for verification
     }
     const all = await this.loadShifts();
