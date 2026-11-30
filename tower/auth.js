@@ -34,6 +34,8 @@
     if (c.includes("popup-closed") || c.includes("cancelled-popup")) return "The Google window closed before finishing — tap the Google button and complete the sign-in.";
     if (c.includes("unauthorized-domain")) return "This web address isn't on the Firebase approved list yet.";
     if (c.includes("operation-not-supported")) return "This browser blocks that sign-in style — try opening this page in Safari or Chrome.";
+    if (c.includes("email-already-in-use")) return "That email already has an account — use Sign in instead.";
+    if (c.includes("weak-password")) return "That password is too short — use at least 6 characters.";
     return (e && e.message) || String(e);
   }
 
@@ -49,15 +51,17 @@
       document.getElementById("authOut").onclick = () => window.TowerAuth.signOut();
       return;
     }
+    const allowUp = !!window.TOWER_ALLOW_SIGNUP;
     area.innerHTML =
       '<div style="display:grid;gap:8px;width:100%">' +
         '<button id="authGoogle" style="font-size:1rem;padding:12px 18px">Sign in with Google</button>' +
         '<div id="authErr" style="color:#e06c5c;min-height:1em"></div>' +
-        '<details><summary style="color:var(--mut);cursor:pointer;font-size:.85rem">Admin email &amp; password sign-in</summary>' +
+        '<details><summary style="color:var(--mut);cursor:pointer;font-size:.85rem">' + (allowUp ? "Email &amp; password — sign in or sign up" : "Admin email &amp; password sign-in") + '</summary>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' +
             '<input id="authEmail" type="email" placeholder="Email" autocomplete="username">' +
             '<input id="authPass" type="password" placeholder="Password" autocomplete="current-password">' +
             '<button class="small" id="authIn">Sign in</button>' +
+            (allowUp ? '<button class="small ghost" id="authUp">Sign up</button>' : '') +
           '</div></details>' +
       '</div>';
     const err = document.getElementById("authErr");
@@ -82,6 +86,15 @@
       if (!email || !pass) { err.textContent = "Enter your email and password first — or just use the Google button above."; return; }
       err.textContent = "";
       try { await firebase.auth().signInWithEmailAndPassword(email, pass); }
+      catch (e) { err.textContent = friendly(e); }
+    };
+    const upBtn = document.getElementById("authUp");
+    if (upBtn) upBtn.onclick = async () => {
+      const email = document.getElementById("authEmail").value.trim();
+      const pass = document.getElementById("authPass").value;
+      if (!email || !pass) { err.textContent = "Enter an email and a password (6+ characters) to create your account."; return; }
+      err.textContent = "";
+      try { await firebase.auth().createUserWithEmailAndPassword(email, pass); }
       catch (e) { err.textContent = friendly(e); }
     };
   }

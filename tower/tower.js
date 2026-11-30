@@ -25,6 +25,9 @@ async function loadData(){
 }
 /* Called by auth.js whenever sign-in state changes. */
 window.towerOnAuth = function(user){
+  // Staff who somehow land here are bounced to their own page — the Tower
+  // is the admin's homepage only.
+  if (user && (user.email || "").toLowerCase() !== "bismark@traveleventstaffing.com") { location.replace("../portal/"); return; }
   if (SYNC.mode === "live" && user && !dataLoaded) loadData();
   if (SYNC.mode === "live" && !user) {
     dataLoaded = false; SHIFTS = []; render();

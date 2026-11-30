@@ -49,6 +49,7 @@ async function loadOwed() {
 
 /* Called by auth.js whenever sign-in state changes. */
 window.towerOnAuth = function (user) {
+  if (user && (user.email || "").toLowerCase() !== "bismark@traveleventstaffing.com") { location.replace("../portal/"); return; }
   if (user && !loaded) loadOwed();
 };
 

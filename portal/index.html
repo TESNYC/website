@@ -12,7 +12,7 @@
   <h1>⬢ MY SHIFTS</h1>
   <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
 </header>
-<div id="authGate" class="notice">🔒 <strong>Staff only.</strong> Sign in above with your Google account to see your shifts, hours, and what you're owed. Nothing on this page is visible until you do.</div>
+<div id="authGate" class="notice">🔒 <strong>Staff only.</strong> Sign in — or sign up if it's your first time — to see your shifts, hours, and what you're owed. Nothing on this page is visible until you do.</div>
 <main id="pageMain">
   <div class="notice" id="portalNotice">Loading your shifts…</div>
 
@@ -33,6 +33,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="../tower/firebase-config.js"></script>
+<script>window.TOWER_ALLOW_SIGNUP = true;</script>
 <script src="../tower/sync.js"></script>
 <script src="../tower/auth.js"></script>
 <script src="portal.js"></script>

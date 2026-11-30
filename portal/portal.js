@@ -47,12 +47,18 @@ async function loadMine() {
   }
 }
 
-/* Called by auth.js whenever sign-in state changes. */
+/* Called by auth.js whenever sign-in state changes. One login door, three
+ * landings: Bismark (admin) is routed straight to his Command Tower;
+ * each staffer lands here and sees only their own info. */
+const ADMIN_EMAILS = ["bismark@traveleventstaffing.com"];
 window.towerOnAuth = function (user) {
+  if (user && ADMIN_EMAILS.indexOf((user.email || "").toLowerCase()) >= 0) { location.replace("../tower/"); return; }
   if (user && !loaded) loadMine();
 };
 
 (async function init() {
   if (window.TowerAuth) await window.TowerAuth.ready;
-  if (window.TowerAuth && window.TowerAuth.user && !loaded) loadMine();
+  const u = window.TowerAuth && window.TowerAuth.user;
+  if (u && ADMIN_EMAILS.indexOf((u.email || "").toLowerCase()) >= 0) { location.replace("../tower/"); return; }
+  if (u && !loaded) loadMine();
 })();
