@@ -339,96 +339,49 @@ function maybeAutoView(){
   }
 }
 
-/* ---------- Staff Accounts: temporary-password logins ----------
- * Creates REAL Firebase logins for approved Staff Logins rows on a
- * secondary app instance, so Bismark's own admin session is never
- * disturbed. Each created account is flagged Must Reset in Staff Logins:
- * the staffer's first sign-in shows only the set-your-password screen.
- * Temporary passwords are shown ONCE here — stored nowhere. */
-let SA_ROWS = [], SA_LAST_TEXT = "", saLoaded = false;
-function genTempPw(){
-  const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-  const buf = new Uint32Array(12);
-  crypto.getRandomValues(buf);
-  let s = "";
-  buf.forEach(n => { s += chars[n % chars.length]; });
-  return "TES-" + s.slice(0, 6) + "-" + s.slice(6);
-}
+/* ---------- Staff Logins summary ----------
+ * Counts only — accepted, pending first login, awaiting email — from the
+ * Staff Logins tab in Master Hours. Passwords and account creation live
+ * in the back end (the sheet), never on the Tower (Bismark, Nov 30 2026). */
+let saLoaded = false, LOGIN_ROWS = [];
 async function loadStaffAccounts(){
-  const body = document.getElementById("saBody");
-  if (!body) return;
+  const out = document.getElementById("loginSummary");
+  if (!out) return;
   try {
-    SA_ROWS = await TowerSync.loadStaffLogins();
-    renderSaRows();
+    LOGIN_ROWS = await TowerSync.loadStaffLogins();
+    renderLoginSummary();
   } catch (e) {
-    body.innerHTML = "<tr><td colspan='6'>Account tools activate with the next sync update (" + e.message + ").</td></tr>";
+    out.innerHTML = '<p style="color:#b8b8b8">Could not load login counts (' + e.message + ').</p>';
   }
 }
-function renderSaRows(){
-  const body = document.getElementById("saBody");
-  if (!body) return;
-  const fEl = document.getElementById("saFilter");
-  const q = (fEl && fEl.value || "").toLowerCase();
-  const rows = SA_ROWS.filter(r => !q || (r.first + " " + r.last).toLowerCase().includes(q) || r.email.toLowerCase().includes(q));
-  body.innerHTML = rows.length ? rows.map(r => { const i = SA_ROWS.indexOf(r);
-    return `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${r.email}</td><td>${r.role}</td><td>${r.status}</td>` +
-    `<td>${String(r.mustReset).toLowerCase() === "yes" ? '<span style="color:var(--red);font-weight:bold">Must reset</span>' : "—"}</td>` +
-    `<td>${String(r.status).toLowerCase() === "approved" ? `<button onclick="createOneAccount(${i})">Create Account</button>` : ""}</td></tr>`; }).join("")
-    : "<tr><td colspan='6'>No one matches.</td></tr>";
+function loginBuckets(){
+  const b = { accepted: [], pending: [], awaiting: [] };
+  LOGIN_ROWS.forEach(r => {
+    const name = (r.first + " " + r.last).trim();
+    if (!r.email) { b.awaiting.push(name); return; }
+    if (String(r.mustReset).toLowerCase() === "yes" || String(r.status).toLowerCase() !== "approved") b.pending.push(name);
+    else b.accepted.push(name);
+  });
+  return b;
 }
-const saFilterEl = document.getElementById("saFilter");
-if (saFilterEl) saFilterEl.addEventListener("input", renderSaRows);
-
-async function createAccountFor(row, password){
-  const seed = firebase.initializeApp(FIREBASE_CONFIG, "seed" + Date.now());
-  try {
-    await seed.auth().createUserWithEmailAndPassword(row.email, password);
-    await seed.auth().signOut();
-  } finally { try { await seed.delete(); } catch (e) {} }
-  let note = "";
-  try { await TowerSync.markTempPassword(row.email); }
-  catch (e) { note = " (account created; the must-reset flag lands with the next sync update)"; }
-  return note;
+function renderLoginSummary(){
+  const out = document.getElementById("loginSummary");
+  if (!out) return;
+  const b = loginBuckets();
+  out.innerHTML = '<button class="ghost" style="width:100%;text-align:left;padding:12px" onclick="toggleLoginDue()">' +
+    '✅ <strong>' + b.accepted.length + '</strong> accepted &nbsp;·&nbsp; ⏳ <strong>' + b.pending.length + '</strong> pending first login &nbsp;·&nbsp; ✉️ <strong>' + b.awaiting.length + '</strong> awaiting email' +
+    '<br><span style="color:#b8b8b8">Tap to see who\'s due</span></button>';
 }
-function showSaResult(lines, fails){
-  SA_LAST_TEXT = lines.join("\n");
-  let html = "";
-  if (lines.length) {
-    html += `<div style="border:1px solid var(--gold-deep);border-radius:12px;padding:12px">` +
-      `<p style="margin:0 0 8px"><strong>Save these now — shown once, stored nowhere.</strong></p>` +
-      lines.map(l => `<div style="font-family:monospace;margin:3px 0">${l}</div>`).join("") +
-      `<button style="margin-top:10px" onclick="copySaResults(this)">Copy All</button></div>`;
-  }
-  if (fails && fails.length) html += `<p style="color:var(--red)">${fails.join("<br>")}</p>`;
-  document.getElementById("saResults").innerHTML = html || "<p>Nothing to create.</p>";
-}
-function copySaResults(btn){
-  navigator.clipboard.writeText(SA_LAST_TEXT).then(() => { btn.textContent = "Copied ✓"; });
-}
-async function createOneAccount(i){
-  const row = SA_ROWS[i];
-  const shared = document.getElementById("saShared").value.trim();
-  const pw = shared || genTempPw();
-  try {
-    const note = await createAccountFor(row, pw);
-    showSaResult([`${row.first} ${row.last} — ${row.email} — ${pw}${note}`], []);
-    loadStaffAccounts();
-  } catch (e) {
-    showSaResult([], [`Could not create ${row.email}: ${e.message}`]);
-  }
-}
-async function createAllAccounts(){
-  const shared = document.getElementById("saShared").value.trim();
-  const targets = SA_ROWS.filter(r => String(r.status).toLowerCase() === "approved");
-  if (!targets.length) { showSaResult([], ["No approved staff rows yet."]); return; }
-  const lines = [], fails = [];
-  for (const row of targets) {
-    const pw = shared || genTempPw();
-    try { const note = await createAccountFor(row, pw); lines.push(`${row.first} ${row.last} — ${row.email} — ${pw}${note}`); }
-    catch (e) { fails.push(`${row.email}: ${e.message}`); }
-  }
-  showSaResult(lines, fails);
-  loadStaffAccounts();
+function toggleLoginDue(){
+  const el = document.getElementById("loginDue");
+  if (!el) return;
+  if (el.style.display !== "none") { el.style.display = "none"; return; }
+  const b = loginBuckets();
+  el.innerHTML = b.pending.length
+    ? '<p style="color:#b8b8b8;margin-bottom:6px">Due to finish their first login:</p>' +
+      b.pending.slice().sort().map(n => '<div style="padding:6px 2px;border-bottom:1px solid var(--line)">' + n + '</div>').join("")
+    : '<p style="color:#b8b8b8">Nobody is due — every login is finished.</p>';
+  el.style.display = "";
 }
 
 /* Weather — Open-Meteo, free, no API key */

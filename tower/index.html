@@ -56,21 +56,10 @@
   </div>
 
     <div class="panel" id="accounts">
-    <h2>🔑 Staff Accounts — Temporary Passwords</h2>
-    <p style="color:#b8b8b8">Create real logins for approved staff (from the Staff Logins tab in Master Hours) with a temporary password — so you can sign in as them and test their page before they ever get access. When a staffer signs in with a temporary password, they are forced to set their own password before they see anything.</p>
-    <label style="display:block;margin:10px 0">Shared temporary password (optional)
-      <input id="saShared" type="text" placeholder="Leave blank to generate a unique password per person" style="width:100%;margin-top:4px">
-    </label>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
-      <button id="saCreateAll" onclick="createAllAccounts()">Create All Missing Accounts</button>
-      <button id="saRefresh" onclick="loadStaffAccounts(true)">Refresh List</button>
-    </div>
-    <input id="saFilter" type="text" placeholder="Type a name or email to narrow the list…" autocomplete="off" style="width:100%;margin:6px 0 10px">
-    <div style="overflow-x:auto"><table>
-      <thead><tr><th>Staff</th><th>Email</th><th>Role</th><th>Status</th><th>Temp PW</th><th></th></tr></thead>
-      <tbody id="saBody"><tr><td colspan="6">Loading…</td></tr></tbody>
-    </table></div>
-    <div id="saResults" style="margin-top:12px"></div>
+    <h2>👥 Staff Logins</h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Running total from the Staff Logins tab in Master Hours. Passwords live in the back end only — never on this page.</p>
+    <div id="loginSummary"><p style="color:#b8b8b8">Loading…</p></div>
+    <div id="loginDue" style="display:none;margin-top:10px"></div>
   </div>
 
 <div class="panel">

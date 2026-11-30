@@ -84,15 +84,24 @@ function isAdmin_(email) {
   return !!(rec && String(rec.role).toLowerCase() === "admin" && String(rec.status).toLowerCase() === "approved");
 }
 
+var SHEET_TZ_CACHE = null;
+function sheetTz_() {
+  // Times and dates must render exactly as they appear in Master Hours.
+  // The script's own timezone runs 3 hours ahead of the spreadsheet's,
+  // which shifted every displayed shift time +3h (8:30 AM showed as
+  // 11:30 AM) until this fix — always format in the sheet's timezone.
+  if (!SHEET_TZ_CACHE) SHEET_TZ_CACHE = SpreadsheetApp.openById(SHEET_ID).getSpreadsheetTimeZone();
+  return SHEET_TZ_CACHE;
+}
 function fmtTime_(v) {
   if (Object.prototype.toString.call(v) === "[object Date]" && !isNaN(v)) {
-    return Utilities.formatDate(v, Session.getScriptTimeZone(), "h:mm a");
+    return Utilities.formatDate(v, sheetTz_(), "h:mm a");
   }
   return String(v == null ? "" : v);
 }
 function fmtDate_(v) {
   if (Object.prototype.toString.call(v) === "[object Date]" && !isNaN(v)) {
-    return Utilities.formatDate(v, Session.getScriptTimeZone(), "yyyy-MM-dd");
+    return Utilities.formatDate(v, sheetTz_(), "yyyy-MM-dd");
   }
   return String(v == null ? "" : v);
 }
@@ -343,7 +352,7 @@ function doGet(e) {
       if (shL) {
         var vL = shL.getDataRange().getValues();
         for (var j = 1; j < vL.length; j++) {
-          if (!vL[j][0]) continue;
+          if (!vL[j][0] && !vL[j][1] && !vL[j][2]) continue;
           outL.push({ email: String(vL[j][0] || ""), last: String(vL[j][1] || ""), first: String(vL[j][2] || ""), role: String(vL[j][3] || "staff"), status: String(vL[j][4] || ""), mustReset: String(vL[j][5] || "") });
         }
       }
