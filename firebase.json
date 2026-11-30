@@ -1,0 +1,1 @@
+{"firestore":{"rules":"firestore.rules"},"hosting":{"headers":[{"headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}],"source":"/tower/**"}],"ignore":["firebase.json","**/.*","**/node_modules/**","docs/**"],"public":".","rewrites":[{"destination":"/tower/index.html","source":"/tower"}]}}

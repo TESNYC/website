@@ -1,0 +1,35 @@
+rules_version = '2';
+// Command Tower — Firestore rules (Phase 1 draft, applied at Firebase setup)
+// Principles: only signed-in users; staff see ONLY their own records;
+// admins (Bismark / Liz) see everything. Payroll truth lives in the Google
+// Sheet — Firestore holds logins, documents, availability, claims, notices.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null &&
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'admin';
+    }
+    function isOwner(uid) { return request.auth != null && request.auth.uid == uid; }
+
+    match /staff/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if isAdmin();
+    }
+    match /shiftMeta/{shiftId} {   // Tower-only fields keyed by sheet Shift ID (e.g. city)
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+    match /availability/{uid} {
+      allow read, write: if isOwner(uid) || isAdmin();
+    }
+    match /jobOffers/{offerId} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+    match /claims/{claimId} {
+      allow read: if isAdmin() || isOwner(resource.data.staffUid);
+      allow create: if isOwner(request.resource.data.staffUid);
+      allow update, delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Contact Travel Event Staffing</title>
+<meta name="description" content="Contact Travel Event Staffing — tell us your date, city, and the roles you need. Based in Orlando, FL, serving NYC, Boston, Port Canaveral &amp; nationwide.">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<header class="site">
+  <div class="logo">TRAVEL EVENT STAFFING</div>
+  <nav><a href="index.html">Home</a><a href="services.html">Services</a><a href="about.html">About</a><a href="contact.html">Contact</a></nav>
+</header>
+<section>
+  <h2>Contact Travel Event Staffing</h2>
+  <p class="center">Tell us your date, city, and the roles you need — we'll confirm availability and pricing.<br>
+  Email: <a href="mailto:bismark@traveleventstaffing.com">bismark@traveleventstaffing.com</a><br>
+  Based in Orlando, FL — serving New York City, Boston, Port Canaveral, and nationwide.</p>
+  <!-- NOTE: form is a front-end shell until the Firebase function / form endpoint is connected in Phase 1b. It currently opens the visitor's email client with the inquiry pre-filled. -->
+  <form class="inquiry" onsubmit="return sendInquiry(event)">
+    <input name="name" placeholder="Your name" required>
+    <input name="company" placeholder="Company">
+    <input name="email" type="email" placeholder="Your email" required>
+    <input name="date" type="date" aria-label="Event date">
+    <input name="city" placeholder="Event city">
+    <input name="roles" placeholder="Roles needed (e.g. 4 greeters, 1 dispatcher)">
+    <input name="headcount" placeholder="Estimated headcount">
+    <textarea name="message" rows="5" placeholder="Tell us about your event"></textarea>
+    <button class="btn" type="submit">Send Inquiry</button>
+  </form>
+</section>
+<script>
+function sendInquiry(e){e.preventDefault();var f=e.target;var body=encodeURIComponent('Name: '+f.name.value+'\nCompany: '+f.company.value+'\nEmail: '+f.email.value+'\nEvent date: '+f.date.value+'\nCity: '+f.city.value+'\nRoles needed: '+f.roles.value+'\nHeadcount: '+f.headcount.value+'\n\n'+f.message.value);window.location.href='mailto:bismark@traveleventstaffing.com?subject='+encodeURIComponent('Staffing inquiry — '+f.city.value+' '+f.date.value)+'&body='+body;return false;}
+</script>
+<footer class="site"><p>Travel Event Staffing — Orlando, FL · <a href="mailto:bismark@traveleventstaffing.com">bismark@traveleventstaffing.com</a></p></footer>
+</body>
+</html>

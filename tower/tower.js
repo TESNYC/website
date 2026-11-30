@@ -1,0 +1,99 @@
+/* Command Tower — one-page logic */
+let SHIFTS = [];
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const money = n => "$" + (Number(n)||0).toLocaleString("en-US",{minimumFractionDigits:2, maximumFractionDigits:2});
+const sameDay = (a,b) => a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+
+function selectedDay(){ const v = document.getElementById("dayPick").value; return v ? new Date(v+"T12:00:00") : new Date(); }
+function setDay(offset){ const d = new Date(); d.setDate(d.getDate()+offset);
+  document.getElementById("dayPick").value = d.toISOString().slice(0,10); render(); }
+
+async function init(){
+  const badge = document.getElementById("modeBadge");
+  badge.textContent = SYNC.mode === "live" ? "● LIVE — synced to Master Hours" : "● DEMO — sample data";
+  if (SYNC.mode !== "live") badge.classList.add("demo");
+  document.getElementById("dayPick").value = new Date().toISOString().slice(0,10);
+  document.getElementById("dayPick").addEventListener("change", render);
+  document.getElementById("shiftForm").addEventListener("submit", onSave);
+  try { SHIFTS = await TowerSync.loadShifts(); } catch(e){ SHIFTS = []; alert("Could not load shifts: " + e.message); }
+  render(); loadWeather();
+}
+
+function render(){
+  const day = selectedDay();
+  const todays = SHIFTS.filter(s => sameDay(shiftDate(s), day));
+  const unpaid = SHIFTS.filter(s => !s.paidDate);
+  const owed = unpaid.reduce((a,s) => a + shiftDaily(s), 0);
+  document.getElementById("statOwed").textContent = money(owed);
+  document.getElementById("statOwedSub").textContent = unpaid.length + " unpaid shift" + (unpaid.length===1?"":"s");
+  document.getElementById("statCrew").textContent = new Set(todays.map(s => s.first+" "+s.last)).size + " staff";
+  document.getElementById("statCrewSub").textContent = day.toLocaleDateString("en-US",{weekday:"long", month:"long", day:"numeric"});
+  const m = SHIFTS.filter(s => shiftDate(s).getMonth()===day.getMonth() && shiftDate(s).getFullYear()===day.getFullYear());
+  document.getElementById("statMonth").textContent = m.length;
+  document.getElementById("statMonthSub").textContent = MONTHS[day.getMonth()] + " " + day.getFullYear();
+  document.getElementById("statHours").textContent = todays.reduce((a,s)=>a+(Number(s.hours)||0),0);
+
+  const body = document.getElementById("crewBody");
+  body.innerHTML = todays.length ? todays.map(s =>
+    `<tr class="${s.paidDate?"":"unpaid"}"><td><strong>${s.first} ${s.last}</strong></td><td>${s.event}</td><td>${s.job}</td>
+     <td>${s.start} – ${s.end}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
+     <td class="owed">${money(shiftDaily(s))}</td>
+     <td>${s.paidDate ? '<span class="paid-tag">Paid '+s.paidDate+'</span>' : 'Unpaid'}</td>
+     <td><button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`).join("")
+    : '<tr><td colspan="9" style="color:#b8b8b8">No shifts on this date.</td></tr>';
+
+  const byPerson = {};
+  SHIFTS.forEach(s => { const k = s.first+" "+s.last; byPerson[k] = byPerson[k] || {n:0,h:0,paid:0,owed:0};
+    byPerson[k].n++; byPerson[k].h += Number(s.hours)||0;
+    if (s.paidDate) byPerson[k].paid += shiftDaily(s); else byPerson[k].owed += shiftDaily(s); });
+  document.getElementById("payBody").innerHTML = Object.keys(byPerson).sort().map(k => { const p = byPerson[k];
+    return `<tr><td><strong>${k}</strong></td><td>${p.n}</td><td>${p.h}</td><td>${money(p.paid)}</td><td style="color:${p.owed?'#e06c5c':'#7fc97f'};font-weight:bold">${money(p.owed)}</td></tr>`; }).join("");
+}
+
+function editShift(id){
+  const s = SHIFTS.find(x => x.shiftId === id); if (!s) return;
+  const f = document.getElementById("shiftForm");
+  f.last.value = s.last; f.first.value = s.first; f.event.value = s.event; f.job.value = s.job;
+  f.city.value = s.city||""; f.start.value = s.start; f.end.value = s.end; f.hours.value = s.hours;
+  f.rate.value = s.rate; f.expenses.value = s.expenses||0; f.balanceToMin.value = s.balanceToMin||0;
+  f.paidDate.value = s.paidDate||""; f.shiftId.value = s.shiftId;
+  f.date.value = shiftDate(s).toISOString().slice(0,10);
+  window.scrollTo({top: document.getElementById("shiftForm").offsetTop - 80, behavior:"smooth"});
+}
+function resetForm(){ document.getElementById("shiftForm").reset(); document.getElementById("shiftForm").shiftId.value=""; }
+
+async function onSave(e){
+  e.preventDefault();
+  const f = e.target, d = new Date(f.date.value + "T12:00:00");
+  const shift = { shiftId: f.shiftId.value || ("TES-" + Date.now()), last: f.last.value.trim(), first: f.first.value.trim(),
+    month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(), event: f.event.value.trim(), job: f.job.value.trim(),
+    city: f.city.value.trim(), start: f.start.value.trim(), end: f.end.value.trim(),
+    hours: Number(f.hours.value), rate: Number(f.rate.value), expenses: Number(f.expenses.value)||0,
+    balanceToMin: Number(f.balanceToMin.value)||0, paidDate: f.paidDate.value || "" };
+  try {
+    const saved = await TowerSync.saveShift(shift);
+    const i = SHIFTS.findIndex(s => s.shiftId === saved.shiftId);
+    if (i >= 0) SHIFTS[i] = saved; else SHIFTS.push(saved);
+    document.getElementById("saveMsg").textContent = "Saved " + saved.first + " " + saved.last + " — " + saved.event + " — " + money(shiftDaily(saved)) + (SYNC.mode==="live" ? " (verified in Master Hours)" : " (demo only — not in the real sheet yet)");
+    resetForm(); render();
+  } catch(err){ document.getElementById("saveMsg").textContent = "Save failed: " + err.message; }
+}
+
+/* Weather — Open-Meteo, free, no API key */
+const WX_CODES = {0:"Clear",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Fog",51:"Light drizzle",53:"Drizzle",55:"Drizzle",61:"Light rain",63:"Rain",65:"Heavy rain",71:"Light snow",73:"Snow",75:"Heavy snow",80:"Showers",81:"Showers",82:"Heavy showers",95:"Thunderstorm",96:"Thunderstorm + hail",99:"Thunderstorm + hail"};
+async function loadWeather(){
+  const city = document.getElementById("wxCity").value, out = document.getElementById("wxOut");
+  out.innerHTML = '<p style="color:#b8b8b8">Loading forecast for ' + city + '…</p>';
+  try {
+    const g = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(city) + "&count=1&language=en&format=json")).json();
+    if (!g.results || !g.results.length) throw new Error("city not found");
+    const {latitude, longitude, name, admin1} = g.results[0];
+    const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit&timezone=auto&forecast_days=4`)).json();
+    out.innerHTML = w.daily.time.map((t,i) => { const d = new Date(t+"T12:00:00");
+      return `<div class="day"><div class="d">${i===0?"Today":d.toLocaleDateString("en-US",{weekday:"short"})}</div>
+        <div class="t">${Math.round(w.daily.temperature_2m_max[i])}° / ${Math.round(w.daily.temperature_2m_min[i])}°</div>
+        <div class="c">${WX_CODES[w.daily.weather_code[i]]||""}<br>Rain: ${w.daily.precipitation_probability_max[i] ?? 0}%</div></div>`; }).join("")
+      + `<p style="color:#b8b8b8;align-self:center">${name}, ${admin1||""}</p>`;
+  } catch(e){ out.innerHTML = '<p style="color:#e06c5c">Weather unavailable right now.</p>'; }
+}
+init();
