@@ -8,8 +8,10 @@
  *   POST {action:"saveShift", token, tab, shift}           -> saved row, read back
  *
  * Security: every call must carry a Firebase ID token from project
- * command-tower-72fbf, verified via Firebase Auth accounts:lookup, and
- * the token's email must be on ADMIN_EMAILS. Deploy as:
+ * command-tower-72fbf, verified via Firebase Auth accounts:lookup.
+ * Signups are NOT automatic: full (admin) data requires an admin account
+ * (Bismark, or Role=admin + Status=approved in the "Staff Logins" tab);
+ * a staffer's own rows require their approved row in that tab. Deploy as:
  *   Execute as: Me  |  Access: Anyone   (the token check is the lock;
  *   "Anyone" just lets the web page reach the endpoint without a Google
  *   sign-in redirect.)
@@ -52,8 +54,16 @@ function verify_(token) {
   var users = JSON.parse(res.getContentText()).users || [];
   if (!users.length) { VERIFY_DEBUG = "lookup returned no user"; return null; }
   var email = String(users[0].email || "").toLowerCase();
-  if (ADMIN_EMAILS.indexOf(email) < 0) { VERIFY_DEBUG = "not an admin email: " + email; return null; }
+  if (!email) { VERIFY_DEBUG = "token has no email"; return null; }
   return email;
+}
+
+function isAdmin_(email) {
+  // Bismark is always admin. Anyone else is admin only if he designated
+  // them Role=admin AND Status=approved in the Staff Logins tab.
+  if (ADMIN_EMAILS.indexOf(email) >= 0) return true;
+  var rec = staffRecordFor_(email);
+  return !!(rec && String(rec.role).toLowerCase() === "admin" && String(rec.status).toLowerCase() === "approved");
 }
 
 function fmtTime_(v) {
@@ -108,21 +118,22 @@ function readShifts_(tabName) {
   return out;
 }
 
-function staffLoginFor_(email) {
-  // Staff Portal logins live in the "Staff Logins" tab of Master Hours
-  // (Email | Last | First) — Bismark controls who is linked, in the sheet.
-  // The tab is created (headers only) the first time a staff login checks in.
+function staffRecordFor_(email) {
+  // Signups are NOT automatic: Bismark approves every account in the
+  // "Staff Logins" tab of Master Hours (Email | Last | First | Role | Status)
+  // and designates Role = admin or staff. No row (or Status not "approved")
+  // means no access. The tab is created (headers only) on first check-in.
   var ss = SpreadsheetApp.openById(SHEET_ID);
   var sh = ss.getSheetByName("Staff Logins");
   if (!sh) {
     sh = ss.insertSheet("Staff Logins");
-    sh.getRange(1, 1, 1, 3).setValues([["Email", "Last", "First"]]);
+    sh.getRange(1, 1, 1, 5).setValues([["Email", "Last", "First", "Role", "Status"]]);
     return null;
   }
   var vals = sh.getDataRange().getValues();
   for (var i = 1; i < vals.length; i++) {
     if (String(vals[i][0] || "").toLowerCase() === email) {
-      return { last: String(vals[i][1] || ""), first: String(vals[i][2] || "") };
+      return { last: String(vals[i][1] || ""), first: String(vals[i][2] || ""), role: String(vals[i][3] || "staff"), status: String(vals[i][4] || "") };
     }
   }
   return null;
@@ -134,16 +145,19 @@ function doGet(e) {
     var email = verify_(p.token);
     if (!email) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
     if (p.action === "myshifts") {
-      // Staff Portal: a signed-in staffer gets ONLY their own rows. Admins
-      // are told to use the Command Tower instead.
-      if (ADMIN_EMAILS.indexOf(email) >= 0) return json_({ admin: true, linked: true, shifts: [] });
-      var who = staffLoginFor_(email);
-      if (!who) return json_({ linked: false, shifts: [] });
+      // Staff Portal: signups are not automatic. A staffer gets ONLY their
+      // own rows, and only after Bismark approves them in Staff Logins.
+      if (ADMIN_EMAILS.indexOf(email) >= 0) return json_({ admin: true, approved: true, linked: true, shifts: [] });
+      var rec = staffRecordFor_(email);
+      if (!rec) return json_({ approved: false, linked: false, shifts: [] });
+      if (String(rec.status).toLowerCase() !== "approved") return json_({ approved: false, linked: true, shifts: [] });
+      if (String(rec.role).toLowerCase() === "admin") return json_({ admin: true, approved: true, linked: true, shifts: [] });
       var mine = readShifts_(p.tab || "2026").filter(function (s) {
-        return s.last.toLowerCase() === who.last.toLowerCase() && s.first.toLowerCase() === who.first.toLowerCase();
+        return s.last.toLowerCase() === rec.last.toLowerCase() && s.first.toLowerCase() === rec.first.toLowerCase();
       });
-      return json_({ linked: true, name: who.first + " " + who.last, shifts: mine });
+      return json_({ approved: true, linked: true, name: rec.first + " " + rec.last, shifts: mine });
     }
+    if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
     if (p.action === "shifts") return json_(readShifts_(p.tab || "2026"));
     if (p.action === "rates") {
       var ss = SpreadsheetApp.openById(SHEET_ID);
@@ -165,7 +179,9 @@ function doGet(e) {
 function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents);
-    if (!verify_(body.token)) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
+    var email = verify_(body.token);
+    if (!email) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
+    if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
     if (body.action !== "saveShift") return json_({ error: "unknown action" });
     var s = body.shift || {};
     var tabName = body.tab || "2026";

@@ -12,6 +12,11 @@ async function loadMine() {
   try {
     const data = await TowerSync.loadMyShifts();
     loaded = true;
+    if (data.approved === false) {
+      notice.textContent = "Your account is pending approval. Bismark reviews every signup and designates each account as admin or staff — once he approves you, your shifts, hours, and owed pay appear here automatically. No approval, no access.";
+      document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Pending approval — check back after Bismark approves your account.</td></tr>";
+      return;
+    }
     if (data.admin) {
       notice.textContent = "This is an admin account. The staff page only shows personal shifts, and admin tools are not linked from this website.";
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Nothing to show here for an admin account.</td></tr>";
