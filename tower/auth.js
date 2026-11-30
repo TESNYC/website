@@ -53,18 +53,23 @@
     }
     const allowUp = !!window.TOWER_ALLOW_SIGNUP;
     area.innerHTML =
-      '<div style="display:grid;gap:8px;width:100%">' +
-        '<button id="authGoogle" style="font-size:1rem;padding:12px 18px">Sign in with Google</button>' +
+      '<div style="display:grid;gap:10px;width:100%;max-width:340px">' +
+        '<input id="authEmail" type="email" placeholder="Email (your username)" autocomplete="username">' +
+        '<input id="authPass" type="password" placeholder="Password" autocomplete="current-password">' +
+        '<div style="display:flex;gap:6px">' +
+          '<button id="authIn" style="flex:1;padding:12px">Sign in</button>' +
+          (allowUp ? '<button class="ghost" id="authUp" style="flex:1;padding:12px">Sign up</button>' : '') +
+        '</div>' +
+        '<button id="authGoogle" class="ghost" style="padding:12px">Sign in with Google</button>' +
         '<div id="authErr" style="color:#e06c5c;min-height:1em"></div>' +
-        '<details><summary style="color:var(--mut);cursor:pointer;font-size:.85rem">' + (allowUp ? "Email &amp; password — sign in or sign up" : "Admin email &amp; password sign-in") + '</summary>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' +
-            '<input id="authEmail" type="email" placeholder="Email" autocomplete="username">' +
-            '<input id="authPass" type="password" placeholder="Password" autocomplete="current-password">' +
-            '<button class="small" id="authIn">Sign in</button>' +
-            (allowUp ? '<button class="small ghost" id="authUp">Sign up</button>' : '') +
-          '</div></details>' +
+        '<div style="display:flex;gap:16px;font-size:.85rem">' +
+          '<a href="#" id="authForgotPass" style="color:var(--mut)">Forgot password?</a>' +
+          '<a href="#" id="authForgotUser" style="color:var(--mut)">Forgot username?</a>' +
+        '</div>' +
+        '<div id="authHint" style="color:var(--mut);font-size:.85rem"></div>' +
       '</div>';
     const err = document.getElementById("authErr");
+    const hint = document.getElementById("authHint");
     document.getElementById("authGoogle").onclick = async () => {
       err.textContent = "";
       const provider = new firebase.auth.GoogleAuthProvider();
@@ -96,6 +101,20 @@
       err.textContent = "";
       try { await firebase.auth().createUserWithEmailAndPassword(email, pass); }
       catch (e) { err.textContent = friendly(e); }
+    };
+    document.getElementById("authForgotPass").onclick = async (ev) => {
+      ev.preventDefault();
+      const email = document.getElementById("authEmail").value.trim();
+      if (!email) { err.textContent = "Type your email above first, then tap Forgot password — a reset link gets emailed to you."; return; }
+      err.textContent = "";
+      try {
+        await firebase.auth().sendPasswordResetEmail(email);
+        hint.textContent = "Password reset email sent to " + email + " — check your inbox and follow the link.";
+      } catch (e) { err.textContent = friendly(e); }
+    };
+    document.getElementById("authForgotUser").onclick = (ev) => {
+      ev.preventDefault();
+      hint.textContent = "Your username is the email address you signed up with. If you can't remember which email you used, ask Bismark to look it up for you.";
     };
   }
 
