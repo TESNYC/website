@@ -94,7 +94,7 @@ function render(){
 
   const people = [...new Set(SHIFTS.map(s => s.first + " " + s.last))].sort();
   const sig = people.join("|");
-  if (VA_SIG !== sig) { VA_SIG = sig; VA_PEOPLE = people; renderVaOptions(); }
+  if (VA_SIG !== sig) { VA_SIG = sig; VA_PEOPLE = people; renderVaDrop(); }
 
   const byPerson = {};
   SHIFTS.forEach(s => { const k = s.first+" "+s.last; byPerson[k] = byPerson[k] || {n:0,h:0,paid:0,owed:0};
@@ -181,25 +181,40 @@ document.getElementById("expBody").addEventListener("click", async ev => {
 });
 
 /* ---------- Staff Pages — View As (admin back door, read-only) ---------- */
-/* The scroll-down picker stays as it was; the small type box above it
- * narrows the dropdown's names as Bismark types. */
-let VA_PEOPLE = [], VA_SIG = "";
-function renderVaOptions(){
-  const sel = document.getElementById("vaPerson");
-  if (!sel) return;
-  const inp = document.getElementById("vaSearch");
+/* ONE bubble that does both: click it and the name list drops down to
+ * scroll; type in the same box and the list narrows; pick a name and
+ * their page loads. */
+let VA_PEOPLE = [], VA_SIG = "", VA_VALUE = "";
+function renderVaDrop(){
+  const drop = document.getElementById("vaDrop");
+  if (!drop) return;
+  const inp = document.getElementById("vaCombo");
   const q = (inp && inp.value || "").toLowerCase();
-  const cur = sel.value;
   const matches = VA_PEOPLE.filter(n => n.toLowerCase().includes(q));
-  sel.innerHTML = '<option value="">— pick a person —</option>' + matches.map(n => `<option>${n}</option>`).join("");
-  if (matches.includes(cur)) sel.value = cur;
+  drop.innerHTML = matches.length ? matches.map(n =>
+    `<div onmousedown="vaChoose('${n.replace(/'/g, "\\'")}')" style="padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line)">${n}</div>`).join("")
+    : '<div style="padding:10px 12px;color:#b8b8b8">No one matches that name.</div>';
 }
-const vaSearchEl = document.getElementById("vaSearch");
-if (vaSearchEl) vaSearchEl.addEventListener("input", renderVaOptions);
+function vaChoose(name){
+  VA_VALUE = name;
+  const inp = document.getElementById("vaCombo");
+  if (inp) inp.value = name;
+  const drop = document.getElementById("vaDrop");
+  if (drop) drop.style.display = "none";
+  loadStaffView();
+}
+const vaComboEl = document.getElementById("vaCombo");
+if (vaComboEl) {
+  vaComboEl.addEventListener("focus", () => { renderVaDrop(); document.getElementById("vaDrop").style.display = ""; });
+  vaComboEl.addEventListener("input", () => { VA_VALUE = ""; renderVaDrop(); document.getElementById("vaDrop").style.display = ""; });
+  vaComboEl.addEventListener("blur", () => { setTimeout(() => { const d = document.getElementById("vaDrop"); if (d) d.style.display = "none"; }, 150); });
+}
 
 async function loadStaffView(){
-  const sel = document.getElementById("vaPerson"), out = document.getElementById("vaOut");
-  const name = sel.value;
+  const out = document.getElementById("vaOut");
+  const inp = document.getElementById("vaCombo");
+  const typed = (inp && inp.value || "").trim();
+  const name = VA_VALUE || (VA_PEOPLE.includes(typed) ? typed : "");
   if (!name) { out.innerHTML = '<p style="color:#b8b8b8">Pick a person to preview their page.</p>'; return; }
   const parts = name.split(" ");
   const first = parts[0], last = parts.slice(1).join(" ");
@@ -251,11 +266,9 @@ function maybeAutoView(){
   if (!want) { vaAutoDone = true; return; }
   if (VA_PEOPLE.includes(want)) {
     vaAutoDone = true;
-    const inp = document.getElementById("vaSearch");
+    VA_VALUE = want;
+    const inp = document.getElementById("vaCombo");
     if (inp) inp.value = want;
-    renderVaOptions();
-    const sel = document.getElementById("vaPerson");
-    if (sel) sel.value = want;
     loadStaffView();
     const panel = document.getElementById("viewas");
     if (panel) setTimeout(() => panel.scrollIntoView({ behavior: "smooth" }), 300);
