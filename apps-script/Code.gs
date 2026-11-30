@@ -36,7 +36,10 @@ function json_(obj) {
 
 function verify_(token) {
   if (!token) return null;
-  var res = UrlFetchApp.fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(token), { muteHttpExceptions: true });
+  // POST, not GET: Firebase ID tokens are long, and a GET tokeninfo URL can
+  // exceed Apps Script's URLFetch URL-length limit ("Limit Exceeded:
+  // URLFetch URL Length" — hit in production 2026-11-29).
+  var res = UrlFetchApp.fetch("https://oauth2.googleapis.com/tokeninfo", { method: "post", payload: { id_token: token }, muteHttpExceptions: true });
   if (res.getResponseCode() !== 200) return null;
   var info = JSON.parse(res.getContentText());
   if (info.aud !== FIREBASE_PROJECT) return null;
