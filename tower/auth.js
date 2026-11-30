@@ -43,7 +43,8 @@
         catch (e) { document.getElementById("authErr").textContent = " " + e.message; }
       };
       document.getElementById("authGoogle").onclick = async () => {
-        try { await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
+        // Redirect flow: popup sign-in is unreliable in mobile browsers/webviews.
+        try { await firebase.auth().signInWithRedirect(new firebase.auth.GoogleAuthProvider()); }
         catch (e) { document.getElementById("authErr").textContent = " " + e.message; }
       };
     }
@@ -51,6 +52,10 @@
 
   try {
     firebase.initializeApp(FIREBASE_CONFIG);
+    // Surface any error from a redirect sign-in round-trip.
+    firebase.auth().getRedirectResult().catch(e => {
+      if (area) area.insertAdjacentHTML("beforeend", '<span style="color:#e06c5c"> Sign-in error: ' + e.message + '</span>');
+    });
     firebase.auth().onAuthStateChanged(u => {
       window.TowerAuth.user = u;
       render();

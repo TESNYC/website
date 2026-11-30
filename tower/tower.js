@@ -33,7 +33,12 @@ async function init(){
   document.getElementById("shiftForm").addEventListener("submit", onSave);
   if (SYNC.mode === "live") {
     if (window.TowerAuth) await window.TowerAuth.ready;
-    if (window.TowerAuth && window.TowerAuth.user) await loadData(); else render();
+    if (window.TowerAuth && window.TowerAuth.user) await loadData();
+    else {
+      render();
+      document.getElementById("statOwed").textContent = "🔒";
+      document.getElementById("statOwedSub").textContent = "Sign in above to load payroll";
+    }
   } else {
     await loadData();
   }
