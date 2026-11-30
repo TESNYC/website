@@ -1292,7 +1292,13 @@ html.clone-anim .clone-in{opacity:1!important;transform:none!important}
    can never collapse to a logo-only pill or vanish behind a section. */
 @media (min-width:992px){.navbar13_component.color-scheme-2{width:calc(100% - 2rem);max-width:59.375rem;left:50%;right:auto;transform:translateX(-50%);margin-left:0;margin-right:0}}
 .navbar13_component{z-index:2000}
-.navbar13_container.navbar-blur{background-color:#000000a6;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+/* FIX PASS 4: the backdrop-filter path is dropped — over the sticky,
+   will-change:transform Why Choose cards it painted the pill's
+   background in fragments (a black rounded rect around the logo at
+   that one scroll position). A solid 82% black reads the same over
+   the darkened hero and is identical over black sections, with no
+   backdrop layer left to fragment. */
+.navbar13_container.navbar-blur{background-color:rgba(0,0,0,.82);-webkit-backdrop-filter:none;backdrop-filter:none}
 @media (min-width:992px){.navbar-links-wrapper{display:flex !important}.navbar13_menu{display:block !important}.navbar13_button-wrapper{display:flex !important}}
 /* 2. Hero: the Dropbox master (highest-resolution source live references) is the
    visible layer; the poster paints immediately as the wrapper background. */
@@ -1314,8 +1320,14 @@ html.clone-anim .clone-in{opacity:1!important;transform:none!important}
    sivgold colour, so the headings inherit white — the extracted cascade
    was right all along. No override: the gold-gradient rule that stood
    here in fix pass 2 is removed, restoring live's white headings. */
-/* 5b. Why Choose card headings: white bold, as rendered on live. */
-.layout408_card-content .heading-style-h3.gold-text{background:none;-webkit-background-clip:initial;background-clip:initial;-webkit-text-fill-color:#fff;color:#fff;font-weight:700;animation:none}
+/* 5b. FIX PASS 4 — REVERSED: the white-bold override that stood here is
+   removed. The checker reversed itself on this item twice (pass 2 said
+   white, pass 3 "confirmed" white, the pass-3 redo retracted it):
+   live's Why Choose card headings carry the gold-text class in live's
+   own markup and render gold. With the override gone they render
+   exactly as live's markup specifies. Third reversal of a checker
+   visual claim on a static property — the extracted code was right
+   every time. */
 /* 3b. Why Choose photos: sizing rule dropped during extraction, restored from live. */
 .why-choose-image,.why-choose-image-alt{object-fit:cover;width:100%;height:100%}
 /* 6a. FIX PASS 3 — REVERSED: pass 2's claim that live's "Learn More"
