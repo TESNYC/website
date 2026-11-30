@@ -145,7 +145,7 @@ function resetForm(){ document.getElementById("shiftForm").reset(); document.get
 
 async function geocodeSite(addr){
   try {
-    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(addr));
+    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=" + encodeURIComponent(addr));
     const j = await r.json();
     if (j && j.length) return { lat: Number(j[0].lat), lng: Number(j[0].lon) };
   } catch (e) {}
@@ -155,14 +155,34 @@ async function geocodeSite(addr){
 async function onSave(e){
   e.preventDefault();
   const f = e.target, d = new Date(f.date.value + "T12:00:00");
+  // One tap, one shift: the save takes a few seconds, and a second tap
+  // used to mint a fresh shift ID and write a duplicate row (Ryan's
+  // Dec 5 Europa 2 shift, Nov 30 2026). The button stays disabled
+  // until the save finishes.
+  const btn = f.querySelector('button[type="submit"]');
+  if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = "Saving…";
+  try { await saveShiftFromForm(f, d); }
+  finally { btn.disabled = false; btn.textContent = "Save Shift"; }
+}
+
+async function saveShiftFromForm(f, d){
   const shift = { shiftId: f.shiftId.value || ("TES-" + Date.now()), last: f.last.value.trim(), first: f.first.value.trim(),
     month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(), event: f.event.value.trim(), job: f.job.value.trim(),
     city: f.city.value.trim(), start: f.start.value.trim(), end: f.end.value.trim(),
     hours: Number(f.hours.value), rate: Number(f.rate.value), expenses: Number(f.expenses.value)||0,
     balanceToMin: Number(f.balanceToMin.value)||0, paidDate: f.paidDate.value || "",
     owed: f.owedFlag.checked,
-    tz: f.tz.value, siteAddress: f.siteAddress.value.trim(), siteRadius: Number(f.siteRadius.value)||0,
+    tz: f.tz.value, siteAddress: f.siteAddress.value.trim(), siteRadius: Number(f.siteRadius.value)||500,
     siteLat: Number(f.siteLat.value)||0, siteLng: Number(f.siteLng.value)||0 };
+  // A future shift cannot already be paid. A Paid date on one is a
+  // stray tap on the date field (it happened to Ryan's Dec 5 shift —
+  // the row saved as Paid instead of Scheduled/green). Stop and say
+  // so instead of writing the wrong state.
+  if (shift.paidDate) {
+    const today = new Date(); today.setHours(0,0,0,0);
+    if (d > today) { document.getElementById("saveMsg").textContent = "Not saved: this shift is in the future but has a Paid date (" + shift.paidDate + "). Clear the Paid date so it saves as Scheduled."; return; }
+  }
   if (shift.siteAddress && (!shift.siteLat || f.dataset.siteAddr !== shift.siteAddress)) {
     const g = await geocodeSite(shift.siteAddress);
     shift.siteLat = g.lat; shift.siteLng = g.lng;
