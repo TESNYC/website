@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Who I Owe — Command Tower — Travel Event Staffing</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="tower.css">
+</head>
+<body>
+<header>
+  <h1>⬢ WHO I OWE</h1>
+  <div>
+    <a class="btn ghost" href="index.html" style="text-decoration:none">← Back to Command Tower</a>
+  </div>
+  <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
+</header>
+<main>
+  <div class="notice" id="owedNotice">Loading what's owed from Master Hours For Staff — yellow rows only…</div>
+
+  <div class="stats">
+    <div class="stat"><div class="label">Total Owed</div><div class="value" id="owedTotal">—</div><div class="sub" id="owedTotalSub">—</div></div>
+    <div class="stat"><div class="label">People Owed</div><div class="value" id="owedPeople">—</div><div class="sub">staff with yellow rows</div></div>
+    <div class="stat"><div class="label">Shifts Owed</div><div class="value" id="owedShifts">—</div><div class="sub">unpaid shifts in the sheet</div></div>
+  </div>
+
+  <div id="owedList"></div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="auth.js"></script>
+<script src="sync.js"></script>
+<script src="owed.js"></script>
+</body>
+</html>

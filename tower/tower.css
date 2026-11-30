@@ -34,4 +34,6 @@ form.shift input,form.shift select{background:#0f0f0f;border:1px solid #333;colo
 .wx .day .t{font-size:1.3rem}
 .wx .day .c{color:var(--mut);font-size:.85rem}
 .notice{border:1px solid var(--gold);color:var(--gold-light);border-radius:8px;padding:12px 16px;margin-bottom:18px;font-size:.92rem}
+a.stat-link{text-decoration:none;cursor:pointer;display:block}
+a.stat-link:hover{border-color:var(--gold)}
 @media(max-width:700px){table{font-size:.82rem}.hide-m{display:none}}
