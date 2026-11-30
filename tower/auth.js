@@ -40,6 +40,9 @@
   function render() {
     if (!area) return;
     const u = window.TowerAuth.user;
+    // Gate: the whole dashboard stays hidden until an admin is signed in.
+    // Pages load with <body class="locked"> (fail closed); signing in unlocks.
+    document.body.classList.toggle("locked", !u);
     if (u) {
       area.innerHTML = '<span class="badge">Signed in: ' + u.email + '</span> ' +
         '<button class="small ghost" id="authOut">Sign out</button>';

@@ -6,6 +6,9 @@ header h1{color:var(--gold);font-size:1.35rem;letter-spacing:.08em}
 .badge{font-size:.75rem;border:1px solid var(--gold);color:var(--gold);border-radius:20px;padding:3px 10px}
 .badge.demo{border-color:var(--red);color:var(--red)}
 main{padding:18px 4% 50px;max-width:1400px;margin:0 auto}
+body.locked #pageMain{display:none}
+#authGate{display:none;margin:18px 4%}
+body.locked #authGate{display:block}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:18px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
 .stat .label{color:var(--mut);font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}

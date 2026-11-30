@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="tower.css">
 </head>
-<body>
+<body class="locked">
 <header>
   <h1>⬢ WHO I OWE</h1>
   <div>
@@ -15,7 +15,8 @@
   </div>
   <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
 </header>
-<main>
+<div id="authGate" class="notice">🔒 <strong>Staff only.</strong> This page is locked — sign in above with an admin account to see who you owe. Nothing on this page is visible until you do.</div>
+<main id="pageMain">
   <div class="notice" id="owedNotice">Loading what's owed from Master Hours For Staff — yellow rows only…</div>
 
   <div class="stats">
