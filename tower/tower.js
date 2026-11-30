@@ -308,6 +308,18 @@ function vaChoose(name){
   if (inp) inp.value = name;
   const drop = document.getElementById("vaDrop");
   if (drop) drop.style.display = "none";
+  /* On a wide screen (the computer), open the staffer in their own
+   * pop-up window so several staff can sit side by side for
+   * comparison — one window per person; re-picking a name brings
+   * their window forward instead of opening a duplicate. On the
+   * phone the preview stays inline, exactly as before. If the
+   * browser blocks the pop-up, fall back to the inline preview. */
+  if (window.innerWidth >= 1100) {
+    const w = window.open("preview.html?name=" + encodeURIComponent(name),
+      "tes-preview-" + name.replace(/[^a-z0-9]+/gi, "-"),
+      "width=940,height=840");
+    if (w) { try { w.focus(); } catch (e) {} return; }
+  }
   loadStaffView();
 }
 const vaComboEl = document.getElementById("vaCombo");

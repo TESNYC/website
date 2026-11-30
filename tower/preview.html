@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Staff Preview — Travel Event Staffing</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="tower.css?v=172">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/logo-black.svg">
+<meta name="theme-color" content="#000000">
+</head>
+<body class="locked">
+<header>
+  <h1><img class="logo-img" src="../assets/logo-black.svg" alt="Travel Event Staffing logo"><span id="pvTitle">STAFF PREVIEW</span></h1>
+  <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
+</header>
+<div id="authGate" class="notice">🔒 <strong>Admin only.</strong> Sign in above with an admin account to see this staffer's page.</div>
+<main id="pageMain">
+  <div class="panel">
+    <h2 id="pvHead">👁 Staff Page Preview</h2>
+    <div id="pvOut"><p style="color:#b8b8b8">Loading…</p></div>
+  </div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="firebase-config.js?v=210"></script>
+<script src="auth.js?v=210"></script>
+<script src="sync.js?v=210"></script>
+<script>
+/* Standalone staffer preview — opened as a pop-up window from the
+ * Tower's View As picker on wide screens, so several staff can sit
+ * side by side for comparison instead of back-and-forth in one panel
+ * (Bismark, Nov 30, 2026). Renders the same view as the Tower's
+ * View As. The phone keeps the inline preview; this page is what the
+ * desktop pop-up loads. */
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const money = n => "$" + (Number(n)||0).toLocaleString("en-US",{minimumFractionDigits:2, maximumFractionDigits:2});
+let pvLoadedFor = "";
+window.towerOnAuth = async function(u){
+  const out = document.getElementById("pvOut");
+  if (!out) return;
+  if (!u) { out.innerHTML = '<p style="color:#b8b8b8">Sign in above with an admin account to see this staffer\'s page.</p>'; return; }
+  const name = (new URLSearchParams(location.search).get("name") || "").trim();
+  if (!name) { out.innerHTML = '<p style="color:#b8b8b8">No staffer named in this link.</p>'; return; }
+  if (pvLoadedFor === name) return;
+  pvLoadedFor = name;
+  document.title = name + " — Staff Preview";
+  document.getElementById("pvTitle").textContent = name.toUpperCase();
+  document.getElementById("pvHead").textContent = "👁 " + name + " — Their Page";
+  const parts = name.split(" ");
+  const first = parts[0], last = parts.slice(1).join(" ");
+  out.innerHTML = '<p style="color:#b8b8b8">Loading ' + name + "'s page…</p>";
+  try {
+    const data = await TowerSync.loadStaffView(last, first);
+    const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
+    const isOwed = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
+    const owed = shifts.filter(isOwed);
+    const owedSum = owed.reduce((a, s) => a + shiftDaily(s), 0);
+    const now = new Date();
+    const monthHrs = shifts.filter(s => shiftDate(s).getMonth() === now.getMonth() && shiftDate(s).getFullYear() === now.getFullYear())
+      .reduce((a, s) => a + (Number(s.hours) || 0), 0);
+    const expRows = (data.expenses || []).map(r =>
+      `<tr><td>${r.date}</td><td>${r.event}</td><td>${money(r.amount)}</td><td>${r.reason}</td><td>${r.status}</td>` +
+      `<td>${r.receipt ? '<a href="' + r.receipt + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("");
+    out.innerHTML =
+      `<div class="stats" style="margin-top:6px">
+        <div class="stat"><div class="label">Owed to ${name}</div><div class="value">${money(owedSum)}</div><div class="sub">${owed.length} unpaid shift${owed.length === 1 ? "" : "s"}</div></div>
+        <div class="stat"><div class="label">Hours — This Month</div><div class="value">${monthHrs}</div><div class="sub">${MONTHS[now.getMonth()]} ${now.getFullYear()}</div></div>
+        <div class="stat"><div class="label">Their Shifts</div><div class="value">${shifts.length}</div><div class="sub">this year</div></div>
+      </div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Date</th><th>Event</th><th>Job</th><th>Time</th><th>Hours</th><th>Rate</th><th>Pay</th><th>Expenses</th><th>Total</th><th>Status</th></tr></thead>
+        <tbody>${shifts.length ? shifts.map(s =>
+          `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>` +
+          `<td>${s.event}</td><td>${s.job}</td><td>${TZHelp.range(s, true)}</td><td>${s.hours}</td>` +
+          `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
+          `<td>${money(shiftDaily(s))}</td>` +
+          `<td>${ShiftStatus(s) === "Owed" ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : ShiftStatus(s) === "Scheduled" ? '<span style="color:#b8b8b8">Scheduled</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
+        : '<tr><td colspan="10">No shifts on file this year.</td></tr>'}</tbody>
+      </table></div>` +
+      (expRows ? `<h3 style="margin:16px 0 8px">Their Expense Submissions</h3>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Date</th><th>Event</th><th>Amount</th><th>Reason</th><th>Status</th><th>Receipt</th></tr></thead>
+        <tbody>${expRows}</tbody>
+      </table></div>` : '<p style="color:#b8b8b8;margin-top:12px">No expense submissions from them yet.</p>');
+  } catch(e) {
+    pvLoadedFor = "";
+    out.innerHTML = '<p style="color:#e06c5c">Could not load their page: ' + e.message + '</p>';
+  }
+};
+</script>
+</body>
+</html>
