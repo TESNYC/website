@@ -10,6 +10,8 @@ function setDay(offset){ const d = new Date(); d.setDate(d.getDate()+offset);
 
 let dataLoaded = false;
 async function loadData(){
+  const owedEl = document.getElementById("statOwed");
+  if (owedEl && !dataLoaded) { owedEl.textContent = "Loading…"; document.getElementById("statOwedSub").textContent = "Reading Master Hours (first load can take ~15 seconds)"; }
   try { SHIFTS = await TowerSync.loadShifts(); dataLoaded = true; }
   catch(e){ SHIFTS = []; if (SYNC.mode === "live") alert("Could not load shifts: " + e.message); }
   render();

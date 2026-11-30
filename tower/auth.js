@@ -3,9 +3,14 @@
  *   TowerAuth.user        — current Firebase user or null
  *   TowerAuth.ready       — Promise resolving on first auth state
  *   TowerAuth.getIdToken()— fresh ID token for the sync endpoint, or ""
- * Calls window.towerOnAuth() whenever sign-in state changes so tower.js
+ * Calls window.towerOnAuth() whenever sign-in state changes so the page
  * can (re)load data. The sync endpoint verifies the ID token server-side
- * and only serves admins, so payroll data is never public. */
+ * and only serves admins, so payroll data is never public.
+ *
+ * Sign-in UX: ONE primary action — "Sign in with Google" (popup first,
+ * redirect as fallback). Email/password lives in a collapsed section for
+ * admin accounts that have one; empty fields never reach Firebase, so
+ * users see a plain-language hint instead of a raw Firebase error. */
 (function () {
   const area = document.getElementById("authArea");
   let resolveReady;
@@ -22,6 +27,16 @@
     signOut() { return firebase.auth().signOut(); }
   };
 
+  function friendly(e) {
+    const c = (e && e.code) || "";
+    if (c.includes("invalid-email")) return "That email doesn't look right — check it and try again.";
+    if (c.includes("user-not-found") || c.includes("wrong-password") || c.includes("invalid-credential")) return "No match for that email and password. If you normally use Google, tap the Google button instead.";
+    if (c.includes("popup-closed") || c.includes("cancelled-popup")) return "The Google window closed before finishing — tap the Google button and complete the sign-in.";
+    if (c.includes("unauthorized-domain")) return "This web address isn't on the Firebase approved list yet.";
+    if (c.includes("operation-not-supported")) return "This browser blocks that sign-in style — try opening this page in Safari or Chrome.";
+    return (e && e.message) || String(e);
+  }
+
   function render() {
     if (!area) return;
     const u = window.TowerAuth.user;
@@ -29,32 +44,51 @@
       area.innerHTML = '<span class="badge">Signed in: ' + u.email + '</span> ' +
         '<button class="small ghost" id="authOut">Sign out</button>';
       document.getElementById("authOut").onclick = () => window.TowerAuth.signOut();
-    } else {
-      area.innerHTML =
-        '<input id="authEmail" type="email" placeholder="Email" autocomplete="username">' +
-        '<input id="authPass" type="password" placeholder="Password" autocomplete="current-password">' +
-        '<button class="small" id="authIn">Sign in</button>' +
-        '<button class="small ghost" id="authGoogle">Sign in with Google</button>' +
-        '<span id="authErr" style="color:#e06c5c"></span>';
-      document.getElementById("authIn").onclick = async () => {
-        const email = document.getElementById("authEmail").value.trim();
-        const pass = document.getElementById("authPass").value;
-        try { await firebase.auth().signInWithEmailAndPassword(email, pass); }
-        catch (e) { document.getElementById("authErr").textContent = " " + e.message; }
-      };
-      document.getElementById("authGoogle").onclick = async () => {
-        // Redirect flow: popup sign-in is unreliable in mobile browsers/webviews.
-        try { await firebase.auth().signInWithRedirect(new firebase.auth.GoogleAuthProvider()); }
-        catch (e) { document.getElementById("authErr").textContent = " " + e.message; }
-      };
+      return;
     }
+    area.innerHTML =
+      '<div style="display:grid;gap:8px;width:100%">' +
+        '<button id="authGoogle" style="font-size:1rem;padding:12px 18px">Sign in with Google</button>' +
+        '<div id="authErr" style="color:#e06c5c;min-height:1em"></div>' +
+        '<details><summary style="color:var(--mut);cursor:pointer;font-size:.85rem">Admin email &amp; password sign-in</summary>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' +
+            '<input id="authEmail" type="email" placeholder="Email" autocomplete="username">' +
+            '<input id="authPass" type="password" placeholder="Password" autocomplete="current-password">' +
+            '<button class="small" id="authIn">Sign in</button>' +
+          '</div></details>' +
+      '</div>';
+    const err = document.getElementById("authErr");
+    document.getElementById("authGoogle").onclick = async () => {
+      err.textContent = "";
+      const provider = new firebase.auth.GoogleAuthProvider();
+      try {
+        await firebase.auth().signInWithPopup(provider);
+      } catch (e) {
+        // Popup blocked/unsupported (common in in-app browsers): fall back to redirect.
+        const c = (e && e.code) || "";
+        if (c.includes("popup-blocked") || c.includes("operation-not-supported") || c.includes("cancelled-popup") || c.includes("popup-closed")) {
+          err.textContent = "Opening Google sign-in…";
+          try { await firebase.auth().signInWithRedirect(provider); return; } catch (e2) { err.textContent = friendly(e2); return; }
+        }
+        err.textContent = friendly(e);
+      }
+    };
+    document.getElementById("authIn").onclick = async () => {
+      const email = document.getElementById("authEmail").value.trim();
+      const pass = document.getElementById("authPass").value;
+      if (!email || !pass) { err.textContent = "Enter your email and password first — or just use the Google button above."; return; }
+      err.textContent = "";
+      try { await firebase.auth().signInWithEmailAndPassword(email, pass); }
+      catch (e) { err.textContent = friendly(e); }
+    };
   }
 
   try {
     firebase.initializeApp(FIREBASE_CONFIG);
     // Surface any error from a redirect sign-in round-trip.
     firebase.auth().getRedirectResult().catch(e => {
-      if (area) area.insertAdjacentHTML("beforeend", '<span style="color:#e06c5c"> Sign-in error: ' + e.message + '</span>');
+      const el = document.getElementById("authErr");
+      if (el) el.textContent = friendly(e);
     });
     firebase.auth().onAuthStateChanged(u => {
       window.TowerAuth.user = u;

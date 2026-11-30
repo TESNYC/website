@@ -5,6 +5,8 @@ let loaded = false;
 
 async function loadOwed() {
   const notice = document.getElementById("owedNotice");
+  notice.textContent = "Loading your payroll from Master Hours… (first load can take ~15 seconds while Google's script wakes up)";
+  document.getElementById("owedTotal").textContent = "Loading…";
   try {
     const shifts = await TowerSync.loadShifts();
     loaded = true;
