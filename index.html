@@ -1284,10 +1284,16 @@ html.clone-anim .clone-in{opacity:1!important;transform:none!important}
 /* ===== FIX PASS 2 — visual acceptance re-run (1920x1000). Where the checker's
    rendered evidence conflicts with the extracted cascade, the visual evidence
    wins; each such case is flagged in UI_BUILD_REPORT.md. ===== */
-/* 1. Nav: one stable centred pill at live's rendered width (~950px at 1920),
-   with a solid background at every scroll position. */
+/* 1. Nav: one stable centred pill at live's rendered width (~950px at 1920).
+   FIX PASS 3: the background uses live's own frosted values (#000000a6 +
+   blur 4px) — present at every scroll position, melting into black
+   sections exactly as live's does — and the bar is pinned above page
+   content with its links and button forced visible on desktop, so it
+   can never collapse to a logo-only pill or vanish behind a section. */
 @media (min-width:992px){.navbar13_component.color-scheme-2{width:calc(100% - 2rem);max-width:59.375rem;left:50%;right:auto;transform:translateX(-50%);margin-left:0;margin-right:0}}
-.navbar13_container.navbar-blur{background-color:rgba(0,0,0,.88);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.navbar13_component{z-index:2000}
+.navbar13_container.navbar-blur{background-color:#000000a6;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+@media (min-width:992px){.navbar-links-wrapper{display:flex !important}.navbar13_menu{display:block !important}.navbar13_button-wrapper{display:flex !important}}
 /* 2. Hero: the Dropbox master (highest-resolution source live references) is the
    visible layer; the poster paints immediately as the wrapper background. */
 @media (min-width:480px){.hero-video-embed.desktop{display:block}.hero-background-video.desktop{display:none}}
@@ -1302,14 +1308,21 @@ html.clone-anim .clone-in{opacity:1!important;transform:none!important}
 .gallery18_image{display:block;width:100%;height:100%;aspect-ratio:1;object-fit:cover}
 /* 4b. Recent Events: middle card staggered ~30px taller, as rendered on live. */
 @media (min-width:992px){.layout521_row>.event-link-block:nth-child(2) .layout521_card{height:calc(50svh + 30px)}}
-/* 5a. Offer headings: gold, as rendered on live (live's CSS defines no sivgold colour). */
-.heading-style-h2.sivgold{background:linear-gradient(90deg,#E7C56C 0%,#BA894F 10%,#EDD799 19%,#E8B371 42%,#A0713D 55%,#E8B371 66%,#F2F2B3 79%,#EDDE94 89%,#E7C56C 100%);background-size:800% auto;background-repeat:no-repeat;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:goldFlow 12s ease-in-out infinite;text-align:left}
+/* 5a. FIX PASS 3 — REVERSED: pass 2's claim that live's offer headings are
+   gold was backwards (the checker retracted it in pass 3, verifying live's
+   headings are white on its loaded reference tab). Live's CSS defines no
+   sivgold colour, so the headings inherit white — the extracted cascade
+   was right all along. No override: the gold-gradient rule that stood
+   here in fix pass 2 is removed, restoring live's white headings. */
 /* 5b. Why Choose card headings: white bold, as rendered on live. */
 .layout408_card-content .heading-style-h3.gold-text{background:none;-webkit-background-clip:initial;background-clip:initial;-webkit-text-fill-color:#fff;color:#fff;font-weight:700;animation:none}
 /* 3b. Why Choose photos: sizing rule dropped during extraction, restored from live. */
 .why-choose-image,.why-choose-image-alt{object-fit:cover;width:100%;height:100%}
-/* 6a. Offer "Learn More" buttons: left-aligned, as rendered on live. */
-.section_layout472 .button-group,.section_layout478 .button-group,.section_layout469 .button-group,.section_layout476 .button-group,.section_layout473 .button-group,.section_layout475 .button-group{justify-content:flex-start}
+/* 6a. FIX PASS 3 — REVERSED: pass 2's claim that live's "Learn More"
+   buttons are left-aligned was also backwards (retracted in pass 3:
+   live's are centred, matching its .button-group rule, which already
+   centres them here). The flex-start override that stood here in fix
+   pass 2 is removed, restoring live's centred buttons. */
 /* 6b. Conic border: animate --angle on the element itself (live's GSAP mechanism,
    3s), not on the ::before — a frozen 0deg angle reads as a gold arc at the top edge. */
 .conic-border{animation:clone-angle 3s linear infinite}
