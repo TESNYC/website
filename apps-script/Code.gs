@@ -15,6 +15,9 @@
  *        EXPENSE_AUTO_POST=false: status starts "Pending" and the amount
  *        reaches the shift's Expenses cell only when Bismark approves.
  *   POST {action:"approveExpense"|"rejectExpense", token, row} (admin)
+ *        Approve does three things together: posts the amount to the
+ *        shift's Expenses cell, marks the shift's row YELLOW (owed — even
+ *        if the shift itself was already paid), so Who We Owe picks it up.
  *   GET  ?action=myexpenses&token=...    -> the caller's submissions
  *   GET  ?action=pendingExpenses&token=  -> Pending submissions (admin)
  *        Sets today's Paid date and clears the yellow highlight on every
@@ -316,6 +319,12 @@ function doPost(e) {
         return json_({ ok: true, status: "Rejected " + todayA });
       }
       var newExp = addToShiftExpenses_(String(aVals[7] || "2026"), String(aVals[6] || ""), num_(aVals[8]));
+      // Approving an expense makes it owed: mark the shift's row yellow
+      // (the owed rule), even if the shift itself was already paid, so
+      // Who We Owe picks the amount up in that staffer's total.
+      var shA = SpreadsheetApp.openById(SHEET_ID).getSheetByName(String(aVals[7] || "2026"));
+      var rowA = shA ? findShiftRowById_(shA, String(aVals[6] || "")) : 0;
+      if (rowA) shA.getRange(rowA, 1, 1, 18).setBackground(YELLOW);
       logSh.getRange(aRow, 13).setValue("Approved " + todayA);
       SpreadsheetApp.flush();
       return json_({ ok: true, status: "Approved " + todayA, expensesNow: newExp });
