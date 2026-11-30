@@ -20,8 +20,8 @@
  * Event Total(formula), Paid date, Shift ID
  */
 const SYNC = {
-  mode: "demo",            // switch to "live" when the endpoint is deployed
-  endpoint: "",            // e.g. https://us-central1-<project>.cloudfunctions.net/sync
+  mode: "live",            // LIVE since 2026-11-29 — endpoint deployed (Apps Script "TES Command Tower Sync" v1)
+  endpoint: "https://script.google.com/macros/s/AKfycbwF6vA8NZbtkh2DX2OG77QMvk814-ayzmnmkvetkClBnZeRjFyYwCCpRNgYVfexO2igfQ/exec",
   sheetId: "1Fbr7E1tPAG6LGBaztDwziTcZ_g9CFtbwAlnQdvI9AKo", // Master Hours For Staff
   coordinationSheetId: "1-8CtcMGxoRaNhF8PDgx3AK57Kyqt5l05a68aQJgVeUc",
   yearTab: "2026"
