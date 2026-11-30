@@ -9,7 +9,11 @@ nav a{margin-left:22px;color:var(--white);font-size:.95rem}
 nav a:hover{color:var(--gold)}
 a.login-btn{border:1px solid var(--gold);color:var(--gold);padding:6px 14px;border-radius:20px;font-weight:600}
 a.login-btn:hover{background:var(--gold);color:#000}
-.hero{padding:90px 5% 70px;text-align:center;background:radial-gradient(ellipse at center,#1d1a12 0%,var(--black) 65%)}
+.hero{padding:54px 5% 70px;text-align:center;background:radial-gradient(ellipse at center,#1d1a12 0%,var(--black) 65%)}
+.brand-hero{text-align:center;margin-bottom:30px}
+.brand-hero img{height:190px;width:190px;border-radius:50%;object-fit:cover}
+.brand-name{font-size:2.1rem;letter-spacing:.22em;color:var(--gold);font-weight:bold;margin-top:18px}
+@media (max-width:640px){.brand-hero img{height:130px;width:130px}.brand-name{font-size:1.35rem;letter-spacing:.14em}}
 .hero h1{font-size:2.6rem;color:var(--gold-light);max-width:900px;margin:0 auto 16px}
 .hero p{max-width:720px;margin:0 auto 28px;color:var(--gray);font-size:1.1rem}
 .btn{display:inline-block;background:var(--gold);color:#000;padding:13px 30px;border-radius:4px;font-weight:bold;margin:4px}
