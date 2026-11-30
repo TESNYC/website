@@ -47,6 +47,19 @@ a.stat-link{text-decoration:none;cursor:pointer;display:block}
 a.stat-link:hover{border-color:var(--gold)}
 @media(max-width:700px){table{font-size:.82rem}.hide-m{display:none}}
 
+/* Shift form on phones: ONE roomy column (Bismark, Nov 30 2026 — the
+   auto-fit grid squeezed two ~150px columns onto the phone and every
+   label wrapped into a stack; too bunched up to use). Desktop keeps
+   the multi-column grid. 16px inputs also stop iOS zooming the page
+   in every time a field is tapped. */
+@media(max-width:640px){
+  form.shift{grid-template-columns:1fr;gap:14px}
+  form.shift label{font-size:.85rem}
+  form.shift input,form.shift select{padding:12px;font-size:1rem}
+  form.shift>div{display:flex;gap:10px}
+  form.shift>div button{flex:1;padding:13px;font-size:1rem}
+}
+
 .logo-img{height:80px;width:80px;border-radius:50%;object-fit:cover;vertical-align:-11px;margin-right:10px}
 
 @media (max-width:640px){.logo-img{height:64px;width:64px;vertical-align:-14px}}
