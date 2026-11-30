@@ -94,5 +94,18 @@ const TowerSync = {
     if (i >= 0) all[i] = shift; else all.push(shift);
     localStorage.setItem("tes-tower-demo-shifts", JSON.stringify(all));
     return shift;
+  },
+  async markPaid(last, first){
+    // One tap after paying at the bank: the endpoint sets today's Paid
+    // date and clears the yellow highlight on every owed row for this
+    // person, then reports how many rows it marked.
+    const token = await this._token();
+    if (!token) throw new Error("Sign in first.");
+    const r = await fetch(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"text/plain"},
+      body: JSON.stringify({action:"markPaid", token, tab: SYNC.yearTab, last, first})});
+    if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
+    const data = await r.json();
+    if (data && data.error) throw new Error("Sync endpoint: " + data.error + (data.detail ? " — " + data.detail : ""));
+    return data; // {marked, paidDate, name, remainingOwed}
   }
 };

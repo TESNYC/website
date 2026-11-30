@@ -6,6 +6,10 @@
  *   GET  ?action=shifts&tab=2026&token=<Firebase ID token>  -> [shift, ...]
  *   GET  ?action=rates&token=<Firebase ID token>           -> [staff, ...]
  *   POST {action:"saveShift", token, tab, shift}           -> saved row, read back
+ *   POST {action:"markPaid", token, tab, last, first}      -> {marked, paidDate}
+ *        Sets today's Paid date and clears the yellow highlight on every
+ *        owed row for that person (the one write that changes row color,
+ *        and only at Bismark's tap in the Tower after paying at the bank).
  *
  * Security: every call must carry a Firebase ID token from project
  * command-tower-72fbf, verified via Firebase Auth accounts:lookup.
@@ -22,8 +26,8 @@
  * Writes touch ONLY the input columns (A-K, M, N, Q, R). Formula columns
  * L (Total), O (Daily Total), P (Event Total) are never overwritten on
  * existing rows; on a brand-new row, L and O formulas are copied from the
- * previous row with the row number adjusted. Row color is never changed —
- * marking paid/owed stays a sheet-side action (highlight the row).
+ * previous row with the row number adjusted. Row color is otherwise never
+ * changed by saveShift; markPaid is the single exception (see above).
  */
 
 var SHEET_ID = "1Fbr7E1tPAG6LGBaztDwziTcZ_g9CFtbwAlnQdvI9AKo";
@@ -182,6 +186,32 @@ function doPost(e) {
     var email = verify_(body.token);
     if (!email) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
+    if (body.action === "markPaid") {
+      var last = String(body.last || "").toLowerCase(), first = String(body.first || "").toLowerCase();
+      if (!last || !first) throw new Error("markPaid needs last and first name");
+      var tab2 = body.tab || "2026";
+      var ssM = SpreadsheetApp.openById(SHEET_ID);
+      var shM = ssM.getSheetByName(tab2);
+      if (!shM) throw new Error("Tab not found: " + tab2);
+      var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+      var marked = 0;
+      var lastRowM = shM.getLastRow();
+      if (lastRowM >= 2) {
+        var rngM = shM.getRange(2, 1, lastRowM - 1, 18);
+        var valsM = rngM.getValues();
+        var bgsM = rngM.getBackgrounds();
+        for (var rM = 0; rM < valsM.length; rM++) {
+          if (String(valsM[rM][0] || "").toLowerCase() === last && String(valsM[rM][1] || "").toLowerCase() === first && String(bgsM[rM][0] || "").toLowerCase() === YELLOW) {
+            shM.getRange(rM + 2, 17).setValue(today);
+            shM.getRange(rM + 2, 1, 1, 18).setBackground(null);
+            marked++;
+          }
+        }
+      }
+      SpreadsheetApp.flush();
+      var remaining = readShifts_(tab2).filter(function (x) { return x.owed && x.last.toLowerCase() === last && x.first.toLowerCase() === first; }).length;
+      return json_({ marked: marked, paidDate: today, name: body.first + " " + body.last, remainingOwed: remaining });
+    }
     if (body.action !== "saveShift") return json_({ error: "unknown action" });
     var s = body.shift || {};
     var tabName = body.tab || "2026";
