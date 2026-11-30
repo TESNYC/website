@@ -85,7 +85,7 @@
         err.textContent = friendly(e);
       }
     };
-    document.getElementById("authIn").onclick = async () => {
+    const doSignIn = async () => {
       const email = document.getElementById("authEmail").value.trim();
       const pass = document.getElementById("authPass").value;
       if (!email || !pass) { err.textContent = "Enter your email and password first — or just use the Google button above."; return; }
@@ -93,6 +93,22 @@
       try { await firebase.auth().signInWithEmailAndPassword(email, pass); }
       catch (e) { err.textContent = friendly(e); }
     };
+    document.getElementById("authIn").onclick = doSignIn;
+    // Enter must work like tapping Sign in (the box is not a <form>, so
+    // the browser gives Enter no default action without this).
+    const emailEl = document.getElementById("authEmail");
+    const passEl = document.getElementById("authPass");
+    emailEl.addEventListener("keydown", ev => {
+      if (ev.key !== "Enter") return;
+      ev.preventDefault();
+      if (!passEl.value) { passEl.focus(); return; }
+      doSignIn();
+    });
+    passEl.addEventListener("keydown", ev => {
+      if (ev.key !== "Enter") return;
+      ev.preventDefault();
+      doSignIn();
+    });
     const upBtn = document.getElementById("authUp");
     if (upBtn) upBtn.onclick = async () => {
       const email = document.getElementById("authEmail").value.trim();

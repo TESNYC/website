@@ -38,6 +38,8 @@
       <label>Date <input type="date" id="dayPick"></label>
       <button class="small ghost" onclick="setDay(0)">Today</button>
       <button class="small ghost" onclick="setDay(1)">Tomorrow</button>
+      <button class="small ghost" id="crewModeDay" onclick="setCrewMode('day')">Single Day</button>
+      <button class="small" id="crewMode5" onclick="setCrewMode('5day')">Next 5 Days</button>
     </div>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Staff</th><th>Event</th><th>Job</th><th>Time</th><th class="hide-m">City</th><th>Hours</th><th>Total</th><th>Status</th><th></th></tr></thead>

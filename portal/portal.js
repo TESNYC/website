@@ -217,9 +217,10 @@ document.getElementById("expenseForm").addEventListener("submit", async ev => {
   const amount = Number(f.amount.value);
   if (!f.shiftId.value) { msg.textContent = "Pick the shift this expense belongs to."; return; }
   if (!(amount > 0)) { msg.textContent = "Enter an amount above $0."; return; }
+  const file = document.getElementById("exFile").files[0];
+  if (!file) { msg.textContent = "Attach the receipt photo or PDF first — an expense can't be submitted without a receipt, and nothing was recorded."; msg.style.color = "var(--red)"; return; }
   btn.disabled = true; msg.textContent = "Sending…";
   try {
-    const file = document.getElementById("exFile").files[0];
     const payload = await fileToPayload(file);
     const res = await TowerSync.submitExpense(Object.assign({
       shiftId: f.shiftId.value, date: f.date.value, amount,

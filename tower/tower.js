@@ -4,6 +4,15 @@ const MONTHS = ["January","February","March","April","May","June","July","August
 const money = n => "$" + (Number(n)||0).toLocaleString("en-US",{minimumFractionDigits:2, maximumFractionDigits:2});
 const sameDay = (a,b) => a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
 
+let crewMode = "5day";
+function setCrewMode(m){ crewMode = m; render(); }
+function crewRow(s, isOwed){
+  return `<tr class="${isOwed(s)?"unpaid":""}"><td><strong>${s.first} ${s.last}</strong></td><td>${s.event}</td><td>${s.job}</td>
+   <td>${TZHelp.range(s, true)}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
+   <td class="owed">${money(shiftDaily(s))}</td>
+   <td>${ShiftStatus(s) === "Owed" ? 'Owed (yellow)' : ShiftStatus(s) === "Scheduled" ? '<span class="sched-tag">Scheduled</span>' : '<span class="paid-tag">Paid '+ (s.paidDate||"") +'</span>'}</td>
+   <td><button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`;
+}
 function selectedDay(){ const v = document.getElementById("dayPick").value; return v ? new Date(v+"T12:00:00") : new Date(); }
 function setDay(offset){ const d = new Date(); d.setDate(d.getDate()+offset);
   document.getElementById("dayPick").value = d.toISOString().slice(0,10); render(); }
@@ -85,13 +94,24 @@ function render(){
   }
 
   const body = document.getElementById("crewBody");
-  body.innerHTML = todays.length ? todays.map(s =>
-    `<tr class="${isOwed(s)?"unpaid":""}"><td><strong>${s.first} ${s.last}</strong></td><td>${s.event}</td><td>${s.job}</td>
-     <td>${TZHelp.range(s, true)}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
-     <td class="owed">${money(shiftDaily(s))}</td>
-     <td>${ShiftStatus(s) === "Owed" ? 'Owed (yellow)' : ShiftStatus(s) === "Scheduled" ? '<span class="sched-tag">Scheduled</span>' : '<span class="paid-tag">Paid '+ (s.paidDate||"") +'</span>'}</td>
-     <td><button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`).join("")
-    : '<tr><td colspan="9" style="color:#b8b8b8">No shifts on this date.</td></tr>';
+  const bDay = document.getElementById("crewModeDay"), b5 = document.getElementById("crewMode5");
+  if (bDay && b5) { bDay.className = "small" + (crewMode === "day" ? "" : " ghost"); b5.className = "small" + (crewMode === "5day" ? "" : " ghost"); }
+  if (crewMode === "5day") {
+    const now = new Date();
+    let html = "";
+    for (let i = 0; i < 5; i++) {
+      const d = new Date(day); d.setDate(d.getDate() + i);
+      const rows = SHIFTS.filter(s => sameDay(shiftDate(s), d));
+      const nStaff = new Set(rows.map(s => s.first + " " + s.last)).size;
+      const tag = sameDay(d, now) ? "Today · " : (i === 1 && sameDay(day, now) ? "Tomorrow · " : "");
+      html += `<tr class="day-head"><td colspan="9">${tag}${d.toLocaleDateString("en-US",{weekday:"long", month:"long", day:"numeric"})}<span class="day-sub">${rows.length ? rows.length + " shift" + (rows.length===1?"":"s") + " · " + nStaff + " staff" : "No shifts"}</span></td></tr>`;
+      html += rows.map(s => crewRow(s, isOwed)).join("");
+    }
+    body.innerHTML = html;
+  } else {
+    body.innerHTML = todays.length ? todays.map(s => crewRow(s, isOwed)).join("")
+      : '<tr><td colspan="9" style="color:#b8b8b8">No shifts on this date.</td></tr>';
+  }
 
   const people = [...new Set(SHIFTS.map(s => s.first + " " + s.last))].sort();
   const sig = people.join("|");

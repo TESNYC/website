@@ -26,6 +26,8 @@ tr.unpaid td .owed{color:var(--red);font-weight:bold}
 button,.btn{background:var(--gold-grad);color:#fff;border:0;padding:9px 16px;border-radius:6px;font-weight:700;cursor:pointer;font-size:.9rem}
 button.ghost{background:rgba(0,0,0,.35);color:var(--gold);border:1px solid var(--gold)}
 button.small{padding:5px 10px;font-size:.8rem}
+tr.day-head td{background:rgba(214,160,60,.12);color:var(--gold);font-weight:700;border-top:2px solid var(--gold-deep)}
+tr.day-head .day-sub{float:right;color:#b8b8b8;font-weight:400;font-size:.85em}
 form.shift{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 form.shift label{font-size:.78rem;color:var(--mut);display:grid;gap:4px}
 form.shift input,form.shift select{background:#0f0f0f;border:1px solid #333;color:#fff;padding:9px;border-radius:4px;font-size:.95rem}
