@@ -10,7 +10,10 @@
  *   POST {action:"submitExpense", token, tab, shiftId, date, amount,
  *         reason, note, fileName, fileMime, fileData(base64)} -> {status,...}
  *        Staff (approved, own shifts only): receipt file goes to Drive
- *        folder "Receipts"/<year>, named YYYY-MM-DD_Last-First_Event_$Amt;
+ *        TESSA FILES/Receipts/<year>/<Month>/<YYYY-MM-DD> (one shared
+ *        folder per date; splits into one subfolder per event only when
+ *        a second event's receipt lands on the same date), filed by the
+ *        SHIFT's date, named YYYY-MM-DD_Last-First_Event_$Amt;
  *        the submission is logged in the "Expense Submissions" tab.
  *        EXPENSE_AUTO_POST=false: status starts "Pending" and the amount
  *        reaches the shift's Expenses cell only when Bismark approves.
@@ -35,6 +38,9 @@
  *
  * OWED RULE: a shift is owed when its row background is pale yellow
  * (#fff2cc, rgb 1 / 0.95 / 0.8). Paid date alone does not decide it.
+ * SCHEDULED RULE: a newly saved shift that is neither owed nor paid
+ * paints pale green (#d9ead3) — green = scheduled. Approving hours or
+ * an expense repaints it yellow (owed); markPaid clears it (paid).
  *
  * Writes touch ONLY the input columns (A-K, M, N, Q, R). Formula columns
  * L (Total), O (Daily Total), P (Event Total) are never overwritten on
@@ -49,6 +55,7 @@ var FIREBASE_API_KEY = "AIzaSyDkQXokcJGmqQgs6i9gW6aHvPmIBsUZwv8";
 var ADMIN_EMAILS = ["bismark@traveleventstaffing.com"];
 var VERIFY_DEBUG = "";
 var YELLOW = "#fff2cc";
+var GREEN = "#d9ead3";
 var EXPENSE_AUTO_POST = false; // true = staff submissions post to the shift's Expenses cell immediately
 var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 
@@ -292,11 +299,60 @@ function readExpenseLog_() {
   return out;
 }
 
-function receiptsFolder_(year) {
-  var it = DriveApp.getFoldersByName("Receipts");
-  var root = it.hasNext() ? it.next() : DriveApp.createFolder("Receipts");
-  var sub = root.getFoldersByName(String(year));
-  return sub.hasNext() ? sub.next() : root.createFolder(String(year));
+function shiftDateStr_(monthV, dayV, yearV) {
+  var mi = MONTHS.indexOf(monthName_(monthV)) + 1;
+  var y = num_(yearV), d = num_(dayV);
+  if (!mi || !y || !d) return "";
+  function p2(n) { return (n < 10 ? "0" : "") + n; }
+  return y + "-" + p2(mi) + "-" + p2(d);
+}
+function receiptDestFolder_(eDate, eEvent) {
+  // The date folder stays FLAT while only one event has receipts for that
+  // date. The moment a second event's receipt arrives for the same date,
+  // the date splits into one subfolder per event — earlier receipts are
+  // moved into their event's folder — so two events on one day never mix,
+  // and a lone event never gets a subfolder it doesn't need.
+  var dateFolder = receiptsFolder_(eDate);
+  var safeEvent = String(eEvent || "").replace(/[\\/:*?"<>|]/g, "").trim() || "Event";
+  var subs = dateFolder.getFolders(), hasSubs = false;
+  while (subs.hasNext()) { hasSubs = true; var sf = subs.next(); if (sf.getName() === safeEvent) return sf; }
+  if (hasSubs) return dateFolder.createFolder(safeEvent);
+  var log = expenseLog_().getDataRange().getValues();
+  var priorEvents = {};
+  for (var i = 1; i < log.length; i++) {
+    if (String(log[i][4]) === String(eDate) && String(log[i][11] || "")) priorEvents[String(log[i][5] || "")] = true;
+  }
+  var prior = Object.keys(priorEvents);
+  if (!prior.length || (prior.length === 1 && priorEvents[eEvent])) return dateFolder;
+  if (prior.length === 1) {
+    var firstSafe = prior[0].replace(/[\\/:*?"<>|]/g, "").trim() || "Event";
+    var firstFolder = dateFolder.createFolder(firstSafe);
+    for (var j = 1; j < log.length; j++) {
+      if (String(log[j][4]) === String(eDate) && String(log[j][5] || "") === prior[0]) {
+        var mm = String(log[j][11] || "").match(/\/d\/([A-Za-z0-9_-]+)/);
+        if (mm) { try { DriveApp.getFileById(mm[1]).moveTo(firstFolder); } catch (e) {} }
+      }
+    }
+  }
+  return dateFolder.createFolder(safeEvent);
+}
+function receiptsFolder_(eDate) {
+  // TESSA FILES > Receipts > <Year> > <Month> > <YYYY-MM-DD> — ONE shared
+  // folder per date: everyone who uploads for the same date lands together.
+  var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  var parts = String(eDate).split("-");
+  var monthLabel = MONTHS[parseInt(parts[1], 10) - 1] || "Unknown";
+  function child_(parent, name) {
+    var it = parent.getFoldersByName(name);
+    return it.hasNext() ? it.next() : parent.createFolder(name);
+  }
+  var root = null;
+  try { root = DriveApp.getFolderById("19pkxz8Cev32NQFRi_0B8A91eEJNzj_Wp"); } catch (e) { root = null; }
+  if (!root) {
+    var rootIt = DriveApp.getFoldersByName("TESSA FILES");
+    root = rootIt.hasNext() ? rootIt.next() : DriveApp.createFolder("TESSA FILES");
+  }
+  return child_(child_(child_(child_(root, "Receipts"), parts[0]), monthLabel), String(eDate));
 }
 
 function findShiftRowById_(sh, shiftId) {
@@ -428,7 +484,8 @@ function doPost(e) {
       }
       var amount = num_(body.amount);
       if (!(amount > 0)) throw new Error("Amount must be more than 0.");
-      var eDate = String(body.date || fmtDate_(new Date()));
+      if (!body.fileData) throw new Error("No receipt attached — an expense can't be submitted without a receipt, and nothing was recorded.");
+      var eDate = shiftDateStr_(sVals[2], sVals[3], sVals[4]) || String(body.date || fmtDate_(new Date()));
       var eEvent = String(sVals[5] || "");
       var receiptUrl = "";
       if (body.fileData) {
@@ -439,7 +496,7 @@ function doPost(e) {
         var safeEvent = eEvent.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, "_");
         var fileName = eDate + "_" + eLast + "-" + eFirst + "_" + safeEvent + "_$" + amount.toFixed(2) + "." + ext;
         var blob = Utilities.newBlob(Utilities.base64Decode(body.fileData), body.fileMime || "application/octet-stream", fileName);
-        var savedFile = receiptsFolder_(eDate.slice(0, 4)).createFile(blob);
+        var savedFile = receiptDestFolder_(eDate, eEvent).createFile(blob);
         receiptUrl = savedFile.getUrl();
       }
       var status = EXPENSE_AUTO_POST ? "Posted" : "Pending";
@@ -635,11 +692,14 @@ function doPost(e) {
         if (f) sh.getRange(target, c).setFormula(f.replace(/(\$?[A-Z]{1,3})(\d+)/g, "$1" + target));
       });
     }
-    // Bismark assigns shifts on the fly and adds them retroactively.
-    // The form's "we owe them" flag paints the row yellow (owed); a paid
-    // date clears it (paid). Otherwise the row color is left untouched.
+    // Color rules (Bismark assigns shifts on the fly and adds them
+    // retroactively): a paid date clears the highlight (paid); the
+    // form's "we owe them" flag paints yellow (owed); a brand-new
+    // shift with neither signal is scheduled and paints green. Edits
+    // with neither signal leave the existing color untouched.
     if (s.paidDate) sh.getRange(target, 1, 1, 18).setBackground(null);
     else if (s.owed === true) sh.getRange(target, 1, 1, 18).setBackground(YELLOW);
+    else if (isNew) sh.getRange(target, 1, 1, 18).setBackground(GREEN);
     SpreadsheetApp.flush();
 
     var rowVals = sh.getRange(target, 1, 1, 23).getValues()[0];
