@@ -4,6 +4,15 @@
  * get no staff view here, and nothing on the website links to admin tools. */
 const money = n => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const isOwed = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
+/* The job's full address under the event, so staff know where to go.
+ * Tapping it opens directions in their maps app. Shown only when an
+ * address was put on the shift; a shift without one shows as before. */
+function addrLine(s){
+  const a = (s.siteAddress || "").trim();
+  if (!a) return "";
+  return '<br><a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a) +
+    '" target="_blank" rel="noopener" style="color:var(--gold);font-size:.85rem">📍 ' + a + '</a>';
+}
 let loaded = false;
 
 async function loadMine() {
@@ -45,7 +54,7 @@ async function loadMine() {
       : "Live from Master Hours For Staff — you're all paid up.";
     document.getElementById("pBody").innerHTML = shifts.length ? shifts.map(s =>
       `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>` +
-      `<td>${s.event}</td><td>${s.job}</td><td>${TZHelp.range(s, false)}</td><td>${s.hours}</td>` +
+      `<td>${s.event}${addrLine(s)}</td><td>${s.job}</td><td>${TZHelp.range(s, false)}</td><td>${s.hours}</td>` +
       `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
       `<td>${money(shiftDaily(s))}</td>` +
       `<td>${ShiftStatus(s) === "Owed" ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : ShiftStatus(s) === "Scheduled" ? '<span style="color:#b8b8b8">Scheduled</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
@@ -117,7 +126,7 @@ function renderClock() {
     }
     return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;flex-wrap:wrap">' +
       '<div><strong>' + shiftDate(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + ' — ' + s.event + '</strong><br>' +
-      '<span style="color:#b8b8b8">' + s.job + ' · scheduled ' + TZHelp.range(s, false) + '</span><br>' + state + '</div>' +
+      '<span style="color:#b8b8b8">' + s.job + ' · scheduled ' + TZHelp.range(s, false) + '</span>' + addrLine(s) + '<br>' + state + '</div>' +
       '<div>' + btn + '</div></div>';
   }).join("") : '<p style="color:#b8b8b8">No shifts today or tomorrow — your clock buttons appear here when a shift is near.</p>';
   if (body) {
