@@ -1,6 +1,6 @@
-:root{--black:#0a0a0a;--gold:#d6a03c;--gold-light:#f7d57b;--gold-deep:#a26f20;--card:#161616;--line:#2a2a2a;--txt:#f2f2f2;--mut:#b8b8b8;--red:#e06c5c;--green:#7fc97f}
+:root{--black:#000000;--gold:#d6a03c;--gold-light:#f7d57b;--gold-deep:#a26f20;--card:#131313;--line:#7a5f24;--gold-grad:linear-gradient(135deg,#f7d57b,#d6a03c 55%,#a26f20);--txt:#f2f2f2;--mut:#b8b8b8;--red:#e06c5c;--green:#7fc97f}
 *{margin:0;padding:0;box-sizing:border-box}
-body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--black);color:var(--txt)}
+body{font-family:'Manrope',-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--black);color:var(--txt)}
 header{padding:16px 4%;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
 header h1{color:var(--gold);font-size:1.35rem;letter-spacing:.08em}
 .badge{font-size:.75rem;border:1px solid var(--gold);color:var(--gold);border-radius:20px;padding:3px 10px}
@@ -10,11 +10,11 @@ body.locked #pageMain{display:none}
 #authGate{display:none;margin:18px 4%}
 body.locked #authGate{display:block}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:18px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
 .stat .label{color:var(--mut);font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}
 .stat .value{font-size:1.7rem;color:var(--gold-light);margin-top:4px}
 .stat .sub{color:var(--mut);font-size:.85rem}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;margin-bottom:18px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
 .panel h2{color:var(--gold);font-size:1.1rem;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 th{text-align:left;color:var(--mut);font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;padding:8px 6px;border-bottom:1px solid var(--line)}
@@ -22,8 +22,8 @@ td{padding:8px 6px;border-bottom:1px solid #1f1f1f;vertical-align:top}
 tr:hover td{background:#1b1b1b}
 tr.unpaid td .owed{color:var(--red);font-weight:bold}
 .paid-tag{color:var(--green);font-size:.8rem}
-button,.btn{background:var(--gold);color:#000;border:0;padding:9px 16px;border-radius:4px;font-weight:bold;cursor:pointer;font-size:.9rem}
-button.ghost{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+button,.btn{background:var(--gold-grad);color:#fff;border:0;padding:9px 16px;border-radius:6px;font-weight:700;cursor:pointer;font-size:.9rem}
+button.ghost{background:rgba(0,0,0,.35);color:var(--gold);border:1px solid var(--gold)}
 button.small{padding:5px 10px;font-size:.8rem}
 form.shift{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 form.shift label{font-size:.78rem;color:var(--mut);display:grid;gap:4px}
@@ -32,11 +32,11 @@ form.shift input,form.shift select{background:#0f0f0f;border:1px solid #333;colo
 .controls label{font-size:.78rem;color:var(--mut);display:grid;gap:4px}
 .controls input,.controls select{background:#0f0f0f;border:1px solid #333;color:#fff;padding:8px;border-radius:4px}
 .wx{display:flex;gap:18px;flex-wrap:wrap}
-.wx .day{background:#0f0f0f;border:1px solid var(--line);border-radius:8px;padding:12px 16px;min-width:130px}
+.wx .day{background:#0f0f0f;border:1px solid var(--line);border-radius:16px;padding:12px 16px;min-width:130px}
 .wx .day .d{color:var(--gold-light);font-weight:bold}
 .wx .day .t{font-size:1.3rem}
 .wx .day .c{color:var(--mut);font-size:.85rem}
-.notice{border:1px solid var(--gold);color:var(--gold-light);border-radius:8px;padding:12px 16px;margin-bottom:18px;font-size:.92rem}
+.notice{border:1px solid var(--gold);color:var(--gold-light);border-radius:12px;padding:12px 16px;margin-bottom:18px;font-size:.92rem}
 a.stat-link{text-decoration:none;cursor:pointer;display:block}
 a.stat-link:hover{border-color:var(--gold)}
 @media(max-width:700px){table{font-size:.82rem}.hide-m{display:none}}
