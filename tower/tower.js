@@ -8,15 +8,19 @@ function selectedDay(){ const v = document.getElementById("dayPick").value; retu
 function setDay(offset){ const d = new Date(); d.setDate(d.getDate()+offset);
   document.getElementById("dayPick").value = d.toISOString().slice(0,10); render(); }
 
-let dataLoaded = false;
+let dataLoaded = false, loadFailed = false;
 async function loadData(){
   const owedEl = document.getElementById("statOwed");
   if (owedEl && !dataLoaded) { owedEl.textContent = "Loading…"; document.getElementById("statOwedSub").textContent = "Reading Master Hours (first load can take ~15 seconds)"; }
-  try { SHIFTS = await TowerSync.loadShifts(); dataLoaded = true;
+  try { SHIFTS = await TowerSync.loadShifts(); dataLoaded = true; loadFailed = false;
     const n = document.getElementById("authNotice");
     if (n) n.textContent = "Live — showing your real shifts and payroll from Master Hours For Staff (loaded " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + "). Saving a shift writes back to the sheet.";
   }
-  catch(e){ SHIFTS = []; if (SYNC.mode === "live") alert("Could not load shifts: " + e.message); }
+  catch(e){
+    SHIFTS = []; loadFailed = true;
+    const n = document.getElementById("authNotice");
+    if (n) n.textContent = "Couldn't load your shifts and payroll just now (" + e.message + "). Pull down to refresh and try again.";
+  }
   render();
 }
 /* Called by auth.js whenever sign-in state changes. */
@@ -30,9 +34,6 @@ window.towerOnAuth = function(user){
 };
 
 async function init(){
-  const badge = document.getElementById("modeBadge");
-  badge.textContent = SYNC.mode === "live" ? "● LIVE — synced to Master Hours" : "● DEMO — sample data";
-  if (SYNC.mode !== "live") badge.classList.add("demo");
   const notice = document.getElementById("authNotice");
   if (notice) notice.textContent = SYNC.mode === "live"
     ? "Your shifts and payroll live in Master Hours For Staff — this page reads them live, and saving a shift writes back to the sheet."
@@ -70,6 +71,13 @@ function render(){
   document.getElementById("statMonth").textContent = m.length;
   document.getElementById("statMonthSub").textContent = MONTHS[day.getMonth()] + " " + day.getFullYear();
   document.getElementById("statHours").textContent = todays.reduce((a,s)=>a+(Number(s.hours)||0),0);
+  if (SYNC.mode === "live" && loadFailed) {
+    document.getElementById("statOwed").textContent = "—";
+    document.getElementById("statOwedSub").textContent = "Couldn't load — pull down to refresh and try again";
+    document.getElementById("statCrew").textContent = "—";
+    document.getElementById("statMonth").textContent = "—";
+    document.getElementById("statHours").textContent = "—";
+  }
 
   const body = document.getElementById("crewBody");
   body.innerHTML = todays.length ? todays.map(s =>
