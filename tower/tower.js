@@ -92,17 +92,9 @@ function render(){
      <td><button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`).join("")
     : '<tr><td colspan="9" style="color:#b8b8b8">No shifts on this date.</td></tr>';
 
-  const vaSel = document.getElementById("vaPerson");
-  if (vaSel) {
-    const people = [...new Set(SHIFTS.map(s => s.first + " " + s.last))].sort();
-    const sig = people.join("|");
-    if (vaSel.dataset.sig !== sig) {
-      const cur = vaSel.value;
-      vaSel.innerHTML = '<option value="">— pick a person —</option>' + people.map(n => `<option>${n}</option>`).join("");
-      vaSel.dataset.sig = sig;
-      if (people.includes(cur)) vaSel.value = cur;
-    }
-  }
+  const people = [...new Set(SHIFTS.map(s => s.first + " " + s.last))].sort();
+  const sig = people.join("|");
+  if (VA_SIG !== sig) { VA_SIG = sig; VA_PEOPLE = people; renderVaList(); }
 
   const byPerson = {};
   SHIFTS.forEach(s => { const k = s.first+" "+s.last; byPerson[k] = byPerson[k] || {n:0,h:0,paid:0,owed:0};
@@ -189,9 +181,30 @@ document.getElementById("expBody").addEventListener("click", async ev => {
 });
 
 /* ---------- Staff Pages — View As (admin back door, read-only) ---------- */
+/* Type-to-narrow picker: the list filters as Bismark types; tapping a
+ * name loads that staffer's page immediately. */
+let VA_PEOPLE = [], VA_SIG = "", VA_SELECTED = "";
+function renderVaList(){
+  const box = document.getElementById("vaList");
+  if (!box) return;
+  const inp = document.getElementById("vaSearch");
+  const q = (inp && inp.value || "").toLowerCase();
+  const matches = VA_PEOPLE.filter(n => n.toLowerCase().includes(q));
+  box.innerHTML = matches.length ? matches.map(n =>
+    `<div onclick="vaPick('${n.replace(/'/g, "\\'")}')" style="padding:9px 10px;border:1px solid ${n === VA_SELECTED ? "var(--gold)" : "var(--line)"};border-radius:8px;margin-bottom:6px;cursor:pointer;${n === VA_SELECTED ? "background:rgba(214,160,60,.13);font-weight:bold" : ""}">${n}</div>`).join("")
+    : '<p style="color:#b8b8b8">No one matches that name.</p>';
+}
+function vaPick(name){
+  VA_SELECTED = name;
+  renderVaList();
+  loadStaffView();
+}
+const vaSearchEl = document.getElementById("vaSearch");
+if (vaSearchEl) vaSearchEl.addEventListener("input", renderVaList);
+
 async function loadStaffView(){
-  const sel = document.getElementById("vaPerson"), out = document.getElementById("vaOut");
-  const name = sel.value;
+  const out = document.getElementById("vaOut");
+  const name = VA_SELECTED;
   if (!name) { out.innerHTML = '<p style="color:#b8b8b8">Pick a person to preview their page.</p>'; return; }
   const parts = name.split(" ");
   const first = parts[0], last = parts.slice(1).join(" ");
@@ -241,10 +254,12 @@ function maybeAutoView(){
   if (vaAutoDone) return;
   const want = new URLSearchParams(location.search).get("view");
   if (!want) { vaAutoDone = true; return; }
-  const sel = document.getElementById("vaPerson");
-  if (sel && SHIFTS.length && [...sel.options].some(o => o.value === want)) {
-    sel.value = want;
+  if (VA_PEOPLE.includes(want)) {
     vaAutoDone = true;
+    VA_SELECTED = want;
+    const inp = document.getElementById("vaSearch");
+    if (inp) inp.value = want;
+    renderVaList();
     loadStaffView();
     const panel = document.getElementById("viewas");
     if (panel) setTimeout(() => panel.scrollIntoView({ behavior: "smooth" }), 300);
@@ -273,15 +288,26 @@ async function loadStaffAccounts(){
   if (!body) return;
   try {
     SA_ROWS = await TowerSync.loadStaffLogins();
-    body.innerHTML = SA_ROWS.length ? SA_ROWS.map((r, i) =>
-      `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${r.email}</td><td>${r.role}</td><td>${r.status}</td>` +
-      `<td>${String(r.mustReset).toLowerCase() === "yes" ? '<span style="color:var(--red);font-weight:bold">Must reset</span>' : "—"}</td>` +
-      `<td>${String(r.status).toLowerCase() === "approved" ? `<button onclick="createOneAccount(${i})">Create Account</button>` : ""}</td></tr>`).join("")
-      : "<tr><td colspan='6'>No rows in Staff Logins yet — add staff emails there first.</td></tr>";
+    renderSaRows();
   } catch (e) {
     body.innerHTML = "<tr><td colspan='6'>Account tools activate with the next sync update (" + e.message + ").</td></tr>";
   }
 }
+function renderSaRows(){
+  const body = document.getElementById("saBody");
+  if (!body) return;
+  const fEl = document.getElementById("saFilter");
+  const q = (fEl && fEl.value || "").toLowerCase();
+  const rows = SA_ROWS.filter(r => !q || (r.first + " " + r.last).toLowerCase().includes(q) || r.email.toLowerCase().includes(q));
+  body.innerHTML = rows.length ? rows.map(r => { const i = SA_ROWS.indexOf(r);
+    return `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${r.email}</td><td>${r.role}</td><td>${r.status}</td>` +
+    `<td>${String(r.mustReset).toLowerCase() === "yes" ? '<span style="color:var(--red);font-weight:bold">Must reset</span>' : "—"}</td>` +
+    `<td>${String(r.status).toLowerCase() === "approved" ? `<button onclick="createOneAccount(${i})">Create Account</button>` : ""}</td></tr>`; }).join("")
+    : "<tr><td colspan='6'>No one matches.</td></tr>";
+}
+const saFilterEl = document.getElementById("saFilter");
+if (saFilterEl) saFilterEl.addEventListener("input", renderSaRows);
+
 async function createAccountFor(row, password){
   const seed = firebase.initializeApp(FIREBASE_CONFIG, "seed" + Date.now());
   try {
