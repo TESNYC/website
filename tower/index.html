@@ -86,6 +86,16 @@
   </div>
 
   <div class="panel">
+    <h2>👁 Staff Pages — View As</h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Your back door into any staffer's page — see exactly what they see: their shifts, what they're owed, and their expense submissions. Read-only; they never know you looked.</p>
+    <div class="controls">
+      <label>Staff member <select id="vaPerson"><option value="">— pick a person —</option></select></label>
+      <button class="small" onclick="loadStaffView()">View Their Page</button>
+    </div>
+    <div id="vaOut"><p style="color:#b8b8b8">Pick a person to preview their page.</p></div>
+  </div>
+
+  <div class="panel">
     <h2>💵 Payroll by Person (all shifts in sheet)</h2>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Staff</th><th>Shifts</th><th>Hours</th><th>Paid</th><th>Owed</th></tr></thead>

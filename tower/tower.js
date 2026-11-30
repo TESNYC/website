@@ -92,6 +92,18 @@ function render(){
      <td><button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`).join("")
     : '<tr><td colspan="9" style="color:#b8b8b8">No shifts on this date.</td></tr>';
 
+  const vaSel = document.getElementById("vaPerson");
+  if (vaSel) {
+    const people = [...new Set(SHIFTS.map(s => s.first + " " + s.last))].sort();
+    const sig = people.join("|");
+    if (vaSel.dataset.sig !== sig) {
+      const cur = vaSel.value;
+      vaSel.innerHTML = '<option value="">— pick a person —</option>' + people.map(n => `<option>${n}</option>`).join("");
+      vaSel.dataset.sig = sig;
+      if (people.includes(cur)) vaSel.value = cur;
+    }
+  }
+
   const byPerson = {};
   SHIFTS.forEach(s => { const k = s.first+" "+s.last; byPerson[k] = byPerson[k] || {n:0,h:0,paid:0,owed:0};
     byPerson[k].n++; byPerson[k].h += Number(s.hours)||0;
@@ -173,6 +185,52 @@ document.getElementById("expBody").addEventListener("click", async ev => {
     btn.disabled = false; delete btn.dataset.armed; btn.textContent = approve ? "Approve" : "Reject";
   }
 });
+
+/* ---------- Staff Pages — View As (admin back door, read-only) ---------- */
+async function loadStaffView(){
+  const sel = document.getElementById("vaPerson"), out = document.getElementById("vaOut");
+  const name = sel.value;
+  if (!name) { out.innerHTML = '<p style="color:#b8b8b8">Pick a person to preview their page.</p>'; return; }
+  const parts = name.split(" ");
+  const first = parts[0], last = parts.slice(1).join(" ");
+  out.innerHTML = '<p style="color:#b8b8b8">Loading ' + name + "'s page…</p>";
+  try {
+    const data = await TowerSync.loadStaffView(last, first);
+    const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
+    const isOwed = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
+    const owed = shifts.filter(isOwed);
+    const owedSum = owed.reduce((a, s) => a + shiftDaily(s), 0);
+    const now = new Date();
+    const monthHrs = shifts.filter(s => shiftDate(s).getMonth() === now.getMonth() && shiftDate(s).getFullYear() === now.getFullYear())
+      .reduce((a, s) => a + (Number(s.hours) || 0), 0);
+    const expRows = (data.expenses || []).map(r =>
+      `<tr><td>${r.date}</td><td>${r.event}</td><td>${money(r.amount)}</td><td>${r.reason}</td><td>${r.status}</td>` +
+      `<td>${r.receipt ? '<a href="' + r.receipt + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("");
+    out.innerHTML =
+      `<div class="stats" style="margin-top:6px">
+        <div class="stat"><div class="label">Owed to ${name}</div><div class="value">${money(owedSum)}</div><div class="sub">${owed.length} unpaid shift${owed.length === 1 ? "" : "s"}</div></div>
+        <div class="stat"><div class="label">Hours — This Month</div><div class="value">${monthHrs}</div><div class="sub">${MONTHS[now.getMonth()]} ${now.getFullYear()}</div></div>
+        <div class="stat"><div class="label">Their Shifts</div><div class="value">${shifts.length}</div><div class="sub">this year</div></div>
+      </div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Date</th><th>Event</th><th>Job</th><th>Time</th><th>Hours</th><th>Rate</th><th>Pay</th><th>Expenses</th><th>Total</th><th>Status</th></tr></thead>
+        <tbody>${shifts.length ? shifts.map(s =>
+          `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>` +
+          `<td>${s.event}</td><td>${s.job}</td><td>${s.start} – ${s.end}</td><td>${s.hours}</td>` +
+          `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
+          `<td>${money(shiftDaily(s))}</td>` +
+          `<td>${isOwed(s) ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
+        : '<tr><td colspan="10">No shifts on file this year.</td></tr>'}</tbody>
+      </table></div>` +
+      (expRows ? `<h3 style="margin:16px 0 8px">Their Expense Submissions</h3>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Date</th><th>Event</th><th>Amount</th><th>Reason</th><th>Status</th><th>Receipt</th></tr></thead>
+        <tbody>${expRows}</tbody>
+      </table></div>` : '<p style="color:#b8b8b8;margin-top:12px">No expense submissions from them yet.</p>');
+  } catch(e) {
+    out.innerHTML = '<p style="color:#e06c5c">Could not load their page: ' + e.message + '</p>';
+  }
+}
 
 /* Weather — Open-Meteo, free, no API key */
 const WX_CODES = {0:"Clear",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Fog",51:"Light drizzle",53:"Drizzle",55:"Drizzle",61:"Light rain",63:"Rain",65:"Heavy rain",71:"Light snow",73:"Snow",75:"Heavy snow",80:"Showers",81:"Showers",82:"Heavy showers",95:"Thunderstorm",96:"Thunderstorm + hail",99:"Thunderstorm + hail"};

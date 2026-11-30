@@ -239,6 +239,19 @@ function doGet(e) {
     if (p.action === "pendingExpenses") {
       return json_(readExpenseLog_().filter(function (x) { return x.status === "Pending"; }));
     }
+    if (p.action === "staffView") {
+      // Admin back door: exactly what a staffer's portal page shows them —
+      // their shifts (with owed flags) and their expense submissions.
+      var vLast = String(p.last || "").toLowerCase(), vFirst = String(p.first || "").toLowerCase();
+      var vShifts = readShifts_(p.tab || "2026").filter(function (s) {
+        return s.last.toLowerCase() === vLast && s.first.toLowerCase() === vFirst;
+      });
+      var vExp = readExpenseLog_().filter(function (x) {
+        return x.last.toLowerCase() === vLast && x.first.toLowerCase() === vFirst;
+      });
+      vExp.reverse();
+      return json_({ name: p.first + " " + p.last, shifts: vShifts, expenses: vExp.slice(0, 50) });
+    }
     if (p.action === "shifts") return json_(readShifts_(p.tab || "2026"));
     if (p.action === "rates") {
       var ss = SpreadsheetApp.openById(SHEET_ID);
