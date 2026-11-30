@@ -94,7 +94,7 @@ function render(){
 
   const people = [...new Set(SHIFTS.map(s => s.first + " " + s.last))].sort();
   const sig = people.join("|");
-  if (VA_SIG !== sig) { VA_SIG = sig; VA_PEOPLE = people; renderVaList(); }
+  if (VA_SIG !== sig) { VA_SIG = sig; VA_PEOPLE = people; renderVaOptions(); }
 
   const byPerson = {};
   SHIFTS.forEach(s => { const k = s.first+" "+s.last; byPerson[k] = byPerson[k] || {n:0,h:0,paid:0,owed:0};
@@ -181,30 +181,25 @@ document.getElementById("expBody").addEventListener("click", async ev => {
 });
 
 /* ---------- Staff Pages — View As (admin back door, read-only) ---------- */
-/* Type-to-narrow picker: the list filters as Bismark types; tapping a
- * name loads that staffer's page immediately. */
-let VA_PEOPLE = [], VA_SIG = "", VA_SELECTED = "";
-function renderVaList(){
-  const box = document.getElementById("vaList");
-  if (!box) return;
+/* The scroll-down picker stays as it was; the small type box above it
+ * narrows the dropdown's names as Bismark types. */
+let VA_PEOPLE = [], VA_SIG = "";
+function renderVaOptions(){
+  const sel = document.getElementById("vaPerson");
+  if (!sel) return;
   const inp = document.getElementById("vaSearch");
   const q = (inp && inp.value || "").toLowerCase();
+  const cur = sel.value;
   const matches = VA_PEOPLE.filter(n => n.toLowerCase().includes(q));
-  box.innerHTML = matches.length ? matches.map(n =>
-    `<div onclick="vaPick('${n.replace(/'/g, "\\'")}')" style="padding:9px 10px;border:1px solid ${n === VA_SELECTED ? "var(--gold)" : "var(--line)"};border-radius:8px;margin-bottom:6px;cursor:pointer;${n === VA_SELECTED ? "background:rgba(214,160,60,.13);font-weight:bold" : ""}">${n}</div>`).join("")
-    : '<p style="color:#b8b8b8">No one matches that name.</p>';
-}
-function vaPick(name){
-  VA_SELECTED = name;
-  renderVaList();
-  loadStaffView();
+  sel.innerHTML = '<option value="">— pick a person —</option>' + matches.map(n => `<option>${n}</option>`).join("");
+  if (matches.includes(cur)) sel.value = cur;
 }
 const vaSearchEl = document.getElementById("vaSearch");
-if (vaSearchEl) vaSearchEl.addEventListener("input", renderVaList);
+if (vaSearchEl) vaSearchEl.addEventListener("input", renderVaOptions);
 
 async function loadStaffView(){
-  const out = document.getElementById("vaOut");
-  const name = VA_SELECTED;
+  const sel = document.getElementById("vaPerson"), out = document.getElementById("vaOut");
+  const name = sel.value;
   if (!name) { out.innerHTML = '<p style="color:#b8b8b8">Pick a person to preview their page.</p>'; return; }
   const parts = name.split(" ");
   const first = parts[0], last = parts.slice(1).join(" ");
@@ -256,10 +251,11 @@ function maybeAutoView(){
   if (!want) { vaAutoDone = true; return; }
   if (VA_PEOPLE.includes(want)) {
     vaAutoDone = true;
-    VA_SELECTED = want;
     const inp = document.getElementById("vaSearch");
     if (inp) inp.value = want;
-    renderVaList();
+    renderVaOptions();
+    const sel = document.getElementById("vaPerson");
+    if (sel) sel.value = want;
     loadStaffView();
     const panel = document.getElementById("viewas");
     if (panel) setTimeout(() => panel.scrollIntoView({ behavior: "smooth" }), 300);
