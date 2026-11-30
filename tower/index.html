@@ -26,18 +26,6 @@
   </div>
 
   <div class="panel">
-    <h2>🌦 Job Weather</h2>
-    <div class="controls">
-      <label>City <select id="wxCity">
-        <option>Orlando</option><option>New York City</option><option>Boston</option>
-        <option>Port Canaveral</option><option>Los Angeles</option><option>Las Vegas</option><option>Miami</option>
-      </select></label>
-      <button class="small" onclick="loadWeather()">Update Weather</button>
-    </div>
-    <div class="wx" id="wxOut"><p style="color:#b8b8b8">Loading forecast…</p></div>
-  </div>
-
-  <div class="panel">
     <h2>👥 Who's Working</h2>
     <div class="controls">
       <label>Date <input type="date" id="dayPick"></label>
@@ -48,6 +36,28 @@
       <thead><tr><th>Staff</th><th>Event</th><th>Job</th><th>Time</th><th class="hide-m">City</th><th>Hours</th><th>Total</th><th>Status</th><th></th></tr></thead>
       <tbody id="crewBody"><tr><td colspan="9">Loading…</td></tr></tbody>
     </table></div>
+  </div>
+
+  <div class="panel" id="viewas">
+    <h2>👁 Staff Pages — View As</h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Your back door into any staffer's page — see exactly what they see: their shifts, what they're owed, and their expense submissions. Read-only; they never know you looked.</p>
+    <div class="controls">
+      <label>Staff member <select id="vaPerson"><option value="">— pick a person —</option></select></label>
+      <button class="small" onclick="loadStaffView()">View Their Page</button>
+    </div>
+    <div id="vaOut"><p style="color:#b8b8b8">Pick a person to preview their page.</p></div>
+  </div>
+
+  <div class="panel">
+    <h2>🌦 Job Weather</h2>
+    <div class="controls">
+      <label>City <select id="wxCity">
+        <option>Orlando</option><option>New York City</option><option>Boston</option>
+        <option>Port Canaveral</option><option>Los Angeles</option><option>Las Vegas</option><option>Miami</option>
+      </select></label>
+      <button class="small" onclick="loadWeather()">Update Weather</button>
+    </div>
+    <div class="wx" id="wxOut"><p style="color:#b8b8b8">Loading forecast…</p></div>
   </div>
 
   <div class="panel">
@@ -83,16 +93,6 @@
       <tbody id="expBody"><tr><td colspan="8">Loading…</td></tr></tbody>
     </table></div>
     <p id="expMsg" style="margin-top:8px"></p>
-  </div>
-
-  <div class="panel" id="viewas">
-    <h2>👁 Staff Pages — View As</h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">Your back door into any staffer's page — see exactly what they see: their shifts, what they're owed, and their expense submissions. Read-only; they never know you looked.</p>
-    <div class="controls">
-      <label>Staff member <select id="vaPerson"><option value="">— pick a person —</option></select></label>
-      <button class="small" onclick="loadStaffView()">View Their Page</button>
-    </div>
-    <div id="vaOut"><p style="color:#b8b8b8">Pick a person to preview their page.</p></div>
   </div>
 
   <div class="panel">
