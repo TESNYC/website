@@ -235,18 +235,20 @@ async function loadStaffView(){
 
 /* Deep link: tower/?view=Paul Roberts opens that staffer's page directly —
  * Bismark's personal back-door link, one per person. */
-let vaAutoDone = false;
+let vaAutoDone = false, vaTries = 0;
 function maybeAutoView(){
-  if (vaAutoDone || !SHIFTS.length) return;
+  if (vaAutoDone) return;
   const want = new URLSearchParams(location.search).get("view");
-  if (!want) return;
+  if (!want) { vaAutoDone = true; return; }
   const sel = document.getElementById("vaPerson");
-  if (sel && [...sel.options].some(o => o.value === want)) {
+  if (sel && SHIFTS.length && [...sel.options].some(o => o.value === want)) {
     sel.value = want;
     vaAutoDone = true;
     loadStaffView();
     const panel = document.getElementById("viewas");
-    if (panel) panel.scrollIntoView({ behavior: "smooth" });
+    if (panel) setTimeout(() => panel.scrollIntoView({ behavior: "smooth" }), 300);
+  } else if (vaTries++ < 8) {
+    setTimeout(maybeAutoView, 1000);
   }
 }
 
