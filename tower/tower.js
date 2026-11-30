@@ -30,6 +30,7 @@ window.towerOnAuth = function(user){
   if (user && (user.email || "").toLowerCase() !== "bismark@traveleventstaffing.com") { location.replace("../portal/"); return; }
   if (SYNC.mode === "live" && user && !dataLoaded) loadData();
   if (SYNC.mode === "live" && user && !expLoaded) { expLoaded = true; loadExpenses(); }
+  if (SYNC.mode === "live" && user && !clkLoaded) { clkLoaded = true; loadClocks(); }
   if (SYNC.mode === "live" && !user) {
     dataLoaded = false; SHIFTS = []; render();
     const n = document.getElementById("authNotice");
@@ -176,6 +177,67 @@ document.getElementById("expBody").addEventListener("click", async ev => {
   } catch(e) {
     document.getElementById("expMsg").textContent = "Could not " + (approve ? "approve" : "reject") + ": " + e.message;
     document.getElementById("expMsg").style.color = "#e06c5c";
+    btn.disabled = false; delete btn.dataset.armed; btn.textContent = approve ? "Approve" : "Reject";
+  }
+});
+
+
+/* ---------- Time clock review: staff punches waiting on approval ---------- */
+let clkLoaded = false;
+function fmtPunch(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+function locLink(loc) {
+  if (!loc) return "—";
+  const ll = String(loc).split(" ")[0];
+  return '<a href="https://www.google.com/maps?q=' + ll + '" target="_blank" rel="noopener" style="color:var(--gold)">' + loc + '</a>';
+}
+async function loadClocks(){
+  const body = document.getElementById("clkBody");
+  if (!body) return;
+  try {
+    const rows = await TowerSync.loadPendingClocks();
+    document.getElementById("clkCount").textContent = rows.length ? "(" + rows.length + " waiting)" : "";
+    body.innerHTML = rows.length ? rows.map(r =>
+      `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${r.date}</td><td>${r.event}</td>` +
+      `<td>${fmtPunch(r.clockIn)}</td><td>${fmtPunch(r.clockOut)}</td>` +
+      `<td>In: ${locLink(r.inLoc)}<br>Out: ${locLink(r.outLoc)}</td>` +
+      `<td><input type="number" step="0.25" min="0" value="${r.hours}" id="clkHrs-${r.row}" style="width:84px"></td>` +
+      `<td style="white-space:nowrap"><button class="small clk-approve" data-row="${r.row}">Approve</button> ` +
+      `<button class="small ghost clk-reject" data-row="${r.row}">Reject</button></td></tr>`).join("")
+      : '<tr><td colspan="8" style="color:#b8b8b8">Nothing waiting — all caught up.</td></tr>';
+  } catch(e) {
+    body.innerHTML = '<tr><td colspan="8">Could not load the time clock: ' + e.message + '</td></tr>';
+  }
+}
+document.getElementById("clkBody").addEventListener("click", async ev => {
+  const btn = ev.target.closest(".clk-approve, .clk-reject");
+  if (!btn) return;
+  const approve = btn.classList.contains("clk-approve");
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = "1";
+    const orig = btn.textContent;
+    btn.textContent = approve ? "Tap again to approve" : "Tap again to reject";
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = orig; } }, 6000);
+    return;
+  }
+  const row = Number(btn.dataset.row);
+  const hrsEl = document.getElementById("clkHrs-" + row);
+  const hours = hrsEl ? Number(hrsEl.value) : 0;
+  btn.disabled = true; btn.textContent = approve ? "Approving…" : "Rejecting…";
+  try {
+    const res = await TowerSync.reviewClock(row, approve, hours);
+    document.getElementById("clkMsg").textContent = approve
+      ? "✓ Approved — " + res.hoursPosted + " total approved hrs now on that shift in Master Hours (marked owed). Totals updated."
+      : "✓ Rejected — nothing was posted.";
+    document.getElementById("clkMsg").style.color = "#7fc97f";
+    loadClocks();
+    if (approve) { dataLoaded = false; loadData(); }
+  } catch(e) {
+    document.getElementById("clkMsg").textContent = "Could not " + (approve ? "approve" : "reject") + ": " + e.message;
+    document.getElementById("clkMsg").style.color = "#e06c5c";
     btn.disabled = false; delete btn.dataset.armed; btn.textContent = approve ? "Approve" : "Reject";
   }
 });

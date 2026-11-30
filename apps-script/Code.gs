@@ -195,6 +195,41 @@ function clearTempPw_(email) {
   return false;
 }
 
+
+/* ---------- Time clock: staff clock in/out, Bismark approves ---------- */
+
+function clockLog_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Time Clock");
+  if (!sh) {
+    sh = ss.insertSheet("Time Clock");
+    sh.getRange(1, 1, 1, 14).setValues([["Timestamp", "Email", "Last", "First", "Date", "Event", "Shift ID", "Tab", "Clock In", "Clock Out", "In Location", "Out Location", "Hours", "Status"]]);
+  }
+  return sh;
+}
+
+function readClockLog_() {
+  var sh = clockLog_();
+  var vals = sh.getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < vals.length; i++) {
+    var r = vals[i];
+    if (!r[1] && !r[6]) continue;
+    out.push({ row: i + 1, email: String(r[1] || ""), last: String(r[2] || ""), first: String(r[3] || ""),
+      date: String(r[4] || ""), event: String(r[5] || ""), shiftId: String(r[6] || ""), tab: String(r[7] || "2026"),
+      clockIn: String(r[8] || ""), clockOut: String(r[9] || ""), inLoc: String(r[10] || ""), outLoc: String(r[11] || ""),
+      hours: num_(r[12]), status: String(r[13] || "") });
+  }
+  return out;
+}
+
+function locStr_(body) {
+  var lat = Number(body.lat), lng = Number(body.lng);
+  if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return "";
+  var acc = Number(body.acc);
+  return lat.toFixed(5) + "," + lng.toFixed(5) + (isFinite(acc) && acc > 0 ? " (±" + Math.round(acc) + "m)" : "");
+}
+
 /* ---------- Staff expenses & receipts ---------- */
 
 function expenseLog_() {
@@ -267,6 +302,12 @@ function doGet(e) {
       });
       return json_({ approved: true, linked: true, name: rec.first + " " + rec.last, mustReset: String(rec.mustReset || "").toLowerCase() === "yes", shifts: mine });
     }
+    if (p.action === "myclock") {
+      // A staffer's own clock sessions (any status), newest first.
+      var mineClk = readClockLog_().filter(function (x) { return x.email.toLowerCase() === email; });
+      mineClk.reverse();
+      return json_(mineClk.slice(0, 50));
+    }
     if (p.action === "myexpenses") {
       // A staffer's own expense submissions (any status), newest first.
       var mineExp = readExpenseLog_().filter(function (x) { return x.email.toLowerCase() === email; });
@@ -276,6 +317,9 @@ function doGet(e) {
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
     if (p.action === "pendingExpenses") {
       return json_(readExpenseLog_().filter(function (x) { return x.status === "Pending"; }));
+    }
+    if (p.action === "pendingClocks") {
+      return json_(readClockLog_().filter(function (x) { return x.status === "Pending"; }));
     }
     if (p.action === "staffView") {
       // Admin back door: exactly what a staffer's portal page shows them —
@@ -378,7 +422,89 @@ function doPost(e) {
       clearTempPw_(email);
       return json_({ ok: true });
     }
+    if (body.action === "clockIn" || body.action === "clockOut") {
+      // Staff clock against their OWN shifts only; name comes from the
+      // Staff Logins record, never from the request body. The phone's
+      // location is stamped on each punch for Bismark's review (a flag,
+      // never a block). Sessions land in the "Time Clock" tab: Open at
+      // clock-in, Pending at clock-out, and nothing touches Master Hours
+      // until Bismark approves — approval posts the hours and marks the
+      // shift yellow (owed), so it flows into Who We Owe.
+      var isBossC = ADMIN_EMAILS.indexOf(email) >= 0;
+      var recC = staffRecordFor_(email);
+      if (!isBossC && (!recC || String(recC.status).toLowerCase() !== "approved")) {
+        return json_({ error: "unauthorized", detail: "account not approved for the time clock" });
+      }
+      var cLast = isBossC ? String(body.last || "") : recC.last;
+      var cFirst = isBossC ? String(body.first || "") : recC.first;
+      var cTab = body.tab || "2026";
+      var ssC = SpreadsheetApp.openById(SHEET_ID);
+      var shC = ssC.getSheetByName(cTab);
+      if (!shC) throw new Error("Tab not found: " + cTab);
+      var cRow = findShiftRowById_(shC, body.shiftId || "");
+      if (!cRow) throw new Error("Shift not found: " + (body.shiftId || ""));
+      var cVals = shC.getRange(cRow, 1, 1, 18).getValues()[0];
+      if (!isBossC && (String(cVals[0]).toLowerCase() !== cLast.toLowerCase() || String(cVals[1]).toLowerCase() !== cFirst.toLowerCase())) {
+        throw new Error("That shift belongs to someone else.");
+      }
+      var logC = clockLog_();
+      var sessions = readClockLog_().filter(function (x) { return x.shiftId === String(body.shiftId || "") && x.email.toLowerCase() === email.toLowerCase(); });
+      var openS = null;
+      sessions.forEach(function (x) { if (x.status === "Open") openS = x; });
+      if (body.action === "clockIn") {
+        if (openS) throw new Error("You are already clocked in for this shift.");
+        var inIso = String(body.time || new Date().toISOString());
+        logC.appendRow([new Date(), email, cLast, cFirst, fmtDate_(new Date(inIso)), String(cVals[5] || ""), String(body.shiftId || ""), cTab, inIso, "", locStr_(body), "", "", "Open"]);
+        SpreadsheetApp.flush();
+        return json_({ ok: true, status: "Open", clockIn: inIso });
+      }
+      // clockOut
+      if (!openS) throw new Error("No open clock-in for this shift.");
+      var outIso = String(body.time || new Date().toISOString());
+      var hrsC = Math.round(((new Date(outIso).getTime() - new Date(openS.clockIn).getTime()) / 3600000) * 100) / 100;
+      if (!(hrsC > 0)) hrsC = 0;
+      logC.getRange(openS.row, 10).setValue(outIso);
+      logC.getRange(openS.row, 12).setValue(locStr_(body));
+      logC.getRange(openS.row, 13).setValue(hrsC);
+      logC.getRange(openS.row, 14).setValue("Pending");
+      SpreadsheetApp.flush();
+      return json_({ ok: true, status: "Pending", clockOut: outIso, hours: hrsC });
+    }
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
+    if (body.action === "reviewClock") {
+      var logR = clockLog_();
+      var rRow = Number(body.row);
+      if (!rRow || rRow < 2) throw new Error("Bad clock row.");
+      var rVals = logR.getRange(rRow, 1, 1, 14).getValues()[0];
+      if (String(rVals[13] || "") !== "Pending") throw new Error("That session is already " + (rVals[13] || "processed") + ".");
+      var todayR = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+      if (!body.approve) {
+        logR.getRange(rRow, 14).setValue("Rejected " + todayR);
+        SpreadsheetApp.flush();
+        return json_({ ok: true, status: "Rejected " + todayR });
+      }
+      var useHrs = num_(body.hours);
+      if (!(useHrs > 0)) useHrs = num_(rVals[12]);
+      logR.getRange(rRow, 13).setValue(useHrs);
+      logR.getRange(rRow, 14).setValue("Approved " + todayR);
+      SpreadsheetApp.flush();
+      // Post the shift's pay hours = total of ALL approved sessions for
+      // the shift (a staffer may clock twice in one shift), and mark the
+      // row yellow (owed) so it lands in Who We Owe.
+      var shiftIdR = String(rVals[6] || ""), tabR = String(rVals[7] || "2026");
+      var totalH = readClockLog_().filter(function (x) {
+        return x.shiftId === shiftIdR && String(x.status).indexOf("Approved") === 0;
+      }).reduce(function (a, x) { return a + num_(x.hours); }, 0);
+      var ssR = SpreadsheetApp.openById(SHEET_ID);
+      var shR = ssR.getSheetByName(tabR);
+      var rowR = shR ? findShiftRowById_(shR, shiftIdR) : 0;
+      if (rowR) {
+        shR.getRange(rowR, 10).setValue(totalH);
+        shR.getRange(rowR, 1, 1, 18).setBackground(YELLOW);
+        SpreadsheetApp.flush();
+      }
+      return json_({ ok: true, status: "Approved " + todayR, hoursPosted: totalH });
+    }
     if (body.action === "markTempPassword") {
       // Tower account creator: flag this login as on a temporary password.
       setMustReset_(String(body.email || ""), "Yes");

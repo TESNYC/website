@@ -111,6 +111,16 @@
   </div>
 
   <div class="panel">
+    <h2>⏰ Time Clock — To Review <span id="clkCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Staff clock-ins waiting on you. Check the punches against the schedule, adjust the hours if you need to, then <strong>Approve</strong> — the approved hours post to that shift in Master Hours and the line turns yellow, so it lands in Who We Owe. Location stamps show where they punched (tap to open the map).</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Staff</th><th>Date</th><th>Event</th><th>In</th><th>Out</th><th>Location</th><th>Hours</th><th></th></tr></thead>
+      <tbody id="clkBody"><tr><td colspan="8">Loading…</td></tr></tbody>
+    </table></div>
+    <p id="clkMsg" style="margin-top:8px"></p>
+  </div>
+
+  <div class="panel">
     <h2>🧾 Expenses to Review <span id="expCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Staff expense submissions waiting on you. <strong>Approve</strong> posts the amount to that shift's expenses in Master Hours and marks the shift's line yellow — so it lands in what we owe them. Receipts are filed in Drive → Receipts for taxes.</p>
     <div style="overflow-x:auto"><table>

@@ -138,6 +138,18 @@ const TowerSync = {
   async loadStaffLogins(){ return this._get({action:"staffLogins"}); },
   async markTempPassword(email){ return this._post({action:"markTempPassword", email}); },
   async passwordResetDone(){ return this._post({action:"passwordResetDone"}); },
+  async clockIn(payload){
+    // Staff: {shiftId, time (ISO), lat, lng, acc} — location optional.
+    return this._post(Object.assign({action:"clockIn"}, payload));
+  },
+  async clockOut(payload){
+    return this._post(Object.assign({action:"clockOut"}, payload));
+  },
+  async loadMyClock(){ return this._get({action:"myclock"}); },
+  async loadPendingClocks(){ return this._get({action:"pendingClocks"}); },
+  async reviewClock(row, approve, hours){
+    return this._post({action:"reviewClock", row, approve: !!approve, hours: Number(hours) || 0});
+  },
   async reviewExpense(row, approve){
     return this._post({action: approve ? "approveExpense" : "rejectExpense", row});
   }

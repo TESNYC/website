@@ -49,6 +49,18 @@
     </table></div>
   </div>
 
+  <div class="panel" id="clockPanel" style="display:none">
+    <h2>⏱ Clock In / Out</h2>
+    <p style="color:#b8b8b8;margin-bottom:12px">Clock in when you start your shift and out when you finish. Your location is stamped on each punch for Bismark's review. He approves your hours — approved hours become what you're owed.</p>
+    <div id="clockList"></div>
+    <p id="clockMsg" style="margin-top:10px"></p>
+    <h3 style="margin:16px 0 8px">My Clock Sessions</h3>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Date</th><th>Event</th><th>In</th><th>Out</th><th>Hours</th><th>Status</th></tr></thead>
+      <tbody id="clockBody"><tr><td colspan="6">Loading…</td></tr></tbody>
+    </table></div>
+  </div>
+
   <div class="panel" id="expensePanel" style="display:none">
     <h2>Add an Expense</h2>
     <p style="color:#b8b8b8;margin-bottom:12px">End of day? Log what you spent on a shift — amount, reason, and a photo of the receipt. Bismark approves each one; once approved, the amount is added to that shift's expenses (and to what you're owed). Receipts are filed for taxes.</p>

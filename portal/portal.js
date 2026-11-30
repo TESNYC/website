@@ -29,6 +29,7 @@ async function loadMine() {
     }
     if (data.mustReset) { showForcedReset(); return; }
     const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
+    setupClock(shifts);
     setupExpenses(shifts);
     const owed = shifts.filter(isOwed);
     const owedSum = owed.reduce((a, s) => a + shiftDaily(s), 0);
@@ -51,6 +52,103 @@ async function loadMine() {
       : "<tr><td colspan='10'>No shifts on file yet this year.</td></tr>";
   } catch (e) {
     notice.textContent = "Could not load your shifts: " + e.message;
+  }
+}
+
+
+/* ---------- Time clock: clock in/out against my own shifts ----------
+ * Location is stamped on each punch (with the staffer's permission) for
+ * Bismark's review — it never blocks a punch. Sessions: Open at clock-in,
+ * Pending at clock-out, and approved hours are what becomes owed pay. */
+let CLOCK_SESSIONS = [], CLOCK_SHIFTS = [];
+function setupClock(shifts) {
+  const panel = document.getElementById("clockPanel");
+  if (!panel || !shifts.length) return;
+  panel.style.display = "";
+  CLOCK_SHIFTS = shifts;
+  loadMyClock();
+}
+function fmtClockTime(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+function getLoc() {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) return resolve({});
+    const to = setTimeout(() => resolve({}), 4000);
+    navigator.geolocation.getCurrentPosition(
+      p => { clearTimeout(to); resolve({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); },
+      () => { clearTimeout(to); resolve({}); },
+      { enableHighAccuracy: true, timeout: 3500, maximumAge: 60000 });
+  });
+}
+async function loadMyClock() {
+  try {
+    CLOCK_SESSIONS = await TowerSync.loadMyClock();
+  } catch (e) { CLOCK_SESSIONS = []; }
+  renderClock();
+}
+function renderClock() {
+  const list = document.getElementById("clockList");
+  const body = document.getElementById("clockBody");
+  if (!list) return;
+  const now = new Date();
+  const windowStart = new Date(now); windowStart.setDate(windowStart.getDate() - 1);
+  const windowEnd = new Date(now); windowEnd.setDate(windowEnd.getDate() + 1);
+  const near = CLOCK_SHIFTS.filter(s => { const d = shiftDate(s); return d >= windowStart && d <= windowEnd; })
+    .sort((a, b) => shiftDate(a) - shiftDate(b));
+  list.innerHTML = near.length ? near.map(s => {
+    const mine = CLOCK_SESSIONS.filter(x => x.shiftId === s.shiftId);
+    const open = mine.find(x => x.status === "Open");
+    const done = mine.filter(x => x.status !== "Open");
+    let state, btn;
+    if (open) {
+      state = '<span style="color:var(--gold);font-weight:bold">Clocked in at ' + fmtClockTime(open.clockIn) + '</span>';
+      btn = '<button onclick="doClock(\'out\', \'' + s.shiftId + '\')">Clock Out</button>';
+    } else {
+      state = done.length ? done.map(x => x.status.indexOf("Approved") === 0
+        ? '<span style="color:#7bc47f">✓ Approved — ' + x.hours + ' hrs</span>'
+        : x.status === "Pending"
+          ? '<span style="color:var(--gold)">Waiting on approval — ' + x.hours + ' hrs</span>'
+          : '<span style="color:var(--red)">' + x.status + '</span>').join("<br>")
+        : '<span style="color:#b8b8b8">Not clocked in</span>';
+      btn = '<button onclick="doClock(\'in\', \'' + s.shiftId + '\')">Clock In</button>';
+    }
+    return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;flex-wrap:wrap">' +
+      '<div><strong>' + shiftDate(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + ' — ' + s.event + '</strong><br>' +
+      '<span style="color:#b8b8b8">' + s.job + ' · scheduled ' + s.start + ' – ' + s.end + '</span><br>' + state + '</div>' +
+      '<div>' + btn + '</div></div>';
+  }).join("") : '<p style="color:#b8b8b8">No shifts today or tomorrow — your clock buttons appear here when a shift is near.</p>';
+  if (body) {
+    body.innerHTML = CLOCK_SESSIONS.length ? CLOCK_SESSIONS.map(x =>
+      '<tr><td>' + x.date + '</td><td>' + x.event + '</td><td>' + fmtClockTime(x.clockIn) + '</td><td>' + fmtClockTime(x.clockOut) + '</td>' +
+      '<td>' + (x.hours || "—") + '</td><td>' + (x.status === "Open"
+        ? '<span style="color:var(--gold);font-weight:bold">Clocked in</span>'
+        : x.status === "Pending"
+          ? '<span style="color:var(--gold)">Pending approval</span>'
+          : x.status.indexOf("Approved") === 0
+            ? '<span style="color:#7bc47f">' + x.status + '</span>'
+            : '<span style="color:var(--red)">' + x.status + '</span>') + '</td></tr>').join("")
+      : '<tr><td colspan="6">No clock sessions yet.</td></tr>';
+  }
+}
+async function doClock(kind, shiftId) {
+  const msg = document.getElementById("clockMsg");
+  msg.textContent = kind === "in" ? "Clocking in…" : "Clocking out…";
+  msg.style.color = "#b8b8b8";
+  try {
+    const loc = await getLoc();
+    const payload = Object.assign({ shiftId, time: new Date().toISOString() }, loc);
+    const res = kind === "in" ? await TowerSync.clockIn(payload) : await TowerSync.clockOut(payload);
+    msg.textContent = kind === "in"
+      ? "✓ Clocked in at " + fmtClockTime(res.clockIn) + "."
+      : "✓ Clocked out — " + res.hours + " hrs sent to Bismark for approval.";
+    msg.style.color = "#7fc97f";
+    loadMyClock();
+  } catch (e) {
+    msg.textContent = "Could not clock " + kind + ": " + e.message;
+    msg.style.color = "var(--red)";
   }
 }
 
