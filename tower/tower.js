@@ -108,6 +108,7 @@ function render(){
   SHIFTS.forEach(s => { const k = s.first+" "+s.last; byPerson[k] = byPerson[k] || {n:0,h:0,paid:0,owed:0};
     byPerson[k].n++; byPerson[k].h += Number(s.hours)||0;
     if (isOwed(s)) byPerson[k].owed += shiftDaily(s); else byPerson[k].paid += shiftDaily(s); });
+  maybeAutoView();
   document.getElementById("payBody").innerHTML = Object.keys(byPerson).sort().map(k => { const p = byPerson[k];
     return `<tr><td><strong>${k}</strong></td><td>${p.n}</td><td>${p.h}</td><td>${money(p.paid)}</td><td style="color:${p.owed?'#e06c5c':'#7fc97f'};font-weight:bold">${money(p.owed)}</td></tr>`; }).join("");
 }
@@ -229,6 +230,23 @@ async function loadStaffView(){
       </table></div>` : '<p style="color:#b8b8b8;margin-top:12px">No expense submissions from them yet.</p>');
   } catch(e) {
     out.innerHTML = '<p style="color:#e06c5c">Could not load their page: ' + e.message + '</p>';
+  }
+}
+
+/* Deep link: tower/?view=Paul Roberts opens that staffer's page directly —
+ * Bismark's personal back-door link, one per person. */
+let vaAutoDone = false;
+function maybeAutoView(){
+  if (vaAutoDone || !SHIFTS.length) return;
+  const want = new URLSearchParams(location.search).get("view");
+  if (!want) return;
+  const sel = document.getElementById("vaPerson");
+  if (sel && [...sel.options].some(o => o.value === want)) {
+    sel.value = want;
+    vaAutoDone = true;
+    loadStaffView();
+    const panel = document.getElementById("viewas");
+    if (panel) panel.scrollIntoView({ behavior: "smooth" });
   }
 }
 
