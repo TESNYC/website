@@ -410,6 +410,58 @@ function receiptsFolder_(eDate) {
   return child_(child_(child_(child_(root, "Receipts"), parts[0]), monthLabel), String(eDate));
 }
 
+/* ---------- Staff documents (onboarding files) ----------
+ * Staff upload their own onboarding paperwork (W-9, photo ID, guide
+ * license, certifications) from the portal's Documents section. Files
+ * land in Drive: TESSA FILES > Staff Documents > "Last, First", named
+ * YYYY-MM-DD_Last-First_DocType.ext (the UPLOAD date — these are not
+ * tied to a shift, unlike receipts). Every upload is logged in the
+ * "Staff Documents" tab of Master Hours so the Tower can list them. */
+
+var DOC_TYPES = ["W-9", "Photo ID", "Guide License", "Certification", "Insurance", "Other"];
+
+function docLog_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Staff Documents");
+  if (!sh) {
+    sh = ss.insertSheet("Staff Documents");
+    sh.getRange(1, 1, 1, 8).setValues([["Timestamp", "Email", "Last", "First", "Doc Type", "File Name", "Drive URL", "Note"]]);
+  }
+  return sh;
+}
+
+function readDocLog_() {
+  var sh = docLog_();
+  var vals = sh.getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < vals.length; i++) {
+    var r = vals[i];
+    if (!r[1] && !r[5]) continue;
+    out.push({ row: i + 1, timestamp: fmtDate_(r[0]), email: String(r[1] || ""), last: String(r[2] || ""), first: String(r[3] || ""),
+      docType: String(r[4] || ""), fileName: String(r[5] || ""), url: String(r[6] || ""), note: String(r[7] || "") });
+  }
+  return out;
+}
+
+function tessaRoot_() {
+  var root = null;
+  try { root = DriveApp.getFolderById("19pkxz8Cev32NQFRi_0B8A91eEJNzj_Wp"); } catch (e) { root = null; }
+  if (!root) {
+    var rootIt = DriveApp.getFoldersByName("TESSA FILES");
+    root = rootIt.hasNext() ? rootIt.next() : DriveApp.createFolder("TESSA FILES");
+  }
+  return root;
+}
+
+function staffDocsFolder_(last, first) {
+  function child_(parent, name) {
+    var it = parent.getFoldersByName(name);
+    return it.hasNext() ? it.next() : parent.createFolder(name);
+  }
+  var person = (String(last || "").trim() + ", " + String(first || "").trim()).replace(/[\\/:*?"<>|]/g, "").trim() || "Unknown";
+  return child_(child_(tessaRoot_(), "Staff Documents"), person);
+}
+
 function findShiftRowById_(sh, shiftId) {
   var lastRow = sh.getLastRow();
   if (lastRow < 2) return 0;
@@ -461,6 +513,12 @@ function doGet(e) {
       mineExp.reverse();
       return json_(mineExp.slice(0, 50));
     }
+    if (p.action === "mydocuments") {
+      // A staffer's own uploaded onboarding documents, newest first.
+      var mineDocs = readDocLog_().filter(function (x) { return x.email.toLowerCase() === email; });
+      mineDocs.reverse();
+      return json_(mineDocs.slice(0, 50));
+    }
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
     if (p.action === "pendingExpenses") {
       return json_(readExpenseLog_().filter(function (x) { return x.status === "Pending"; }));
@@ -479,7 +537,16 @@ function doGet(e) {
         return x.last.toLowerCase() === vLast && x.first.toLowerCase() === vFirst;
       });
       vExp.reverse();
-      return json_({ name: p.first + " " + p.last, shifts: vShifts, expenses: vExp.slice(0, 50) });
+      var vDocs = readDocLog_().filter(function (x) {
+        return x.last.toLowerCase() === vLast && x.first.toLowerCase() === vFirst;
+      });
+      vDocs.reverse();
+      return json_({ name: p.first + " " + p.last, shifts: vShifts, expenses: vExp.slice(0, 50), documents: vDocs.slice(0, 50) });
+    }
+    if (p.action === "staffDocuments") {
+      var allDocs = readDocLog_();
+      allDocs.reverse();
+      return json_(allDocs.slice(0, 200));
     }
     if (p.action === "staffLogins") {
       var ssL = SpreadsheetApp.openById(SHEET_ID);
@@ -579,6 +646,35 @@ function doPost(e) {
       var expensesNow = null;
       if (EXPENSE_AUTO_POST) expensesNow = addToShiftExpenses_(eTab, String(body.shiftId || ""), amount);
       return json_({ ok: true, status: status, receipt: receiptUrl, expensesNow: expensesNow });
+    }
+    if (body.action === "submitDocument") {
+      // Onboarding documents: staff upload their OWN paperwork; the
+      // name comes from the Staff Logins record, never the request.
+      // Bismark (admin) may upload on someone's behalf with last/first.
+      var isBossD = ADMIN_EMAILS.indexOf(email) >= 0;
+      var recD = staffRecordFor_(email);
+      if (!isBossD && (!recD || String(recD.status).toLowerCase() !== "approved")) {
+        return json_({ error: "unauthorized", detail: "account not approved for document uploads" });
+      }
+      var dLast = isBossD ? String(body.last || "") : recD.last;
+      var dFirst = isBossD ? String(body.first || "") : recD.first;
+      if (!dLast || !dFirst) throw new Error("No staff name for this upload.");
+      if (!body.fileData) throw new Error("No file attached — nothing was saved.");
+      var dType = String(body.docType || "Other");
+      if (DOC_TYPES.indexOf(dType) < 0) dType = "Other";
+      var dExt = "bin";
+      var dFn = String(body.fileName || "");
+      var dDot = dFn.lastIndexOf(".");
+      if (dDot > 0) dExt = dFn.slice(dDot + 1).toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
+      var dDate = fmtDate_(new Date());
+      var safeType = dType.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, "-");
+      var docName = dDate + "_" + dLast + "-" + dFirst + "_" + safeType + "." + dExt;
+      var dBlob = Utilities.newBlob(Utilities.base64Decode(body.fileData), body.fileMime || "application/octet-stream", docName);
+      var dFile = staffDocsFolder_(dLast, dFirst).createFile(dBlob);
+      var dUrl = dFile.getUrl();
+      docLog_().appendRow([new Date(), email, dLast, dFirst, dType, docName, dUrl, String(body.note || "")]);
+      SpreadsheetApp.flush();
+      return json_({ ok: true, url: dUrl, fileName: docName });
     }
     if (body.action === "passwordResetDone") {
       // A staffer who just set their own password clears their own

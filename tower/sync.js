@@ -133,6 +133,12 @@ const TowerSync = {
     return this._post(Object.assign({action:"submitExpense"}, payload));
   },
   async loadMyExpenses(){ return this._get({action:"myexpenses"}); },
+  async submitDocument(payload){
+    // Staff: {docType, note, fileName, fileMime, fileData} — onboarding files.
+    return this._post(Object.assign({action:"submitDocument"}, payload));
+  },
+  async loadMyDocuments(){ return this._get({action:"mydocuments"}); },
+  async loadStaffDocuments(){ return this._get({action:"staffDocuments"}); },
   async loadPendingExpenses(){ return this._get({action:"pendingExpenses"}); },
   async loadStaffView(last, first){ return this._get({action:"staffView", last, first}); },
   async loadStaffLogins(){ return this._get({action:"staffLogins"}); },

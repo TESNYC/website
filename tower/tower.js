@@ -39,6 +39,7 @@ window.towerOnAuth = function(user){
   if (user && (user.email || "").toLowerCase() !== "bismark@traveleventstaffing.com") { location.replace("../portal/"); return; }
   if (SYNC.mode === "live" && user && !dataLoaded) loadData();
   if (SYNC.mode === "live" && user && !expLoaded) { expLoaded = true; loadExpenses(); }
+  if (SYNC.mode === "live" && user && !docLoaded) { docLoaded = true; loadDocuments(); }
   if (SYNC.mode === "live" && user && !clkLoaded) { clkLoaded = true; loadClocks(); }
   if (SYNC.mode === "live" && user && !msgLoaded) { msgLoaded = true; initMessaging(); }
   if (SYNC.mode === "live" && user && !chatLoaded) { chatLoaded = true; initChats(); }
@@ -276,6 +277,23 @@ document.getElementById("expBody").addEventListener("click", async ev => {
 });
 
 
+/* ---------- Staff documents: onboarding files staff uploaded ---------- */
+let docLoaded = false;
+async function loadDocuments(){
+  const body = document.getElementById("docBody");
+  if (!body) return;
+  try {
+    const rows = await TowerSync.loadStaffDocuments();
+    document.getElementById("docCount").textContent = rows.length ? "(" + rows.length + " on file)" : "";
+    body.innerHTML = rows.length ? rows.map(r =>
+      `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${r.docType}</td><td>${r.timestamp}</td><td>${r.note || ""}</td>` +
+      `<td>${r.url ? '<a href="' + r.url + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("")
+      : '<tr><td colspan="5" style="color:#b8b8b8">No documents uploaded yet.</td></tr>';
+  } catch(e) {
+    body.innerHTML = '<tr><td colspan="5">Could not load documents: ' + e.message + '</td></tr>';
+  }
+}
+
 /* ---------- Time clock review: staff punches waiting on approval ---------- */
 let clkLoaded = false;
 function fmtPunch(iso) {
@@ -405,6 +423,9 @@ async function loadStaffView(){
     const expRows = (data.expenses || []).map(r =>
       `<tr><td>${r.date}</td><td>${r.event}</td><td>${money(r.amount)}</td><td>${r.reason}</td><td>${r.status}</td>` +
       `<td>${r.receipt ? '<a href="' + r.receipt + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("");
+    const docRows = (data.documents || []).map(r =>
+      `<tr><td>${r.docType}</td><td>${r.timestamp}</td><td>${r.note || ""}</td>` +
+      `<td>${r.url ? '<a href="' + r.url + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("");
     out.innerHTML =
       `<div class="stats" style="margin-top:6px">
         <div class="stat"><div class="label">Owed to ${name}</div><div class="value">${money(owedSum)}</div><div class="sub">${owed.length} unpaid shift${owed.length === 1 ? "" : "s"}</div></div>
@@ -425,7 +446,12 @@ async function loadStaffView(){
       <div style="overflow-x:auto"><table>
         <thead><tr><th>Date</th><th>Event</th><th>Amount</th><th>Reason</th><th>Status</th><th>Receipt</th></tr></thead>
         <tbody>${expRows}</tbody>
-      </table></div>` : '<p style="color:#b8b8b8;margin-top:12px">No expense submissions from them yet.</p>');
+      </table></div>` : '<p style="color:#b8b8b8;margin-top:12px">No expense submissions from them yet.</p>') +
+      (docRows ? `<h3 style="margin:16px 0 8px">Their Documents</h3>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Document</th><th>Uploaded</th><th>Note</th><th>File</th></tr></thead>
+        <tbody>${docRows}</tbody>
+      </table></div>` : "");
   } catch(e) {
     out.innerHTML = '<p style="color:#e06c5c">Could not load their page: ' + e.message + '</p>';
   }

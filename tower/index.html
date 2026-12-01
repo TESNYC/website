@@ -91,7 +91,12 @@
       <label>Event <input name="event" required></label>
       <label>Job <input name="job" required></label>
       <datalist id="staffLastNames"></datalist><datalist id="staffFirstNames"></datalist>
-      <label>City <input name="city" list="cities"><datalist id="cities"><option>Orlando</option><option>New York City</option><option>Boston</option><option>Port Canaveral</option><option>Los Angeles</option><option>Las Vegas</option></datalist></label>
+      <label>City <select name="city">
+        <option value="">Select a city…</option>
+        <option>New York City</option><option>Boston</option><option>Philadelphia</option>
+        <option>Hartford</option><option>Orlando</option><option>Port Canaveral</option>
+        <option>Los Angeles</option><option>San Francisco</option><option>Puerto Rico</option>
+      </select></label>
       <label>Start <input name="start" placeholder="9:00 AM — or blank if TBD"></label>
       <label>End <input name="end" placeholder="5:00 PM — or blank if TBD"></label>
       <label>Hours <input name="hours" type="number" step="0.25" min="0"></label>
@@ -138,6 +143,15 @@
       <tbody id="expBody"><tr><td colspan="8">Loading…</td></tr></tbody>
     </table></div>
     <p id="expMsg" style="margin-top:8px"></p>
+  </div>
+
+  <div class="panel">
+    <h2>📁 Staff Documents <span id="docCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Onboarding paperwork staff upload from their portal — W-9s, photo IDs, guide licenses, certifications. Files live in Drive → TESSA FILES → Staff Documents, one folder per person.</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Staff</th><th>Document</th><th>Uploaded</th><th>Note</th><th>File</th></tr></thead>
+      <tbody id="docBody"><tr><td colspan="5">Loading…</td></tr></tbody>
+    </table></div>
   </div>
 
   <div class="panel">
@@ -191,9 +205,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=214"></script>
+<script src="sync.js?v=215"></script>
 <script src="messaging.js?v=3"></script>
-<script src="tower.js?v=218"></script>
+<script src="tower.js?v=219"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

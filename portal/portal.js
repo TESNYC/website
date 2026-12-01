@@ -40,6 +40,7 @@ async function loadMine() {
     const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
     setupClock(shifts);
     setupExpenses(shifts);
+    setupDocuments();
     initInbox();
     const owed = shifts.filter(isOwed);
     const owedSum = owed.reduce((a, s) => a + shiftDaily(s), 0);
@@ -245,6 +246,53 @@ document.getElementById("expenseForm").addEventListener("submit", async ev => {
     if (res.status === "Posted") loadMine();
   } catch (e) {
     msg.textContent = "Could not submit: " + e.message;
+    msg.style.color = "var(--red)";
+  }
+  btn.disabled = false;
+});
+
+/* ---------- Documents: my onboarding files ----------
+ * Shown even with no shifts yet — onboarding comes before the first
+ * shift. Files save to Drive (TESSA FILES > Staff Documents > my
+ * folder) through the sync endpoint; the list below is my own uploads. */
+function setupDocuments() {
+  const panel = document.getElementById("docsPanel");
+  if (!panel) return;
+  panel.style.display = "";
+  loadMyDocuments();
+}
+
+async function loadMyDocuments() {
+  const body = document.getElementById("docBody");
+  if (!body) return;
+  try {
+    const rows = await TowerSync.loadMyDocuments();
+    body.innerHTML = rows.length ? rows.map(r =>
+      `<tr><td>${escP(r.docType || "")}</td><td>${r.timestamp || ""}</td><td>${escP(r.note || "")}</td>` +
+      `<td>${r.url ? '<a href="' + r.url + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("")
+      : "<tr><td colspan='4'>No documents uploaded yet.</td></tr>";
+  } catch (e) {
+    body.innerHTML = "<tr><td colspan='4'>Could not load: " + e.message + "</td></tr>";
+  }
+}
+
+document.getElementById("docForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target, msg = document.getElementById("docMsg"), btn = document.getElementById("docSubmit");
+  const file = document.getElementById("docFile").files[0];
+  if (!file) { msg.textContent = "Choose the file first — nothing was uploaded."; msg.style.color = "var(--red)"; return; }
+  btn.disabled = true; msg.textContent = "Uploading…"; msg.style.color = "#b8b8b8";
+  try {
+    const payload = await fileToPayload(file);
+    const res = await TowerSync.submitDocument(Object.assign({
+      docType: f.docType.value, note: f.note.value.trim()
+    }, payload));
+    msg.textContent = "✓ Saved — " + res.fileName + " is on file.";
+    msg.style.color = "#7fc97f";
+    f.note.value = ""; document.getElementById("docFile").value = "";
+    loadMyDocuments();
+  } catch (e) {
+    msg.textContent = "Could not upload: " + e.message;
     msg.style.color = "var(--red)";
   }
   btn.disabled = false;
