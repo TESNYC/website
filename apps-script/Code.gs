@@ -533,6 +533,38 @@ function readInvoicesDue_() {
   return out;
 }
 
+/* ---------- Tower settings (key/value) ----------
+ * Small per-account settings that belong to the Tower itself — today
+ * just the panel order Bismark arranges with drag-to-rearrange. Kept
+ * in a "Tower Settings" tab so the layout follows his account, not
+ * one device's browser. */
+
+function settingsSheet_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Tower Settings");
+  if (!sh) {
+    sh = ss.insertSheet("Tower Settings");
+    sh.getRange(1, 1, 1, 2).setValues([["Key", "Value"]]);
+  }
+  return sh;
+}
+
+function readSetting_(key) {
+  var vals = settingsSheet_().getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) if (String(vals[i][0]) === key) return String(vals[i][1] || "");
+  return "";
+}
+
+function writeSetting_(key, value) {
+  var sh = settingsSheet_();
+  var vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) {
+    if (String(vals[i][0]) === key) { sh.getRange(i + 1, 2).setValue(value); SpreadsheetApp.flush(); return; }
+  }
+  sh.appendRow([key, value]);
+  SpreadsheetApp.flush();
+}
+
 function findShiftRowById_(sh, shiftId) {
   var lastRow = sh.getLastRow();
   if (lastRow < 2) return 0;
@@ -621,6 +653,11 @@ function doGet(e) {
     }
     if (p.action === "vendorPay") return json_(readVendors_());
     if (p.action === "invoicesDue") return json_(readInvoicesDue_());
+    if (p.action === "layout") {
+      var savedOrder = [];
+      try { savedOrder = JSON.parse(readSetting_("panelOrder") || "[]"); } catch (e) { savedOrder = []; }
+      return json_({ order: savedOrder });
+    }
     if (p.action === "staffLogins") {
       var ssL = SpreadsheetApp.openById(SHEET_ID);
       var shL = ssL.getSheetByName("Staff Logins");
@@ -901,6 +938,12 @@ function doPost(e) {
       invoiceSheet_().getRange(iRow, 5).setValue("Paid");
       SpreadsheetApp.flush();
       return json_({ ok: true });
+    }
+    if (body.action === "saveLayout") {
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+      var orderIn = Array.isArray(body.order) ? body.order.map(function (x) { return String(x); }).slice(0, 40) : [];
+      writeSetting_("panelOrder", JSON.stringify(orderIn));
+      return json_({ ok: true, order: orderIn });
     }
     if (body.action === "markPaid") {
       var last = String(body.last || "").toLowerCase(), first = String(body.first || "").toLowerCase();

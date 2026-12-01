@@ -42,6 +42,9 @@ window.towerOnAuth = function(user){
   if (SYNC.mode === "live" && user && !docLoaded) { docLoaded = true; loadDocuments(); }
   if (SYNC.mode === "live" && user && !venLoaded) { venLoaded = true; loadVendors(); }
   if (SYNC.mode === "live" && user && !invLoaded) { invLoaded = true; loadInvoicesDue(); }
+  if (SYNC.mode === "live" && user && !layoutLoaded) { layoutLoaded = true; syncLayoutFromServer_(); }
+  const lc = document.getElementById("layoutCtrls");
+  if (lc) lc.style.display = user ? "flex" : "none";
   if (SYNC.mode === "live" && user && !clkLoaded) { clkLoaded = true; loadClocks(); }
   if (SYNC.mode === "live" && user && !msgLoaded) { msgLoaded = true; initMessaging(); }
   if (SYNC.mode === "live" && user && !chatLoaded) { chatLoaded = true; initChats(); }
@@ -379,6 +382,119 @@ if (invDueBodyEl) invDueBodyEl.addEventListener("click", async ev => {
   try { await TowerSync.markInvoicePaid(Number(btn.dataset.row)); loadInvoicesDue(); }
   catch(e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = "Mark paid"; alert("Could not mark paid: " + e.message); }
 });
+
+/* ---------- Layout: drag-to-rearrange panels ----------
+ * Bismark arranges the Tower himself: Edit layout mode puts a drag
+ * strip on every box; dropping saves the order to his account (the
+ * Tower Settings tab, via the endpoint) with a localStorage cache so
+ * this device applies it instantly on the next open. */
+const LAYOUT_KEY = "tesTowerLayout";
+let layoutEdit = false, layoutLoaded = false;
+
+function movableUnits_(){
+  return Array.from(document.querySelectorAll("#pageMain > .panel, #pageMain > .panel-row, #pageMain > .stats"));
+}
+function applyLayoutOrder_(order){
+  if (!order || !order.length) return;
+  const main = document.getElementById("pageMain");
+  if (!main) return;
+  const units = movableUnits_();
+  const byId = {};
+  units.forEach(u => { if (u.id) byId[u.id] = u; });
+  const placed = [];
+  order.forEach(id => { if (byId[id]) { placed.push(byId[id]); delete byId[id]; } });
+  units.forEach(u => { if (placed.indexOf(u) < 0) placed.push(u); });
+  placed.forEach(u => main.appendChild(u));
+}
+function currentLayoutOrder_(){ return movableUnits_().map(u => u.id).filter(Boolean); }
+async function saveLayoutOrder_(){
+  const order = currentLayoutOrder_();
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(order)); } catch(e) {}
+  const msg = document.getElementById("layoutMsg");
+  try {
+    await TowerSync.saveLayout(order);
+    if (msg) msg.textContent = "Layout saved — it follows your account on every device.";
+  } catch(e) {
+    if (msg) msg.textContent = "Saved on this device only (" + e.message + ").";
+  }
+}
+async function syncLayoutFromServer_(){
+  try {
+    const res = await TowerSync.loadLayout();
+    if (res && res.order && res.order.length) {
+      applyLayoutOrder_(res.order);
+      try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(res.order)); } catch(e) {}
+    }
+  } catch(e) {}
+}
+function layoutDragStart_(ev){
+  if (!layoutEdit) return;
+  ev.preventDefault();
+  const unit = ev.currentTarget.parentElement;
+  const main = document.getElementById("pageMain");
+  const startY = ev.clientY;
+  const rect = unit.getBoundingClientRect();
+  const ph = document.createElement("div");
+  ph.className = "layout-placeholder";
+  ph.style.height = rect.height + "px";
+  main.insertBefore(ph, unit);
+  unit.classList.add("layout-dragging");
+  unit.style.position = "fixed";
+  unit.style.top = rect.top + "px";
+  unit.style.left = rect.left + "px";
+  unit.style.width = rect.width + "px";
+  unit.style.margin = "0";
+  unit.style.zIndex = "70";
+  function onMove(e){
+    unit.style.top = (rect.top + (e.clientY - startY)) + "px";
+    const sibs = Array.from(main.children).filter(el => el !== unit && el !== ph &&
+      (el.classList.contains("panel") || el.classList.contains("panel-row") || el.classList.contains("stats")));
+    let placed = false;
+    for (const sib of sibs) {
+      const r = sib.getBoundingClientRect();
+      if (e.clientY < r.top + r.height / 2) { main.insertBefore(ph, sib); placed = true; break; }
+    }
+    if (!placed) main.appendChild(ph);
+  }
+  function onUp(){
+    document.removeEventListener("pointermove", onMove);
+    document.removeEventListener("pointerup", onUp);
+    unit.classList.remove("layout-dragging");
+    unit.style.position = ""; unit.style.top = ""; unit.style.left = "";
+    unit.style.width = ""; unit.style.margin = ""; unit.style.zIndex = "";
+    main.insertBefore(unit, ph);
+    ph.remove();
+    saveLayoutOrder_();
+  }
+  document.addEventListener("pointermove", onMove);
+  document.addEventListener("pointerup", onUp);
+}
+(function setupLayout(){
+  movableUnits_().forEach(u => {
+    const h = document.createElement("div");
+    h.className = "layout-handle";
+    h.textContent = "⠿ DRAG TO MOVE";
+    u.insertBefore(h, u.firstChild);
+    h.addEventListener("pointerdown", layoutDragStart_);
+  });
+  try { applyLayoutOrder_(JSON.parse(localStorage.getItem(LAYOUT_KEY) || "[]")); } catch(e) {}
+  const editBtn = document.getElementById("layoutEditBtn");
+  const resetBtn = document.getElementById("layoutResetBtn");
+  if (editBtn) editBtn.addEventListener("click", () => {
+    layoutEdit = !layoutEdit;
+    document.body.classList.toggle("layout-edit", layoutEdit);
+    editBtn.textContent = layoutEdit ? "✓ Done arranging" : "🧲 Edit layout";
+    if (resetBtn) resetBtn.style.display = layoutEdit ? "" : "none";
+    const msg = document.getElementById("layoutMsg");
+    if (msg) msg.textContent = layoutEdit ? "Drag a box by its gold strip. Your order saves itself when you drop it." : "";
+  });
+  if (resetBtn) resetBtn.addEventListener("click", async () => {
+    if (!resetBtn.dataset.armed) { resetBtn.dataset.armed = "1"; resetBtn.textContent = "Tap again to reset"; return; }
+    try { localStorage.removeItem(LAYOUT_KEY); } catch(e) {}
+    try { await TowerSync.saveLayout([]); } catch(e) {}
+    location.reload();
+  });
+})();
 
 /* ---------- Time clock review: staff punches waiting on approval ---------- */
 let clkLoaded = false;

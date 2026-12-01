@@ -63,3 +63,10 @@ a.stat-link:hover{border-color:var(--gold)}
 .logo-img{height:80px;width:80px;border-radius:50%;object-fit:cover;vertical-align:-11px;margin-right:10px}
 
 @media (max-width:640px){.logo-img{height:64px;width:64px;vertical-align:-14px}}
+
+/* Layout edit mode (drag-to-rearrange) */
+.layout-handle{display:none}
+body.layout-edit .layout-handle{display:flex;align-items:center;gap:8px;cursor:grab;touch-action:none;background:rgba(247,213,123,.12);border:1px dashed var(--gold-deep);color:var(--gold-light);border-radius:8px;padding:6px 10px;margin-bottom:10px;font-size:.8rem;font-weight:700;letter-spacing:.06em}
+body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outline:1px dashed rgba(247,213,123,.35);outline-offset:4px}
+.layout-dragging{opacity:.92;box-shadow:0 18px 40px rgba(0,0,0,.65);pointer-events:none}
+.layout-placeholder{border:2px dashed var(--gold-deep);border-radius:12px;background:rgba(247,213,123,.06);margin-bottom:18px}

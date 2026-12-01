@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Command Tower — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="tower.css?v=173">
+<link rel="stylesheet" href="tower.css?v=174">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/logo-black.svg">
 <link rel="manifest" href="../manifest.json">
@@ -20,19 +20,24 @@
 <header>
   <h1><img class="logo-img" src="../assets/logo-black.svg" alt="Travel Event Staffing logo">COMMAND TOWER</h1>
   <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
+  <div id="layoutCtrls" style="display:none;margin-top:8px;gap:6px;flex-wrap:wrap;align-items:center">
+    <button class="ghost small" id="layoutEditBtn" type="button">🧲 Edit layout</button>
+    <button class="ghost small" id="layoutResetBtn" type="button" style="display:none">Reset layout</button>
+    <span id="layoutMsg" style="color:#b8b8b8;font-size:.85rem"></span>
+  </div>
 </header>
 <div id="authGate" class="notice">🔒 <strong>Staff only.</strong> The Command Tower is locked — sign in above with an admin account to open it. Nothing on this page is visible until you do.</div>
 <main id="pageMain">
   <div class="notice" id="authNotice">Phase 1 build — login (Firebase Auth) is wired in when the Firebase project is created. Until then this page runs in DEMO mode with sample rows only. Do not use it for real payroll yet.</div>
 
-  <div class="stats">
+  <div class="stats" id="p-stats">
     <a class="stat stat-link" href="owed.html"><div class="label">Payroll Owed (Unpaid) →</div><div class="value" id="statOwed">—</div><div class="sub" id="statOwedSub">—</div><div class="sub" style="color:var(--gold)">Tap to see who we owe</div></a>
     <div class="stat"><div class="label">Working — Selected Day</div><div class="value" id="statCrew">—</div><div class="sub" id="statCrewSub">—</div></div>
     <div class="stat"><div class="label">Shifts This Month</div><div class="value" id="statMonth">—</div><div class="sub" id="statMonthSub">—</div></div>
     <div class="stat"><div class="label">Hours — Selected Day</div><div class="value" id="statHours">—</div><div class="sub">across all staff</div></div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="p-working">
     <h2>👥 Who's Working</h2>
     <div class="controls">
       <label>Date <input type="date" id="dayPick"></label>
@@ -47,7 +52,7 @@
     </table></div>
   </div>
 
-  <div class="panel-row">
+  <div class="panel-row" id="p-row1">
   <div class="panel" id="viewas">
     <h2>👁 Staff Pages — View As</h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Your back door into any staffer's page — see exactly what they see: their shifts, what they're owed, and their expense submissions. Read-only; they never know you looked.</p>
@@ -82,7 +87,7 @@
     <div id="vaOut"><p style="color:#b8b8b8">Pick a person above to preview their page.</p></div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="p-shiftform">
     <h2>➕ Create / Edit Shift <span style="color:#b8b8b8;font-size:.8rem">(saves back to Master Hours in live mode)</span></h2>
     <form class="shift" id="shiftForm">
       <label>Last name <input name="last" list="staffLastNames" autocomplete="off" required></label>
@@ -125,7 +130,7 @@
     <p id="saveMsg" style="margin-top:10px;color:#7fc97f"></p>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="p-clock">
     <h2>⏰ Time Clock — To Review <span id="clkCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Staff clock-ins waiting on you. Check the punches against the schedule, adjust the hours if you need to, then <strong>Approve</strong> — the approved hours post to that shift in Master Hours and the line turns yellow, so it lands in Who We Owe. Location stamps show where they punched (tap to open the map).</p>
     <div style="overflow-x:auto"><table>
@@ -135,7 +140,7 @@
     <p id="clkMsg" style="margin-top:8px"></p>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="p-expenses">
     <h2>🧾 Expenses to Review <span id="expCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Staff expense submissions waiting on you. <strong>Approve</strong> posts the amount to that shift's expenses in Master Hours and marks the shift's line yellow — so it lands in what we owe them. Receipts are filed in Drive → Receipts for taxes.</p>
     <div style="overflow-x:auto"><table>
@@ -145,7 +150,7 @@
     <p id="expMsg" style="margin-top:8px"></p>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="p-documents">
     <h2>📁 Staff Documents <span id="docCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Onboarding paperwork staff upload from their portal — W-9s, photo IDs, guide licenses, certifications. Files live in Drive → TESSA FILES → Staff Documents, one folder per person.</p>
     <div style="overflow-x:auto"><table>
@@ -154,7 +159,7 @@
     </table></div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="p-vendor">
     <h2>💸 Vendor Pay <span id="venCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">What we owe outside vendors — transportation, rentals, suppliers. Unpaid rows show yellow, like payroll. Test run: add a vendor below; it saves to the Vendor Pay tab in Master Hours.</p>
     <form class="shift" id="venForm">
@@ -172,7 +177,7 @@
     </table></div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="p-invoices">
     <h2>📥 Invoices Due to Us <span id="invDueCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Open client invoices, seeded from the daily invoice check. When a client pays, tap Mark paid — your word stays the source for paid status.</p>
     <div style="overflow-x:auto"><table>
@@ -181,7 +186,7 @@
     </table></div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="p-messages">
     <h2>💬 Messages <span id="msgCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">One send, two deliveries: every message lands in the staffer's portal inbox; staff without the app also get it by email. Shift alerts (new shift, changed time/address) go out on their own when you save a shift.</p>
     <div class="controls">
@@ -204,7 +209,7 @@
     <div id="sentList" style="display:grid;gap:6px"><p style="color:#b8b8b8">Loading…</p></div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="p-chats">
     <h2>💬 Event Chats</h2>
     <p style="color:#b8b8b8;margin:4px 0 10px">One chat per event, built from the Master Hours roster — everyone scheduled is in, and the job address and dates stay pinned at the top for the crew.</p>
     <div id="chatList" style="display:grid;gap:8px;margin-bottom:10px"><p style="color:#b8b8b8">Loading events…</p></div>
@@ -219,7 +224,7 @@
     </div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="p-payroll">
     <h2>💵 Payroll by Person (all shifts in sheet)</h2>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Staff</th><th>Shifts</th><th>Hours</th><th>Paid</th><th>Owed</th></tr></thead>
@@ -232,9 +237,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=216"></script>
+<script src="sync.js?v=217"></script>
 <script src="messaging.js?v=3"></script>
-<script src="tower.js?v=220"></script>
+<script src="tower.js?v=221"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>
