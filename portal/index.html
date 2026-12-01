@@ -41,6 +41,12 @@
     <div class="stat"><div class="label">My Shifts</div><div class="value" id="pCount">—</div><div class="sub">this year</div></div>
   </div>
 
+  <div class="panel" id="msgPanel" style="display:none">
+    <h2>✉️ Messages <span id="inboxBadge" style="color:var(--gold-light);font-size:.85rem"></span></h2>
+    <div id="pushBox" style="margin-bottom:10px"></div>
+    <div id="inboxList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
+  </div>
+
   <div class="panel">
     <h2 id="pTitle">My Shifts</h2>
     <div style="overflow-x:auto"><table>
@@ -89,11 +95,13 @@
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true;</script>
-<script src="../tower/sync.js?v=212"></script>
+<script src="../tower/sync.js?v=214"></script>
 <script src="../tower/auth.js?v=210"></script>
-<script src="portal.js?v=211"></script>
+<script src="../tower/messaging.js?v=1"></script>
+<script src="portal.js?v=212"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

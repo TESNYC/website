@@ -40,6 +40,7 @@ window.towerOnAuth = function(user){
   if (SYNC.mode === "live" && user && !dataLoaded) loadData();
   if (SYNC.mode === "live" && user && !expLoaded) { expLoaded = true; loadExpenses(); }
   if (SYNC.mode === "live" && user && !clkLoaded) { clkLoaded = true; loadClocks(); }
+  if (SYNC.mode === "live" && user && !msgLoaded) { msgLoaded = true; initMessaging(); }
   if (SYNC.mode === "live" && !user) {
     dataLoaded = false; SHIFTS = []; render();
     const n = document.getElementById("authNotice");
@@ -195,6 +196,7 @@ async function onSave(e){
 }
 
 async function saveShiftFromForm(f, d){
+  const oldShift = f.shiftId.value ? (SHIFTS.find(s => s.shiftId === f.shiftId.value) || null) : null;
   const shift = { shiftId: f.shiftId.value || ("TES-" + Date.now()), last: f.last.value.trim(), first: f.first.value.trim(),
     month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(), event: f.event.value.trim(), job: f.job.value.trim(),
     city: f.city.value.trim(), start: f.start.value.trim(), end: f.end.value.trim(),
@@ -222,6 +224,7 @@ async function saveShiftFromForm(f, d){
     const i = SHIFTS.findIndex(s => s.shiftId === saved.shiftId);
     if (i >= 0) SHIFTS[i] = saved; else SHIFTS.push(saved);
     document.getElementById("saveMsg").textContent = "Saved " + saved.first + " " + saved.last + " — " + saved.event + " — " + money(shiftDaily(saved)) + (SYNC.mode==="live" ? " (verified in Master Hours)" : " (demo only — not in the real sheet yet)") + geoNote;
+    notifyShiftChange(oldShift, saved);
     resetForm(); render();
   } catch(err){ document.getElementById("saveMsg").textContent = "Save failed: " + err.message; }
 }
@@ -509,6 +512,113 @@ async function loadWeather(){
       + `<p style="color:#b8b8b8;align-self:center">${name}, ${admin1||""}</p>`;
   } catch(e){ out.innerHTML = '<p style="color:#e06c5c">Weather unavailable right now.</p>'; }
 }
+/* ---------- Messages (Phase 3, Step A — Nov 30, 2026) ----------
+ * One message, two deliveries (tower/messaging.js does the routing):
+ * a Firestore inbox doc for everyone + the email leg for staff with
+ * no app subscription. Shift saves fire automatic alerts from here. */
+let msgLoaded = false;
+let DIRECTORY = null;
+function esc(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+async function staffDirectory(){
+  if (DIRECTORY) return DIRECTORY;
+  const rows = await TowerSync.loadStaffLogins();
+  DIRECTORY = (rows || []).filter(r => r.email).map(r => ({ email: String(r.email).trim(), name: ((r.first || "") + " " + (r.last || "")).trim(), last: r.last || "", first: r.first || "" }));
+  return DIRECTORY;
+}
+function shiftSummaryLine(s){
+  // Staff-facing: plain local times, never a time-zone label.
+  const day = shiftDate(s).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  return day + " · " + window.TZHelp.range(s, false) + " · " + (s.job || "") + (s.siteAddress ? "\n📍 " + s.siteAddress : "");
+}
+async function notifyShiftChange(oldS, newS){
+  try {
+    if (!window.TessaMsg || SYNC.mode !== "live") return;
+    const dir = await staffDirectory();
+    const rec = dir.find(r => r.last.toLowerCase() === String(newS.last).toLowerCase() && r.first.toLowerCase() === String(newS.first).toLowerCase());
+    const note = document.getElementById("saveMsg");
+    if (!rec) { if (note) note.textContent += " (No email on file for " + newS.first + " " + newS.last + " — no alert sent.)"; return; }
+    let title, body;
+    if (!oldS) {
+      title = "You've been scheduled — " + newS.event;
+      body = "Hi " + newS.first + ", you've been scheduled:\n\n" + newS.event + "\n" + shiftSummaryLine(newS);
+    } else {
+      const changed = [];
+      if (shiftDate(oldS).getTime() !== shiftDate(newS).getTime()) changed.push("date");
+      if ((oldS.start || "") !== (newS.start || "") || (oldS.end || "") !== (newS.end || "")) changed.push("time");
+      if ((oldS.siteAddress || "") !== (newS.siteAddress || "")) changed.push("address");
+      if ((oldS.job || "") !== (newS.job || "")) changed.push("job");
+      if ((oldS.event || "") !== (newS.event || "")) changed.push("event");
+      if (!changed.length) return;
+      title = "Your shift changed — " + newS.event;
+      body = "Hi " + newS.first + ", your " + newS.event + " shift changed (" + changed.join(", ") + ").\n\nWas: " + shiftSummaryLine(oldS) + "\nNow: " + shiftSummaryLine(newS);
+    }
+    const res = await TessaMsg.send({ recipients: [rec], kind: "alert", title, body, event: newS.event, shiftId: newS.shiftId, audienceLabel: newS.first + " " + newS.last });
+    if (note) note.textContent += " · Alert sent to " + rec.name + " (inbox" + (res.emailed ? " + email" : "") + ").";
+  } catch (e) { console.warn("shift alert", e); }
+}
+
+async function initMessaging(){
+  const aud = document.getElementById("msgAudience");
+  if (!aud || !window.TessaMsg) return;
+  const dir = await staffDirectory().catch(() => []);
+  document.getElementById("msgPerson").innerHTML = dir.map(r => `<option value="${esc(r.email)}">${esc(r.name)}</option>`).join("");
+  const events = [...new Set(SHIFTS.map(s => s.event).filter(Boolean))].sort();
+  document.getElementById("msgEvent").innerHTML = events.map(ev => `<option>${esc(ev)}</option>`).join("");
+  aud.addEventListener("change", () => {
+    document.getElementById("msgEventWrap").style.display = aud.value === "event" ? "" : "none";
+    document.getElementById("msgPersonWrap").style.display = aud.value === "person" ? "" : "none";
+  });
+  document.getElementById("msgSend").addEventListener("click", sendBroadcast);
+  TessaMsg.watchSent(renderSentList);
+}
+async function sendBroadcast(){
+  const status = document.getElementById("msgStatus");
+  const title = document.getElementById("msgTitle").value.trim();
+  const body = document.getElementById("msgBody").value.trim();
+  if (!title || !body) { status.textContent = "Add a subject and a message first."; return; }
+  const dir = await staffDirectory();
+  const mode = document.getElementById("msgAudience").value;
+  let recips = [], label = "";
+  if (mode === "all") { recips = dir; label = "All staff"; }
+  else if (mode === "person") { const em = document.getElementById("msgPerson").value; recips = dir.filter(r => r.email === em); label = recips.length ? recips[0].name : ""; }
+  else {
+    const ev = document.getElementById("msgEvent").value;
+    const keys = new Set(SHIFTS.filter(s => s.event === ev).map(s => (s.first + " " + s.last).toLowerCase()));
+    recips = dir.filter(r => keys.has(r.name.toLowerCase())); label = ev + " crew";
+  }
+  if (!recips.length) { status.textContent = "No recipients found for that audience."; return; }
+  const btn = document.getElementById("msgSend");
+  btn.disabled = true; status.textContent = "Sending…";
+  try {
+    const res = await TessaMsg.send({ recipients: recips, kind: "broadcast", title, body, audienceLabel: label });
+    status.textContent = "Sent to " + res.inboxed + " inboxes" + (res.emailed ? " + " + res.emailed + " emails" : "") + ".";
+    document.getElementById("msgTitle").value = ""; document.getElementById("msgBody").value = "";
+  } catch (e) { status.textContent = "Send failed: " + e.message; }
+  btn.disabled = false;
+}
+function renderSentList(rows){
+  const el = document.getElementById("sentList");
+  if (!el) return;
+  document.getElementById("msgCount").textContent = rows.length ? "(" + rows.length + " sent)" : "";
+  el.innerHTML = rows.length ? rows.map(r =>
+    `<div class="sent-row" data-id="${r.id}" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer">
+      <strong>${esc(r.title || "(no subject)")}</strong> <span style="color:#b8b8b8">→ ${esc(r.audienceLabel || "")} · ${(r.recipients || []).length} people · ${TessaMsg.when(r).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+      <div class="seen" style="color:#b8b8b8;margin-top:4px"></div>
+    </div>`).join("")
+    : '<p style="color:#b8b8b8">Nothing sent yet.</p>';
+  el.querySelectorAll(".sent-row").forEach(row => row.addEventListener("click", async () => {
+    const box = row.querySelector(".seen");
+    if (box.dataset.done) { box.textContent = ""; delete box.dataset.done; return; }
+    box.textContent = "Checking…";
+    try {
+      const seen = await TessaMsg.seenBy(row.dataset.id);
+      const read = seen.filter(x => x.read), unread = seen.filter(x => !x.read);
+      box.textContent = "Read by " + read.length + "/" + seen.length + (unread.length ? " — waiting on: " + unread.map(x => x.name).join(", ") : " — everyone has seen it ✓");
+    } catch (e) { box.textContent = "Could not load read state."; }
+    box.dataset.done = "1";
+  }));
+}
+
 init();
 
 /* ---------- Shift form: name auto-fill ----------

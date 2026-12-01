@@ -1,0 +1,139 @@
+/* Tessa messaging — Phase 3 (Nov 30, 2026).
+ * One message, two deliveries: every send writes a Firestore inbox
+ * doc for each recipient (the app delivery — it also powers seen-by),
+ * and recipients with no push subscription on file get the email leg
+ * through the sync endpoint's admin sendMail action.
+ * Staff see only their own inbox and their own event chats
+ * (firestore.rules). Plain local times in staff-facing text — the
+ * callers build message bodies with TZHelp.range(s, false). */
+window.TessaMsg = (() => {
+  let db = null;
+  function init(){ if (!db) db = firebase.firestore(); return db; }
+  function ts(){ return firebase.firestore.FieldValue.serverTimestamp(); }
+  function when(doc){ const t = doc && doc.createdAt; return (t && t.toDate) ? t.toDate() : new Date(); }
+
+  async function hasApp(email){
+    try { const d = await init().collection("devices").doc(email).get(); return d.exists && !!d.data().subscription; }
+    catch (e) { return false; }
+  }
+
+  /* send({recipients:[{email,name}], kind, title, body, event, shiftId,
+   *       chatId, audienceLabel}) → {sentId, inboxed, emailed} */
+  async function send(opts){
+    const recips = (opts.recipients || []).filter(r => r && r.email);
+    if (!recips.length) throw new Error("no recipients with an email on file");
+    const d = init();
+    const sentRef = await d.collection("sent").add({
+      title: opts.title || "", body: opts.body || "", kind: opts.kind || "broadcast",
+      audienceLabel: opts.audienceLabel || "", recipients: recips.map(r => r.email),
+      createdAt: ts()
+    });
+    const batch = d.batch();
+    recips.forEach(r => {
+      batch.set(d.collection("inbox").doc(), {
+        toEmail: r.email, toName: r.name || "", kind: opts.kind || "broadcast",
+        title: opts.title || "", body: opts.body || "",
+        event: opts.event || "", shiftId: opts.shiftId || "", chatId: opts.chatId || "",
+        sentId: sentRef.id, read: false, readAt: null, createdAt: ts()
+      });
+    });
+    await batch.commit();
+    // Email leg: only the staff with no app subscription.
+    const flags = await Promise.all(recips.map(r => hasApp(r.email)));
+    const emailTos = recips.filter((r, i) => !flags[i]).map(r => r.email);
+    let emailed = 0;
+    if (emailTos.length && window.TowerSync && TowerSync.sendMail) {
+      const res = await TowerSync.sendMail(emailTos, opts.title || "Travel Event Staffing",
+        (opts.body || "") + "\n\n— Travel Event Staffing");
+      emailed = (res && res.sent) || 0;
+    }
+    return { sentId: sentRef.id, inboxed: recips.length, emailed };
+  }
+
+  function watchInbox(email, cb){
+    return init().collection("inbox").where("toEmail", "==", email).limit(60)
+      .onSnapshot(snap => {
+        const rows = snap.docs.map(x => Object.assign({ id: x.id }, x.data()));
+        rows.sort((a, b) => when(b) - when(a));
+        cb(rows);
+      }, err => console.warn("inbox watch", err));
+  }
+
+  async function markRead(id){
+    await init().collection("inbox").doc(id).update({ read: true, readAt: ts() });
+  }
+
+  function watchSent(cb){
+    return init().collection("sent").orderBy("createdAt", "desc").limit(30)
+      .onSnapshot(snap => cb(snap.docs.map(x => Object.assign({ id: x.id }, x.data()))),
+        err => console.warn("sent watch", err));
+  }
+
+  async function seenBy(sentId){
+    const snap = await init().collection("inbox").where("sentId", "==", sentId).get();
+    return snap.docs.map(x => { const v = x.data(); return { name: v.toName, email: v.toEmail, read: !!v.read }; });
+  }
+
+  /* ---------- Event group chats (Step B) ---------- */
+  function chatIdFor(event, datesLabel){
+    return (String(event) + "|" + String(datesLabel)).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+  async function ensureChat(c){
+    const id = chatIdFor(c.event, c.datesLabel);
+    await init().collection("chats").doc(id).set({
+      event: c.event, datesLabel: c.datesLabel, members: c.members,
+      memberNames: c.memberNames || {}, pinned: c.pinned || {}, updatedAt: ts()
+    }, { merge: true });
+    return id;
+  }
+  function watchMyChats(email, cb){
+    return init().collection("chats").where("members", "array-contains", email)
+      .onSnapshot(snap => cb(snap.docs.map(x => Object.assign({ id: x.id }, x.data()))),
+        err => console.warn("chats watch", err));
+  }
+  function watchPosts(chatId, cb){
+    return init().collection("chats").doc(chatId).collection("posts")
+      .orderBy("createdAt", "asc").limit(200)
+      .onSnapshot(snap => cb(snap.docs.map(x => Object.assign({ id: x.id }, x.data()))),
+        err => console.warn("posts watch", err));
+  }
+  async function post(chatId, fromEmail, fromName, text){
+    const d = init();
+    await d.collection("chats").doc(chatId).collection("posts").add({
+      fromEmail, fromName, text, createdAt: ts()
+    });
+    await d.collection("chats").doc(chatId).update({ updatedAt: ts() });
+  }
+
+  /* ---------- Web push subscription (Step A.4) ----------
+   * Staff opt in from the portal; the subscription lands in
+   * devices/{email}, which is what hasApp() checks to route a
+   * staffer to push instead of email. iOS only delivers web push
+   * to home-screen-installed PWAs (16.4+) — the portal surfaces
+   * that plainly. The private VAPID key is NOT in this repo; it
+   * lives with the push sender when that leg is built. */
+  const VAPID_PUBLIC = "BJMRR9R39EYkS049jLGCsx4IBueOF7eYACskLYQL0HJe5fUE-h02CrUDkHM6diPTPkDEjusIDyPOhdTRmOO-kyI";
+  function urlB64ToUint8_(s){
+    const pad = "=".repeat((4 - (s.length % 4)) % 4);
+    const raw = atob((s + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+  }
+  async function currentPush(){
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window)) return null;
+      const reg = await navigator.serviceWorker.ready;
+      return await reg.pushManager.getSubscription();
+    } catch (e) { return null; }
+  }
+  async function enablePush(email){
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8_(VAPID_PUBLIC) });
+    await init().collection("devices").doc(email).set({ subscription: sub.toJSON(), updatedAt: ts() }, { merge: true });
+    return sub;
+  }
+
+  return { init, send, hasApp, watchInbox, markRead, watchSent, seenBy,
+           chatIdFor, ensureChat, watchMyChats, watchPosts, post, when,
+           currentPush, enablePush };
+})();

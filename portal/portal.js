@@ -40,6 +40,7 @@ async function loadMine() {
     const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
     setupClock(shifts);
     setupExpenses(shifts);
+    initInbox();
     const owed = shifts.filter(isOwed);
     const owedSum = owed.reduce((a, s) => a + shiftDaily(s), 0);
     const now = new Date();
@@ -299,3 +300,64 @@ window.towerOnAuth = function (user) {
   if (u && ADMIN_EMAILS.indexOf((u.email || "").toLowerCase()) >= 0) { location.replace("../tower/"); return; }
   if (u && !loaded) loadMine();
 })();
+
+/* ---------- Messages inbox + push opt-in (Phase 3, Step A) ---------- */
+function escP(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+let inboxStarted = false;
+function initInbox(){
+  if (inboxStarted || !window.TessaMsg) return;
+  const user = window.TowerAuth && window.TowerAuth.user;
+  const email = user && user.email;
+  if (!email) return;
+  inboxStarted = true;
+  const panel = document.getElementById("msgPanel");
+  if (panel) panel.style.display = "";
+  renderPushBox(email);
+  TessaMsg.watchInbox(email, renderInbox);
+}
+function renderInbox(rows){
+  const el = document.getElementById("inboxList");
+  if (!el) return;
+  const unread = rows.filter(r => !r.read).length;
+  document.getElementById("inboxBadge").textContent = unread ? "(" + unread + " new)" : "";
+  el.innerHTML = rows.length ? rows.map(r =>
+    `<div class="inbox-row" data-id="${r.id}" style="border:1px solid var(--line);border-left:4px solid ${r.read ? "var(--line)" : "var(--gold)"};border-radius:8px;padding:10px 12px;cursor:pointer">
+      <strong>${escP(r.title || "")}</strong> <span style="color:#b8b8b8">${TessaMsg.when(r).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+      <div class="inbox-body" style="display:none;white-space:pre-wrap;margin-top:6px;color:#e8e8e8">${escP(r.body || "")}</div>
+    </div>`).join("")
+    : '<p style="color:#b8b8b8">No messages yet — schedule updates and announcements from Bismark will land here.</p>';
+  el.querySelectorAll(".inbox-row").forEach(row => row.addEventListener("click", () => {
+    const body = row.querySelector(".inbox-body");
+    const opening = body.style.display === "none";
+    body.style.display = opening ? "" : "none";
+    const m = rows.find(x => x.id === row.dataset.id);
+    if (opening && m && !m.read) TessaMsg.markRead(m.id).catch(() => {});
+  }));
+}
+async function renderPushBox(email){
+  const box = document.getElementById("pushBox");
+  if (!box) return;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const standalone = window.navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+  if (!("PushManager" in window)) {
+    if (isIOS && !standalone) box.innerHTML = '<p style="color:#b8b8b8">📲 To get notifications on this phone: tap the Share button, then "Add to Home Screen", and open Tessa from the home-screen icon. Then turn notifications on here.</p>';
+    return;
+  }
+  if (("Notification" in window) && Notification.permission === "denied") {
+    box.innerHTML = '<p style="color:#b8b8b8">Notifications are off for this site — you can turn them on in your browser settings. Messages will still arrive in this inbox and by email.</p>';
+    return;
+  }
+  const sub = await TessaMsg.currentPush();
+  if (sub) { box.innerHTML = '<p style="color:#7fc97f">✓ Notifications are on for this device.</p>'; return; }
+  box.innerHTML = '<button type="button" id="pushBtn">🔔 Turn on notifications for this device</button>';
+  document.getElementById("pushBtn").addEventListener("click", async () => {
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") { box.innerHTML = '<p style="color:#b8b8b8">No problem — messages will still arrive in this inbox and by email.</p>'; return; }
+      await TessaMsg.enablePush(email);
+      box.innerHTML = '<p style="color:#7fc97f">✓ Notifications are on for this device.</p>';
+    } catch (e) {
+      box.innerHTML = '<p style="color:#b8b8b8">Could not turn on notifications here — messages will still arrive in this inbox and by email.</p>';
+    }
+  });
+}
