@@ -47,6 +47,20 @@
     <div id="inboxList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
   </div>
 
+  <div class="panel" id="chatPanel" style="display:none">
+    <h2>💬 Event Chats</h2>
+    <div id="myChatList" style="display:grid;gap:8px;margin-bottom:10px"><p style="color:#b8b8b8">Loading…</p></div>
+    <div id="pChatThread" style="display:none">
+      <h3 id="pChatTitle" style="margin:6px 0"></h3>
+      <div id="pChatPinned"></div>
+      <div id="pChatPosts" style="display:grid;gap:8px;max-height:420px;overflow:auto;margin-bottom:8px"></div>
+      <div style="display:flex;gap:8px">
+        <input id="pChatInput" placeholder="Message your crew…" style="flex:1">
+        <button type="button" id="pChatSend">Send</button>
+      </div>
+    </div>
+  </div>
+
   <div class="panel">
     <h2 id="pTitle">My Shifts</h2>
     <div style="overflow-x:auto"><table>
@@ -101,7 +115,7 @@
 <script src="../tower/sync.js?v=214"></script>
 <script src="../tower/auth.js?v=210"></script>
 <script src="../tower/messaging.js?v=1"></script>
-<script src="portal.js?v=212"></script>
+<script src="portal.js?v=213"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

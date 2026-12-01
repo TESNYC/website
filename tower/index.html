@@ -162,6 +162,21 @@
   </div>
 
   <div class="panel">
+    <h2>💬 Event Chats</h2>
+    <p style="color:#b8b8b8;margin:4px 0 10px">One chat per event, built from the Master Hours roster — everyone scheduled is in, and the job address and dates stay pinned at the top for the crew.</p>
+    <div id="chatList" style="display:grid;gap:8px;margin-bottom:10px"><p style="color:#b8b8b8">Loading events…</p></div>
+    <div id="chatThread" style="display:none">
+      <h3 id="chatTitle" style="margin:6px 0"></h3>
+      <div id="chatPinned"></div>
+      <div id="chatPosts" style="display:grid;gap:8px;max-height:420px;overflow:auto;margin-bottom:8px"></div>
+      <div style="display:flex;gap:8px">
+        <input id="chatInput" placeholder="Message the crew…" style="flex:1">
+        <button type="button" id="chatSend">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
     <h2>💵 Payroll by Person (all shifts in sheet)</h2>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Staff</th><th>Shifts</th><th>Hours</th><th>Paid</th><th>Owed</th></tr></thead>
@@ -176,7 +191,7 @@
 <script src="auth.js?v=210"></script>
 <script src="sync.js?v=214"></script>
 <script src="messaging.js?v=1"></script>
-<script src="tower.js?v=216"></script>
+<script src="tower.js?v=217"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

@@ -41,6 +41,7 @@ window.towerOnAuth = function(user){
   if (SYNC.mode === "live" && user && !expLoaded) { expLoaded = true; loadExpenses(); }
   if (SYNC.mode === "live" && user && !clkLoaded) { clkLoaded = true; loadClocks(); }
   if (SYNC.mode === "live" && user && !msgLoaded) { msgLoaded = true; initMessaging(); }
+  if (SYNC.mode === "live" && user && !chatLoaded) { chatLoaded = true; initChats(); }
   if (SYNC.mode === "live" && !user) {
     dataLoaded = false; SHIFTS = []; render();
     const n = document.getElementById("authNotice");
@@ -617,6 +618,81 @@ function renderSentList(rows){
     } catch (e) { box.textContent = "Could not load read state."; }
     box.dataset.done = "1";
   }));
+}
+
+/* ---------- Event chats (Phase 3, Step B) ----------
+ * One chat per event, membership from the Master Hours roster;
+ * the job address + dates are pinned at the top of the thread. */
+let chatLoaded = false, chatUnsub = null, openChatId = null;
+function eventGroups(){
+  const byEvent = {};
+  SHIFTS.forEach(s => { if (s.event) (byEvent[s.event] = byEvent[s.event] || []).push(s); });
+  return Object.keys(byEvent).sort().map(ev => {
+    const rows = byEvent[ev].slice().sort((a, b) => shiftDate(a) - shiftDate(b));
+    const d0 = shiftDate(rows[0]), d1 = shiftDate(rows[rows.length - 1]);
+    const datesLabel = d0.getTime() === d1.getTime()
+      ? d0.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+      : d0.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + " – " + d1.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    const crew = [...new Map(rows.map(s => [(s.first + " " + s.last).toLowerCase(), s])).values()];
+    const addr = (rows.find(s => s.siteAddress) || {}).siteAddress || "";
+    return { event: ev, datesLabel, crew, addr, first: rows[0] };
+  });
+}
+function pinnedHtml(p){
+  if (!p) return "";
+  const bits = [];
+  if (p.address) bits.push('📍 <a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.address) + '" target="_blank" rel="noopener" style="color:var(--gold)">' + esc(p.address) + "</a>");
+  if (p.dates) bits.push("🗓 " + esc(p.dates));
+  if (p.starts) bits.push("⏰ First shift: " + esc(p.starts));
+  return bits.length ? '<div style="border:1px solid var(--gold);border-radius:8px;padding:8px 10px;margin-bottom:8px">' + bits.join("<br>") + "</div>" : "";
+}
+function postsHtml(posts, myEmail){
+  return posts.length ? posts.map(p =>
+    `<div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;${p.fromEmail === myEmail ? "border-left:4px solid var(--gold)" : ""}">
+      <strong>${esc(p.fromName || p.fromEmail || "")}</strong> <span style="color:#b8b8b8">${TessaMsg.when(p).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+      <div style="white-space:pre-wrap;margin-top:2px">${esc(p.text || "")}</div>
+    </div>`).join("")
+    : '<p style="color:#b8b8b8">No messages yet — say hello to the crew.</p>';
+}
+async function initChats(){
+  const list = document.getElementById("chatList");
+  if (!list || !window.TessaMsg) return;
+  const dir = await staffDirectory().catch(() => []);
+  const byName = {};
+  dir.forEach(r => { byName[r.name.toLowerCase()] = r.email; });
+  const groups = eventGroups();
+  list.innerHTML = groups.length ? groups.map((g, i) =>
+    `<button type="button" class="chat-open" data-i="${i}" style="text-align:left">${esc(g.event)} — ${esc(g.datesLabel)} · ${g.crew.length} crew</button>`).join("")
+    : '<p style="color:#b8b8b8">No events on the sheet yet.</p>';
+  list.querySelectorAll(".chat-open").forEach(btn => btn.addEventListener("click", () => openEventChat(groups[Number(btn.dataset.i)], byName)));
+}
+async function openEventChat(g, byName){
+  const me = (window.TowerAuth && TowerAuth.user && TowerAuth.user.email) || "bismark@traveleventstaffing.com";
+  const members = [me], memberNames = { [me]: "Bismark Navas" };
+  g.crew.forEach(s => {
+    const em = byName[(s.first + " " + s.last).toLowerCase()];
+    if (em && !members.includes(em)) { members.push(em); memberNames[em] = s.first + " " + s.last; }
+  });
+  const pinned = { address: g.addr, dates: g.datesLabel, starts: window.TZHelp.range(g.first, false) };
+  openChatId = await TessaMsg.ensureChat({ event: g.event, datesLabel: g.datesLabel, members, memberNames, pinned });
+  document.getElementById("chatTitle").textContent = g.event + " — " + g.datesLabel;
+  document.getElementById("chatPinned").innerHTML = pinnedHtml(pinned);
+  document.getElementById("chatThread").style.display = "";
+  if (chatUnsub) chatUnsub();
+  chatUnsub = TessaMsg.watchPosts(openChatId, posts => {
+    const box = document.getElementById("chatPosts");
+    box.innerHTML = postsHtml(posts, me);
+    box.scrollTop = box.scrollHeight;
+  });
+  const send = async () => {
+    const inp = document.getElementById("chatInput");
+    const text = inp.value.trim();
+    if (!text || !openChatId) return;
+    inp.value = "";
+    try { await TessaMsg.post(openChatId, me, "Bismark Navas", text); } catch (e) { inp.value = text; }
+  };
+  document.getElementById("chatSend").onclick = send;
+  document.getElementById("chatInput").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); send(); } };
 }
 
 init();

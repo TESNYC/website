@@ -314,6 +314,7 @@ function initInbox(){
   if (panel) panel.style.display = "";
   renderPushBox(email);
   TessaMsg.watchInbox(email, renderInbox);
+  initChatsP(email);
 }
 function renderInbox(rows){
   const el = document.getElementById("inboxList");
@@ -360,4 +361,58 @@ async function renderPushBox(email){
       box.innerHTML = '<p style="color:#b8b8b8">Could not turn on notifications here — messages will still arrive in this inbox and by email.</p>';
     }
   });
+}
+
+/* ---------- Event chats (Phase 3, Step B) ---------- */
+let pChatUnsub = null, pOpenChatId = null;
+function initChatsP(email){
+  const panel = document.getElementById("chatPanel");
+  if (!panel || !window.TessaMsg) return;
+  panel.style.display = "";
+  TessaMsg.watchMyChats(email, chats => {
+    const el = document.getElementById("myChatList");
+    if (!el) return;
+    el.innerHTML = chats.length ? chats.map(c =>
+      `<button type="button" class="p-chat-open" data-id="${c.id}" style="text-align:left">${escP(c.event || "Event")} — ${escP(c.datesLabel || "")} · ${(c.members || []).length} people</button>`).join("")
+      : '<p style="color:#b8b8b8">No event chats yet — when you are scheduled on an event, its crew chat appears here.</p>';
+    el.querySelectorAll(".p-chat-open").forEach(btn => btn.addEventListener("click", () => {
+      const c = chats.find(x => x.id === btn.dataset.id);
+      if (c) openChatP(c, email);
+    }));
+  });
+}
+function pinnedHtmlP(p){
+  if (!p) return "";
+  const bits = [];
+  if (p.address) bits.push('📍 <a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.address) + '" target="_blank" rel="noopener" style="color:var(--gold)">' + escP(p.address) + "</a>");
+  if (p.dates) bits.push("🗓 " + escP(p.dates));
+  if (p.starts) bits.push("⏰ First shift: " + escP(p.starts));
+  return bits.length ? '<div style="border:1px solid var(--gold);border-radius:8px;padding:8px 10px;margin-bottom:8px">' + bits.join("<br>") + "</div>" : "";
+}
+function openChatP(chat, email){
+  pOpenChatId = chat.id;
+  const myName = (chat.memberNames && chat.memberNames[email]) || email;
+  document.getElementById("pChatTitle").textContent = (chat.event || "Event") + " — " + (chat.datesLabel || "");
+  document.getElementById("pChatPinned").innerHTML = pinnedHtmlP(chat.pinned);
+  document.getElementById("pChatThread").style.display = "";
+  if (pChatUnsub) pChatUnsub();
+  pChatUnsub = TessaMsg.watchPosts(chat.id, posts => {
+    const box = document.getElementById("pChatPosts");
+    box.innerHTML = posts.length ? posts.map(p =>
+      `<div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;${p.fromEmail === email ? "border-left:4px solid var(--gold)" : ""}">
+        <strong>${escP(p.fromName || p.fromEmail || "")}</strong> <span style="color:#b8b8b8">${TessaMsg.when(p).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+        <div style="white-space:pre-wrap;margin-top:2px">${escP(p.text || "")}</div>
+      </div>`).join("")
+      : '<p style="color:#b8b8b8">No messages yet — say hello to your crew.</p>';
+    box.scrollTop = box.scrollHeight;
+  });
+  const send = async () => {
+    const inp = document.getElementById("pChatInput");
+    const text = inp.value.trim();
+    if (!text || !pOpenChatId) return;
+    inp.value = "";
+    try { await TessaMsg.post(pOpenChatId, email, myName, text); } catch (e) { inp.value = text; }
+  };
+  document.getElementById("pChatSend").onclick = send;
+  document.getElementById("pChatInput").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); send(); } };
 }
