@@ -1299,6 +1299,20 @@ html.clone-anim .clone-in{opacity:1!important;transform:none!important}
    video showing through. The rect's cause is being identified by
    element inspection, not by further visual guessing. */
 .navbar13_container.navbar-blur{background-color:#000000a6;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+/* FIX PASS 6: the rect hunt, closed from the source. The menu overlay
+   (.div-block-29.gradientbg) is display:none at every width in the
+   cascade — ruled out. No script touches the navbar on scroll. What
+   remains is the classic fixed-header fragment paint: the pill's
+   background renders in pieces over the Why Choose section, whose
+   cards are position:sticky + will-change:transform. The cure that
+   does not change the look: promote the pill to its own compositing
+   layer (translateZ(0) + isolation on the component) so its frosted
+   background paints as one piece, and explicitly clear backgrounds
+   on the pill's direct children so no child can paint a partial
+   patch of its own. */
+.navbar13_component{isolation:isolate}
+.navbar13_container{transform:translateZ(0);background-clip:padding-box}
+.navbar13_container>*{background-color:transparent}
 @media (min-width:992px){.navbar-links-wrapper{display:flex !important}.navbar13_menu{display:block !important}.navbar13_button-wrapper{display:flex !important}}
 /* 2. Hero: the Dropbox master (highest-resolution source live references) is the
    visible layer; the poster paints immediately as the wrapper background. */
