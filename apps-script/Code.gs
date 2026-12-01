@@ -444,13 +444,34 @@ function readDocLog_() {
 }
 
 function tessaRoot_() {
-  var root = null;
-  try { root = DriveApp.getFolderById("19pkxz8Cev32NQFRi_0B8A91eEJNzj_Wp"); } catch (e) { root = null; }
+  var root = null, idErr = null;
+  try { root = DriveApp.getFolderById("19pkxz8Cev32NQFRi_0B8A91eEJNzj_Wp"); } catch (e) { root = null; idErr = e; }
   if (!root) {
-    var rootIt = DriveApp.getFoldersByName("TESSA FILES");
-    root = rootIt.hasNext() ? rootIt.next() : DriveApp.createFolder("TESSA FILES");
+    try {
+      var rootIt = DriveApp.getFoldersByName("TESSA FILES");
+      root = rootIt.hasNext() ? rootIt.next() : DriveApp.createFolder("TESSA FILES");
+    } catch (e2) {
+      throw new Error("TESSA FILES folder not reachable. By ID: " + (idErr ? idErr.message : "ok") + " | By name: " + e2.message);
+    }
   }
   return root;
+}
+
+/* Editor diagnostic: run in the Apps Script editor to check (and
+ * authorize) this script's Drive access. Results in the Execution log. */
+function testDriveAccess() {
+  try {
+    var f = DriveApp.getFolderById("19pkxz8Cev32NQFRi_0B8A91eEJNzj_Wp");
+    Logger.log("getFolderById OK: " + f.getName());
+  } catch (e) {
+    Logger.log("getFolderById FAILED: " + e.message);
+  }
+  try {
+    var it = DriveApp.getFoldersByName("TESSA FILES");
+    Logger.log("getFoldersByName: hasNext=" + it.hasNext());
+  } catch (e2) {
+    Logger.log("getFoldersByName FAILED: " + e2.message);
+  }
 }
 
 function staffDocsFolder_(last, first) {
