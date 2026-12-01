@@ -705,6 +705,10 @@ function checkNewStaffOnboarding_() {
   // email into the same _Pending approval queue. Isolated for the
   // same reason — an intake failure must never break onboarding.
   try { checkDocumentReplies_(); } catch (e) { Logger.log("checkDocumentReplies_: " + (e && e.message || e)); }
+  // Client POB texts (V24): drain the "Client Texts" outbox via
+  // Twilio on this same ride. Isolated for the same reason — an
+  // SMS failure must never break onboarding.
+  try { sendQueuedClientTexts_(); } catch (e) { Logger.log("sendQueuedClientTexts_: " + (e && e.message || e)); }
 }
 
 /* Run ONCE from the Apps Script editor to install the 5-minute
@@ -891,8 +895,8 @@ function writeSetting_(key, value) {
  * and each tap stamps the Status column via tripStatus. On POB a
  * client TEXT is queued in the "Client Texts" outbox tab
  * (queueClientText_ below; the client has NO page and gets NO
- * email — Bismark's correction; the actual SMS send waits on
- * Twilio access being recovered). The Tower's Airport
+ * email — Bismark's correction; the V24 sender drains the
+ * outbox via Twilio). The Tower's Airport
  * Pickups panel sends each greeter their list (tripNotifyList +
  * markTripsNotified, col H "Notified"). The Greeter/Driver columns
  * carry dropdowns of the exact staff names (refreshCoordDropdowns_)
@@ -971,27 +975,27 @@ function coordScrub_(event, name, pobTime) {
       SpreadsheetApp.flush();
       // A chat-reported POB queues the client text exactly like a
       // trip-card POB does (V22) — one flow, one outbox row.
-      var queued = queueClientText_(String(r[0] || ""), String(r[2] || ""), String(r[3] || ""), String(pobTime || ""));
+      var queued = queueClientText_(String(r[0] || ""), String(r[2] || ""), String(r[3] || ""), String(pobTime || ""), String(r[4] || ""));
       return { ok: true, row: i + 1, clientText: queued };
     }
   }
   return { error: "no unmatched coordination row for " + name };
 }
 
-/* ---------- Client POB text — outbox (SMS leg pending Twilio) ----------
+/* ---------- Client POB text — outbox + Twilio sender (V24) ----------
  * The client has NO page and gets NO email (Bismark, Dec 1 2026) —
- * on POB they get a TEXT message. Twilio access is still being
- * recovered, so for now every confirmed POB appends ONE row to the
- * "Client Texts" outbox tab in the COORDINATION spreadsheet
- * (Timestamp | Event | Passenger | Flight | POB Time | Client
- * Phone | Status), Status "Pending". The future Twilio sender
- * drains that tab; until then it is Bismark's to-text list, so no
- * POB is ever lost. The client's phone lives in a "Client
- * Contacts" tab in the same spreadsheet (Event | Client Name |
- * Client Phone), one row per event, matched exactly
- * (case-insensitive); no phone on file = the outbox row still
- * lands, with a blank phone. Returns "queued" when a phone was on
- * file, "no-contact" otherwise. NO SMS is sent by this code. */
+ * on POB they get a TEXT message. Every confirmed POB appends ONE
+ * row to the "Client Texts" outbox tab in the COORDINATION
+ * spreadsheet (Timestamp | Event | Passenger | Flight | POB Time |
+ * Client Phone | Status | Driver), Status "Pending", and the V24
+ * sender below (sendQueuedClientTexts_) drains the tab via
+ * Twilio. Rows with no phone on file stay Pending — they remain
+ * Bismark's to-text list, so no POB is ever lost. The client's
+ * phone lives in a "Client Contacts" tab in the same spreadsheet
+ * (Event | Client Name | Client Phone), one row per event, matched
+ * exactly (case-insensitive); no phone on file = the outbox row
+ * still lands, with a blank phone. Returns "queued" when a phone
+ * was on file, "no-contact" otherwise. */
 function clientContactsSheet_() {
   var ss = SpreadsheetApp.openById(COORD_SHEET_ID);
   var sh = ss.getSheetByName("Client Contacts");
@@ -1007,12 +1011,15 @@ function clientTextsSheet_() {
   var sh = ss.getSheetByName("Client Texts");
   if (!sh) {
     sh = ss.insertSheet("Client Texts");
-    sh.getRange(1, 1, 1, 7).setValues([["Timestamp", "Event", "Passenger", "Flight", "POB Time", "Client Phone", "Status"]]);
+    sh.getRange(1, 1, 1, 8).setValues([["Timestamp", "Event", "Passenger", "Flight", "POB Time", "Client Phone", "Status", "Driver"]]);
   }
+  // Tabs created before V24 have no Driver header in col H — set it
+  // when missing (existing rows simply have no driver value).
+  if (!String(sh.getRange(1, 8).getValue() || "").trim()) sh.getRange(1, 8).setValue("Driver");
   return sh;
 }
 
-function queueClientText_(event, passenger, flight, pobTime) {
+function queueClientText_(event, passenger, flight, pobTime, driver) {
   try {
     var vals = clientContactsSheet_().getDataRange().getValues();
     var want = String(event || "").trim().toLowerCase();
@@ -1020,13 +1027,152 @@ function queueClientText_(event, passenger, flight, pobTime) {
     for (var i = 1; i < vals.length; i++) {
       if (String(vals[i][0] || "").trim().toLowerCase() === want) { phone = String(vals[i][2] || "").trim(); break; }
     }
-    clientTextsSheet_().appendRow([new Date(), String(event || ""), String(passenger || ""), String(flight || ""), String(pobTime || ""), phone, "Pending"]);
+    clientTextsSheet_().appendRow([new Date(), String(event || ""), String(passenger || ""), String(flight || ""), String(pobTime || ""), phone, "Pending", String(driver || "")]);
     SpreadsheetApp.flush();
     return phone ? "queued" : "no-contact";
   } catch (e) {
     // A queue failure must never fail the POB stamp itself.
     return "no-contact";
   }
+}
+
+/* ---------- Twilio sender (V24, Dec 1 2026) ----------
+ * Drains the "Client Texts" outbox: every row still "Pending"
+ * WITH a client phone is texted once via Twilio's Messages API
+ * (Messaging Service MG333cf2e0…, the approved LOW_VOLUME
+ * campaign), from the number on that service. The Messaging
+ * Service SID below is a public identifier; the Account SID and
+ * the Auth Token live ONLY in Script Properties
+ * (TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN, pasted by Bismark in
+ * the editor) — the token especially is never in this file and
+ * never logged. A row that sends becomes "Sent yyyy-MM-dd HH:mm"; a row
+ * that fails becomes "Failed: <reason>" and is NOT retried —
+ * Bismark reviews failures himself. Pending rows with no phone
+ * are skipped untouched (his manual to-text list). Runs on the
+ * 1-minute trigger from createSmsTrigger() and also rides the
+ * 5-minute onboarding checker; a script lock keeps the two from
+ * ever double-texting a client. */
+var TWILIO_MESSAGING_SERVICE_SID = "MG333cf2e0c16fb63feaa7a7970ffa115d";
+
+function twilioAccountSid_() {
+  return String(PropertiesService.getScriptProperties().getProperty("TWILIO_ACCOUNT_SID") || "").trim();
+}
+
+function twilioAuthToken_() {
+  return String(PropertiesService.getScriptProperties().getProperty("TWILIO_AUTH_TOKEN") || "").trim();
+}
+
+function normalizePhoneE164_(raw) {
+  var d = String(raw || "").replace(/\D/g, "");
+  if (d.length === 10) return "+1" + d;
+  if (d.length === 11 && d.charAt(0) === "1") return "+" + d;
+  return "";
+}
+
+function sendQueuedClientTexts_() {
+  var token = twilioAuthToken_();
+  if (!token) {
+    Logger.log("sendQueuedClientTexts_: TWILIO_AUTH_TOKEN is not set in Script Properties — nothing sent.");
+    return { ok: false, reason: "no token" };
+  }
+  var sid = twilioAccountSid_();
+  if (!sid) {
+    Logger.log("sendQueuedClientTexts_: TWILIO_ACCOUNT_SID is not set in Script Properties — nothing sent.");
+    return { ok: false, reason: "no account sid" };
+  }
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(0)) {
+    Logger.log("sendQueuedClientTexts_: another drain is already running — skipping.");
+    return { ok: false, reason: "locked" };
+  }
+  try {
+    var sh = clientTextsSheet_();
+    var vals = sh.getDataRange().getValues();
+    var sent = 0, failed = 0;
+    for (var i = 1; i < vals.length; i++) {
+      var r = vals[i];
+      if (String(r[6] || "").trim() !== "Pending") continue;
+      var rawPhone = String(r[5] || "").trim();
+      if (!rawPhone) continue; // no-contact row — stays on the to-text list
+      var passenger = String(r[2] || ""), flight = String(r[3] || ""), pobTime = String(r[4] || "");
+      var driver = r.length > 7 ? String(r[7] || "").trim() : "";
+      var to = normalizePhoneE164_(rawPhone);
+      if (!to) {
+        sh.getRange(i + 1, 7).setValue("Failed: bad phone number");
+        SpreadsheetApp.flush();
+        failed++;
+        continue;
+      }
+      var bodyText = "Travel Event Staffing — POB: " + passenger + " (" + flight + ") picked up at " + pobTime + ".";
+      if (driver) bodyText += " Driver: " + driver + ".";
+      try {
+        var res = UrlFetchApp.fetch("https://api.twilio.com/2010-04-01/Accounts/" + sid + "/Messages.json", {
+          method: "post",
+          headers: { Authorization: "Basic " + Utilities.base64Encode(sid + ":" + token) },
+          payload: { MessagingServiceSid: TWILIO_MESSAGING_SERVICE_SID, To: to, Body: bodyText },
+          muteHttpExceptions: true
+        });
+        var code = res.getResponseCode();
+        if (code === 200 || code === 201) {
+          sh.getRange(i + 1, 7).setValue("Sent " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm"));
+          sent++;
+        } else {
+          var msg = "HTTP " + code;
+          try { var j = JSON.parse(res.getContentText()); if (j && j.message) msg = String(j.message); } catch (e2) {}
+          sh.getRange(i + 1, 7).setValue("Failed: " + msg.substring(0, 80));
+          failed++;
+        }
+      } catch (e3) {
+        sh.getRange(i + 1, 7).setValue("Failed: " + String(e3 && e3.message || e3).substring(0, 80));
+        failed++;
+      }
+      SpreadsheetApp.flush();
+    }
+    Logger.log("sendQueuedClientTexts_: sent " + sent + ", failed " + failed + ".");
+    return { ok: true, sent: sent, failed: failed };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* Run ONCE from the Apps Script editor to install the 1-minute
+ * SMS drain trigger (safe to re-run — it replaces its own). */
+function createSmsTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "sendQueuedClientTexts_") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("sendQueuedClientTexts_").timeBased().everyMinutes(1).create();
+}
+
+/* Deploy-day check, run from the editor: confirms the Auth Token
+ * is in Script Properties and reads the Twilio account balance.
+ * Sends NOTHING — safe to run any time. */
+function testTwilioConfig() {
+  var token = twilioAuthToken_();
+  if (!token) {
+    Logger.log("testTwilioConfig: TWILIO_AUTH_TOKEN is NOT set in Script Properties.");
+    return { ok: false, reason: "no token" };
+  }
+  Logger.log("testTwilioConfig: TWILIO_AUTH_TOKEN is set.");
+  var sid = twilioAccountSid_();
+  if (!sid) {
+    Logger.log("testTwilioConfig: TWILIO_ACCOUNT_SID is NOT set in Script Properties.");
+    return { ok: false, reason: "no account sid" };
+  }
+  Logger.log("testTwilioConfig: TWILIO_ACCOUNT_SID is set.");
+  var res = UrlFetchApp.fetch("https://api.twilio.com/2010-04-01/Accounts/" + sid + "/Balance.json", {
+    method: "get",
+    headers: { Authorization: "Basic " + Utilities.base64Encode(sid + ":" + token) },
+    muteHttpExceptions: true
+  });
+  var code = res.getResponseCode();
+  if (code !== 200) {
+    Logger.log("testTwilioConfig: balance check failed — HTTP " + code + ": " + res.getContentText());
+    return { ok: false, reason: "HTTP " + code };
+  }
+  var bal = JSON.parse(res.getContentText());
+  Logger.log("testTwilioConfig: account balance is " + bal.balance + " " + bal.currency + ".");
+  return { ok: true, balance: bal.balance, currency: bal.currency };
 }
 
 /* ---------- Coordination name dropdowns ----------
@@ -1390,8 +1536,8 @@ function doPost(e) {
       // driver (exact name match from their Staff Logins record) or
       // an admin. The tap stamps the Coordination sheet's Status
       // column "<Status> <time>"; a confirmed POB also queues the
-      // client's text in the "Client Texts" outbox (no SMS yet —
-      // Twilio access is still being recovered).
+      // client's text in the "Client Texts" outbox (drained by
+      // the V24 Twilio sender).
       var TRIP_STATUSES = ["Accepted", "Declined", "Arrived", "Landed", "With client", "POB", "No-show", "Cancelled"];
       var isBossTr = ADMIN_EMAILS.indexOf(email) >= 0;
       var recTr = staffRecordFor_(email);
@@ -1418,7 +1564,7 @@ function doPost(e) {
       shTr.getRange(tRow, 7).setValue(tWritten);
       SpreadsheetApp.flush();
       var outTr = { ok: true, written: tWritten };
-      if (tStatus === "POB") outTr.clientText = queueClientText_(tEvent, tName, tFlight, tTime);
+      if (tStatus === "POB") outTr.clientText = queueClientText_(tEvent, tName, tFlight, tTime, tDriver);
       return json_(outTr);
     }
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
