@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Live Board — Travel Event Staffing</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="tower.css?v=174">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/logo-black.svg">
+<meta name="theme-color" content="#000000">
+</head>
+<body>
+<header>
+  <h1><img class="logo-img" src="../assets/logo-black.svg" alt="Travel Event Staffing logo"><span id="boardTitle">LIVE BOARD</span></h1>
+  <div id="boardSub" style="color:#b8b8b8;margin-top:6px"></div>
+</header>
+<main>
+  <div id="pinGate" class="panel" style="display:none">
+    <h2>🔒 Board PIN</h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Enter the PIN for this board.</p>
+    <div class="controls">
+      <input id="pinInput" type="password" inputmode="numeric" placeholder="PIN" style="max-width:160px">
+      <button class="small" id="pinBtn" type="button">Open board</button>
+      <span id="pinMsg" style="color:#e88"></span>
+    </div>
+  </div>
+
+  <div id="boardMain" style="display:none">
+    <div class="panel">
+      <h2>🛬 Waiting for Pickup <span id="pendCount" style="color:#b8b8b8;font-size:.85rem"></span> <span style="color:#7bc47f;font-size:.8rem">● LIVE — updates itself</span></h2>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Passenger</th><th>Flight</th><th>Time</th><th>Driver</th><th>Greeter</th></tr></thead>
+        <tbody id="pendBody"><tr><td colspan="5">Loading…</td></tr></tbody>
+      </table></div>
+    </div>
+    <div class="panel" id="donePanel" style="display:none">
+      <h2>✓ Picked Up <span id="doneCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Passenger</th><th>Flight</th><th>Picked up</th><th>Greeter</th></tr></thead>
+        <tbody id="doneBody"></tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div id="boardErr" class="notice" style="display:none"></div>
+  <p style="color:#777;font-size:.8rem;margin-top:14px">Travel Event Staffing — this board updates in real time as pickups are completed.</p>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js?v=210"></script>
+<script src="board.js?v=1"></script>
+</body>
+</html>

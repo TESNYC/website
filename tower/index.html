@@ -224,6 +224,21 @@
     </div>
   </div>
 
+  <div class="panel" id="p-boards">
+    <h2>📋 Live Boards — POB <span id="boardCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Client live boards for arrivals events. Create one from an event chat, send the client the link, and greeters clear trips by posting <strong>Name/Time/POB</strong> in that chat — the trip clears off the board in real time and Tessa confirms it in the chat. No email or text to the client; the clearing is the notification.</p>
+    <div class="controls">
+      <label>Event chat <select id="boardChatSel"></select></label>
+      <button class="small" id="boardLoadBtn" type="button">Load trips from Coordination</button>
+      <span id="boardLoadMsg" style="color:#b8b8b8"></span>
+    </div>
+    <div class="controls">
+      <button class="small" id="boardCreateBtn" type="button" disabled>Create board</button>
+      <span id="boardCreateMsg" style="color:#b8b8b8"></span>
+    </div>
+    <div id="boardList"><p style="color:#b8b8b8">Loading…</p></div>
+  </div>
+
   <div class="panel" id="p-payroll">
     <h2>💵 Payroll by Person (all shifts in sheet)</h2>
     <div style="overflow-x:auto"><table>
@@ -237,9 +252,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=217"></script>
+<script src="sync.js?v=218"></script>
 <script src="messaging.js?v=3"></script>
-<script src="tower.js?v=221"></script>
+<script src="tower.js?v=222"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

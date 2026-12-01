@@ -565,6 +565,57 @@ function writeSetting_(key, value) {
   SpreadsheetApp.flush();
 }
 
+/* ---------- Coordination list + POB scrub ----------
+ * The Coordination sheet is the coordinator's working list for
+ * arrivals events (Event / Date/Time / Name / Flight / Driver /
+ * Greeter). The Tower reads it to build a live client board; when a
+ * greeter's POB clears a trip on the board, coordScrub stamps that
+ * row's Status column "POB <time>" — the trip is accounted for on
+ * the sheet without deleting the record. */
+
+var COORD_SHEET_ID = "1-8CtcMGxoRaNhF8PDgx3AK57Kyqt5l05a68aQJgVeUc";
+var COORD_TAB = "New York City";
+
+function coordSheet_() {
+  var ss = SpreadsheetApp.openById(COORD_SHEET_ID);
+  return ss.getSheetByName(COORD_TAB) || ss.getSheets()[0];
+}
+
+function readCoordination_() {
+  var vals = coordSheet_().getDataRange().getValues();
+  var rows = [];
+  for (var i = 1; i < vals.length; i++) {
+    var r = vals[i];
+    if (!String(r[2] || "").trim()) continue;
+    rows.push({
+      event: String(r[0] || ""), when: String(r[1] || ""),
+      name: String(r[2] || ""), flight: String(r[3] || ""),
+      driver: String(r[4] || ""), greeter: String(r[5] || ""),
+      status: String(r[6] || "")
+    });
+  }
+  return { rows: rows };
+}
+
+function coordScrub_(event, name, pobTime) {
+  var sh = coordSheet_();
+  var vals = sh.getDataRange().getValues();
+  if (String(vals[0][6] || "") !== "Status") sh.getRange(1, 7).setValue("Status");
+  var wantEvent = String(event || "").trim().toLowerCase();
+  var wantName = String(name || "").trim().toLowerCase();
+  for (var i = 1; i < vals.length; i++) {
+    var r = vals[i];
+    if (String(r[0] || "").trim().toLowerCase() === wantEvent &&
+        String(r[2] || "").trim().toLowerCase() === wantName &&
+        !String(r[6] || "").trim()) {
+      sh.getRange(i + 1, 7).setValue("POB " + String(pobTime || ""));
+      SpreadsheetApp.flush();
+      return { ok: true, row: i + 1 };
+    }
+  }
+  return { error: "no unmatched coordination row for " + name };
+}
+
 function findShiftRowById_(sh, shiftId) {
   var lastRow = sh.getLastRow();
   if (lastRow < 2) return 0;
@@ -653,6 +704,7 @@ function doGet(e) {
     }
     if (p.action === "vendorPay") return json_(readVendors_());
     if (p.action === "invoicesDue") return json_(readInvoicesDue_());
+    if (p.action === "coordination") return json_(readCoordination_());
     if (p.action === "layout") {
       var savedOrder = [];
       try { savedOrder = JSON.parse(readSetting_("panelOrder") || "[]"); } catch (e) { savedOrder = []; }
@@ -938,6 +990,10 @@ function doPost(e) {
       invoiceSheet_().getRange(iRow, 5).setValue("Paid");
       SpreadsheetApp.flush();
       return json_({ ok: true });
+    }
+    if (body.action === "coordScrub") {
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+      return json_(coordScrub_(body.event, body.name, body.pobTime));
     }
     if (body.action === "saveLayout") {
       if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });

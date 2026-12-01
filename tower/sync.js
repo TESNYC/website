@@ -145,6 +145,8 @@ const TowerSync = {
   async markVendorPaid(row){ return this._post({action:"markVendorPaid", row}); },
   async markInvoicePaid(row){ return this._post({action:"markInvoicePaid", row}); },
   async loadLayout(){ return this._get({action:"layout"}); },
+  async loadCoordination(){ return this._get({action:"coordination"}); },
+  async coordScrub(event, name, pobTime){ return this._post({action:"coordScrub", event, name, pobTime}); },
   async saveLayout(order){ return this._post({action:"saveLayout", order}); },
   async loadPendingExpenses(){ return this._get({action:"pendingExpenses"}); },
   async loadStaffView(last, first){ return this._get({action:"staffView", last, first}); },

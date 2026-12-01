@@ -3,7 +3,7 @@
 // served stale while online); the cache is only an offline fallback for
 // the app shell. Cross-origin traffic (Firebase, the Apps Script sync
 // endpoint) is never intercepted.
-var CACHE = "tes-app-v5";
+var CACHE = "tes-app-v6";
 var SHELL = [
   "./",
   "portal/",
@@ -14,6 +14,8 @@ var SHELL = [
   "tower/owed.js",
   "tower/trackers.html",
   "tower/trackers.js",
+  "tower/board.html",
+  "tower/board.js",
   "tower/sync.js",
   "tower/messaging.js",
   "tower/auth.js",

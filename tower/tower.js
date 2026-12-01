@@ -43,6 +43,7 @@ window.towerOnAuth = function(user){
   if (SYNC.mode === "live" && user && !venLoaded) { venLoaded = true; loadVendors(); }
   if (SYNC.mode === "live" && user && !invLoaded) { invLoaded = true; loadInvoicesDue(); }
   if (SYNC.mode === "live" && user && !layoutLoaded) { layoutLoaded = true; syncLayoutFromServer_(); }
+  if (SYNC.mode === "live" && user && !boardsLoaded) { boardsLoaded = true; loadBoards(); loadBoardChats(); }
   const lc = document.getElementById("layoutCtrls");
   if (lc) lc.style.display = user ? "flex" : "none";
   if (SYNC.mode === "live" && user && !clkLoaded) { clkLoaded = true; loadClocks(); }
@@ -382,6 +383,177 @@ if (invDueBodyEl) invDueBodyEl.addEventListener("click", async ev => {
   try { await TowerSync.markInvoicePaid(Number(btn.dataset.row)); loadInvoicesDue(); }
   catch(e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = "Mark paid"; alert("Could not mark paid: " + e.message); }
 });
+
+/* ---------- Live Boards (POB automation) ----------
+ * One board per arrivals event. Trips load from the Coordination
+ * sheet (via the endpoint); the board lives in Firestore under an
+ * unguessable id that IS the client link. Greeters clear trips by
+ * posting Name/Time/POB in the event chat; the pobBot function marks
+ * them completed and this panel shows counts, flags (unmatched POBs)
+ * and the button that stamps completions onto the Coordination
+ * sheet. */
+let boardsLoaded = false, boardPendingTrips = null, boardPendingChat = null;
+
+function boardDb_(){ return TessaMsg.init(); }
+function boardLink_(id){
+  const base = location.href.split("?")[0].replace(/[^/]*$/, "");
+  return base + "board.html?b=" + id;
+}
+function boardToken_(){
+  const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  let s = "";
+  const arr = new Uint32Array(20);
+  crypto.getRandomValues(arr);
+  arr.forEach(n => { s += chars[n % chars.length]; });
+  return s;
+}
+
+async function loadBoardChats(){
+  const sel = document.getElementById("boardChatSel");
+  if (!sel) return;
+  try {
+    const snap = await boardDb_().collection("chats").get();
+    const chats = [];
+    snap.forEach(d => chats.push(Object.assign({ id: d.id }, d.data())));
+    chats.sort((a, b) => String(a.event).localeCompare(String(b.event)));
+    sel.innerHTML = chats.length
+      ? chats.map(c => `<option value="${esc(c.id)}">${esc(c.event)} — ${esc(c.datesLabel || "")}</option>`).join("")
+      : `<option value="">No event chats yet — open one above first</option>`;
+    sel._chats = chats;
+  } catch (e) {
+    sel.innerHTML = `<option value="">Couldn't load chats (${esc(e.message)})</option>`;
+  }
+}
+
+async function loadBoards(){
+  const wrap = document.getElementById("boardList");
+  if (!wrap) return;
+  try {
+    const snap = await boardDb_().collection("boards").get();
+    const boards = [];
+    snap.forEach(d => boards.push(Object.assign({ id: d.id }, d.data())));
+    boards.sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0));
+    const cnt = document.getElementById("boardCount");
+    if (cnt) cnt.textContent = boards.length ? "— " + boards.length + " board" + (boards.length > 1 ? "s" : "") : "";
+    if (!boards.length) { wrap.innerHTML = `<p style="color:#b8b8b8">No boards yet. Pick an event chat above, load its trips, and create the first one.</p>`; return; }
+    wrap.innerHTML = "";
+    for (const b of boards) {
+      const tripsSnap = await boardDb_().collection("boards").doc(b.id).collection("trips").get();
+      const trips = [];
+      tripsSnap.forEach(d => trips.push(Object.assign({ id: d.id }, d.data())));
+      const pend = trips.filter(t => t.status !== "completed").length;
+      const done = trips.filter(t => t.status === "completed");
+      const unscrubbed = done.filter(t => !t.scrubbed).length;
+      let flags = [];
+      try {
+        const fs = await boardDb_().collection("boards").doc(b.id).collection("flags").get();
+        fs.forEach(d => flags.push(d.data()));
+      } catch (e) {}
+      const card = document.createElement("div");
+      card.style.cssText = "border:1px solid var(--gold-deep);border-radius:10px;padding:12px;margin-bottom:12px";
+      card.innerHTML = `
+        <strong style="color:var(--gold-light)">${esc(b.event)}</strong> <span style="color:#b8b8b8">${esc(b.datesLabel || "")}</span>
+        <div style="color:#b8b8b8;margin:6px 0">${pend} waiting · ${done.length} picked up${flags.length ? ` · <span style="color:#e8a33d">⚠ ${flags.length} unmatched POB${flags.length > 1 ? "s" : ""}</span>` : ""}</div>
+        <div class="controls">
+          <input readonly value="${esc(boardLink_(b.id))}" style="flex:1;min-width:220px" onclick="this.select()">
+          <button class="small" type="button" data-act="copy">Copy link</button>
+        </div>
+        <div class="controls">
+          <label><input type="checkbox" data-act="showdone" ${b.showCompleted === false ? "" : "checked"}> Show “Picked Up” list to the client</label>
+          <label>PIN (optional) <input data-act="pin" value="${esc(b.pin || "")}" placeholder="none" style="width:90px"></label>
+          <button class="small ghost" type="button" data-act="savepin">Save PIN</button>
+        </div>
+        <div class="controls">
+          <button class="small" type="button" data-act="apply" ${unscrubbed ? "" : "disabled"}>Stamp ${unscrubbed || ""} completion${unscrubbed === 1 ? "" : "s"} onto the Coordination sheet</button>
+          <span data-role="msg" style="color:#b8b8b8"></span>
+        </div>
+        ${flags.length ? `<div style="color:#e8a33d">${flags.map(f => `⚠ “${esc(f.text || "")}” — ${esc(f.fromName || "")} (${esc(f.reason || "no match")})`).join("<br>")}</div>` : ""}`;
+      const msg = card.querySelector('[data-role="msg"]');
+      card.querySelector('[data-act="copy"]').addEventListener("click", async ev => {
+        try { await navigator.clipboard.writeText(boardLink_(b.id)); ev.target.textContent = "Copied ✓"; setTimeout(() => ev.target.textContent = "Copy link", 1500); }
+        catch (e) { msg.textContent = "Copy failed — tap the link box and copy manually."; }
+      });
+      card.querySelector('[data-act="showdone"]').addEventListener("change", async ev => {
+        await boardDb_().collection("boards").doc(b.id).update({ showCompleted: ev.target.checked });
+        msg.textContent = "Saved.";
+      });
+      card.querySelector('[data-act="savepin"]').addEventListener("click", async () => {
+        const pin = card.querySelector('[data-act="pin"]').value.trim();
+        await boardDb_().collection("boards").doc(b.id).update({ pin });
+        msg.textContent = pin ? "PIN set." : "PIN cleared — link-only access.";
+      });
+      const applyBtn = card.querySelector('[data-act="apply"]');
+      if (applyBtn) applyBtn.addEventListener("click", async () => {
+        applyBtn.disabled = true;
+        let ok = 0, failed = 0;
+        for (const t of done.filter(x => !x.scrubbed)) {
+          try {
+            const res = await TowerSync.coordScrub(b.event, t.name, t.pobTime || "");
+            if (res && res.ok) { await boardDb_().collection("boards").doc(b.id).collection("trips").doc(t.id).update({ scrubbed: true }); ok++; }
+            else failed++;
+          } catch (e) { failed++; }
+        }
+        msg.textContent = `Stamped ${ok} onto the Coordination sheet${failed ? ` — ${failed} couldn't be matched on the sheet (check the name/event spelling)` : ""}.`;
+        if (ok) loadBoards();
+      });
+      wrap.appendChild(card);
+    }
+  } catch (e) {
+    wrap.innerHTML = `<p style="color:#e88">Couldn't load boards (${esc(e.message)}).</p>`;
+  }
+}
+
+(function setupBoards(){
+  const loadBtn = document.getElementById("boardLoadBtn");
+  const createBtn = document.getElementById("boardCreateBtn");
+  if (!loadBtn || !createBtn) return;
+  loadBtn.addEventListener("click", async () => {
+    const sel = document.getElementById("boardChatSel");
+    const msg = document.getElementById("boardLoadMsg");
+    const chat = (sel._chats || []).find(c => c.id === sel.value);
+    if (!chat) { msg.textContent = "Pick an event chat first."; return; }
+    msg.textContent = "Loading…";
+    try {
+      const res = await TowerSync.loadCoordination();
+      const rows = (res.rows || []).filter(r =>
+        String(r.event).trim().toLowerCase() === String(chat.event).trim().toLowerCase() && !r.status);
+      boardPendingTrips = rows;
+      boardPendingChat = chat;
+      msg.textContent = rows.length
+        ? `${rows.length} trip${rows.length > 1 ? "s" : ""} found for ${chat.event}.`
+        : `No unstamped trips on the Coordination sheet for “${chat.event}” — check the event name matches the sheet.`;
+      createBtn.disabled = !rows.length;
+    } catch (e) { msg.textContent = "Couldn't load (" + e.message + ")."; }
+  });
+  createBtn.addEventListener("click", async () => {
+    const msg = document.getElementById("boardCreateMsg");
+    if (!boardPendingTrips || !boardPendingChat) return;
+    createBtn.disabled = true;
+    msg.textContent = "Creating…";
+    try {
+      const db = boardDb_();
+      const id = boardToken_();
+      await db.collection("boards").doc(id).set({
+        event: boardPendingChat.event, datesLabel: boardPendingChat.datesLabel || "",
+        chatId: boardPendingChat.id, showCompleted: true, pin: "",
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      const batch = db.batch();
+      boardPendingTrips.forEach((r, i) => {
+        const ref = db.collection("boards").doc(id).collection("trips").doc();
+        batch.set(ref, { name: r.name, when: r.when, flight: r.flight, driver: r.driver,
+          greeter: r.greeter, status: "pending", sort: i, scrubbed: false });
+      });
+      await batch.commit();
+      msg.innerHTML = `Board created — send the client this link: <strong>${esc(boardLink_(id))}</strong>`;
+      boardPendingTrips = null; boardPendingChat = null;
+      loadBoards();
+    } catch (e) {
+      msg.textContent = "Couldn't create the board (" + e.message + ").";
+      createBtn.disabled = false;
+    }
+  });
+})();
 
 /* ---------- Layout: drag-to-rearrange panels ----------
  * Bismark arranges the Tower himself: Edit layout mode puts a drag
