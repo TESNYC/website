@@ -254,10 +254,12 @@ document.getElementById("expenseForm").addEventListener("submit", async ev => {
 
 /* ---------- Documents: my onboarding files ----------
  * Shown even with no shifts yet — onboarding comes before the first
- * shift. Files save to Drive through the sync endpoint and wait in a
- * pending folder until Bismark approves them in the Tower, when they
- * move into TESSA FILES > Staff Documents > my folder; the list
- * below is my own uploads with their review status. */
+ * shift. There is NO upload here (V23): staff return documents by
+ * replying to their onboarding email with the files attached, and
+ * the endpoint's intake files them into the same approval-first
+ * flow — they wait in a pending folder until Bismark approves them
+ * in the Tower, when they move into TESSA FILES > Staff Documents >
+ * my folder. The list below is my documents with their status. */
 function setupDocuments() {
   const panel = document.getElementById("docsPanel");
   if (!panel) return;
@@ -266,10 +268,10 @@ function setupDocuments() {
 }
 
 function docStatusHtml_(status) {
-  // Approval-first: uploads wait for Bismark's review in the Tower.
-  // No status = uploaded before the approval flow existed = on file.
+  // Approval-first: documents wait for Bismark's review in the Tower.
+  // No status = filed before the approval flow existed = on file.
   if (status === "Pending") return '<span style="color:#f7d57b">⏳ Pending review</span>';
-  if (status === "Rejected") return '<span style="color:#e06c5c">⚠ Needs redo — please upload again</span>';
+  if (status === "Rejected") return '<span style="color:#e06c5c">⚠ Needs redo — please reply again with the corrected file</span>';
   return '<span style="color:#7fc97f">✓ Approved</span>';
 }
 
@@ -287,28 +289,6 @@ async function loadMyDocuments() {
     body.innerHTML = "<tr><td colspan='5'>Could not load: " + e.message + "</td></tr>";
   }
 }
-
-document.getElementById("docForm").addEventListener("submit", async ev => {
-  ev.preventDefault();
-  const f = ev.target, msg = document.getElementById("docMsg"), btn = document.getElementById("docSubmit");
-  const file = document.getElementById("docFile").files[0];
-  if (!file) { msg.textContent = "Choose the file first — nothing was uploaded."; msg.style.color = "var(--red)"; return; }
-  btn.disabled = true; msg.textContent = "Uploading…"; msg.style.color = "#b8b8b8";
-  try {
-    const payload = await fileToPayload(file);
-    const res = await TowerSync.submitDocument(Object.assign({
-      docType: f.docType.value, note: f.note.value.trim()
-    }, payload));
-    msg.textContent = "✓ Saved — " + res.fileName + " is on file.";
-    msg.style.color = "#7fc97f";
-    f.note.value = ""; document.getElementById("docFile").value = "";
-    loadMyDocuments();
-  } catch (e) {
-    msg.textContent = "Could not upload: " + e.message;
-    msg.style.color = "var(--red)";
-  }
-  btn.disabled = false;
-});
 
 /* ---------- Forced first-login password reset ----------
  * Accounts Bismark creates carry a temporary password and a "Must Reset"

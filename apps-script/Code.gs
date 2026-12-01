@@ -424,7 +424,11 @@ function receiptsFolder_(eDate) {
  * tab carries Status (col I) and the Drive FileId (col J) so the
  * approval can move the file. Rows logged before V20 have no
  * status — they were filed directly under the old flow and read
- * back as "Approved". */
+ * back as "Approved".
+ * V23 (Dec 1 2026): documents also arrive by EMAIL — staff reply
+ * to the packet email with the files attached and
+ * checkDocumentReplies_ (below) files them into this same pending
+ * flow. The portal no longer takes uploads. */
 
 var DOC_TYPES = ["W-9", "Direct Deposit Form", "Liability Waiver", "Code of Conduct", "Tour Guide License", "Photo ID", "Guide License", "Certification", "Insurance", "Signed Agreement", "Other"];
 
@@ -482,6 +486,18 @@ function testDriveAccess() {
     Logger.log("getFoldersByName: hasNext=" + it.hasNext());
   } catch (e2) {
     Logger.log("getFoldersByName FAILED: " + e2.message);
+  }
+}
+
+/* Editor diagnostic: run in the Apps Script editor to check (and
+ * authorize) this script's Gmail access — the packet-returns intake
+ * below reads staff replies. Results in the Execution log. */
+function testGmailAccess() {
+  try {
+    var threads = GmailApp.search("newer_than:7d", 0, 1);
+    Logger.log("GmailApp.search OK: " + threads.length + " thread(s) returned");
+  } catch (e) {
+    Logger.log("GmailApp.search FAILED: " + e.message);
   }
 }
 
@@ -584,9 +600,12 @@ var PACKET_ITEM_LINES = {
 };
 
 /* The packet email (wording approved by Bismark verbatim, Dec 1
- * 2026). tempPw null = the Tower's packetMail variant: the person
- * already has their login, so the "Sign in with" block is replaced
- * by a pointer to the credentials Bismark gave them. */
+ * 2026; V23 changed ONLY the two return instructions to
+ * reply-by-email — Bismark's Dec 1 decision that documents come
+ * back as email attachments, not portal uploads). tempPw null =
+ * the Tower's packetMail variant: the person already has their
+ * login, so the "Sign in with" block is replaced by a pointer to
+ * the credentials Bismark gave them. */
 function packetEmail_(first, email, tempPw, items) {
   items = (items && items.length) ? items : DEFAULT_PACKET_ITEMS;
   var lines = [];
@@ -603,10 +622,10 @@ function packetEmail_(first, email, tempPw, items) {
     "Your staff portal is where your schedule, hours, and pay live:\n" +
     "https://tesnyc.github.io/website/portal/\n\n" +
     signin +
-    "Attached is your onboarding packet. Please complete these documents and upload each one back in the portal under \"My Documents\":\n" +
+    "Attached is your onboarding packet. Please complete these documents and reply to this email with each completed document attached:\n" +
     lines.join("\n") + "\n\n" +
     "If your role requires a tour guide license or another professional license, please upload a copy of it as well. A driver's license is not required.\n\n" +
-    "Each document is reviewed by us, and once approved it's filed to your staff record automatically. If an item needs another look, you'll see it marked in the portal — just upload it again.\n\n" +
+    "Each document is reviewed by us, and once approved it's filed to your staff record automatically. If an item needs another look, we'll let you know by email — just reply again with the corrected document.\n\n" +
     "— Travel Event Staffing";
   return { subject: "Welcome to Travel Event Staffing — your onboarding packet", body: body };
 }
@@ -682,6 +701,10 @@ function checkNewStaffOnboarding_() {
   // with the roster (V22). Isolated: a dropdown failure must never
   // break onboarding.
   try { refreshCoordDropdowns_(); } catch (e) { Logger.log("refreshCoordDropdowns_: " + (e && e.message || e)); }
+  // Packet returns by email (V23): file staff replies to the packet
+  // email into the same _Pending approval queue. Isolated for the
+  // same reason — an intake failure must never break onboarding.
+  try { checkDocumentReplies_(); } catch (e) { Logger.log("checkDocumentReplies_: " + (e && e.message || e)); }
 }
 
 /* Run ONCE from the Apps Script editor to install the 5-minute
@@ -691,6 +714,81 @@ function createOnboardingTrigger() {
     if (t.getHandlerFunction() === "checkNewStaffOnboarding_") ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger("checkNewStaffOnboarding_").timeBased().everyMinutes(5).create();
+}
+
+/* ---------- Packet returns by email (V23, Dec 1 2026) ----------
+ * Staff do NOT upload documents in the portal (Bismark's call: some
+ * staff are older; replying to an email is simpler). The packet
+ * email now tells them to reply with each completed document
+ * attached, and this checker — riding the same 5-minute trigger as
+ * the onboarding checker — files those replies into the SAME
+ * approval-first flow as a portal upload: the file waits in
+ * TESSA FILES > Staff Documents > "_Pending" > "Last, First" and a
+ * Staff Documents log row lands with Status "Pending", so Bismark
+ * approves/rejects in the Tower exactly as before.
+ * Only replies from a Staff Logins address are processed, and only
+ * threads whose attachments were actually filed get the
+ * "TessaFiled" label (which is what keeps them out of later
+ * searches) — anything else is left untouched. The document type
+ * is guessed from the filename; a guess of "Other" is flagged
+ * "type to confirm" and Bismark confirms/corrects it in the Tower
+ * at approval (reviewDocument writes the confirmed type back). */
+
+function guessDocType_(fileName) {
+  var fn = String(fileName || "").toLowerCase();
+  if (fn.indexOf("w-9") >= 0 || fn.indexOf("w9") >= 0) return "W-9";
+  if (fn.indexOf("deposit") >= 0) return "Direct Deposit Form";
+  if (fn.indexOf("waiver") >= 0 || fn.indexOf("liability") >= 0) return "Liability Waiver";
+  if (fn.indexOf("conduct") >= 0) return "Code of Conduct";
+  if (fn.indexOf("license") >= 0 || fn.indexOf("licence") >= 0) return "Tour Guide License";
+  if (fn.indexOf("photo") >= 0 || fn.indexOf("id") >= 0) return "Photo ID";
+  return "Other";
+}
+
+function checkDocumentReplies_() {
+  var label = GmailApp.getUserLabelByName("TessaFiled") || GmailApp.createLabel("TessaFiled");
+  var threads = GmailApp.search('subject:"Welcome to Travel Event Staffing" has:attachment -label:TessaFiled newer_than:60d', 0, 20);
+  var DOC_EXTS = [".pdf", ".jpg", ".jpeg", ".png", ".heic", ".doc", ".docx"];
+  for (var t = 0; t < threads.length; t++) {
+    var thread = threads[t];
+    var messages = thread.getMessages();
+    var filedInThread = false;
+    for (var m = 0; m < messages.length; m++) {
+      var msg = messages[m];
+      var fromMatch = String(msg.getFrom() || "").match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/);
+      var sender = fromMatch ? fromMatch[0].toLowerCase() : "";
+      if (!sender) continue;
+      var rec = staffRecordFor_(sender);
+      if (!rec) continue; // not a staffer — leave the thread untouched
+      var atts = msg.getAttachments();
+      var filedHere = 0;
+      for (var a = 0; a < atts.length; a++) {
+        var att = atts[a];
+        var fn = String(att.getName() || "");
+        var lower = fn.toLowerCase();
+        var okExt = false;
+        for (var x = 0; x < DOC_EXTS.length; x++) { if (lower.slice(-DOC_EXTS[x].length) === DOC_EXTS[x]) { okExt = true; break; } }
+        if (!okExt) continue;
+        var dType = guessDocType_(fn);
+        // Skip tiny inline images (signature logos etc.) — small
+        // image/* attachments whose filename matches no document.
+        var cType = String(att.getContentType() || "").toLowerCase();
+        if (cType.indexOf("image/") === 0 && att.getSize() < 10240 && dType === "Other") continue;
+        var ext = lower.slice(lower.lastIndexOf(".") + 1);
+        var docName = fmtDate_(new Date()) + "_" + rec.last + "-" + rec.first + "_" +
+          dType.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, "-") + "." + ext;
+        var blob = att.copyBlob();
+        blob.setName(docName);
+        var filed = staffDocsPendingFolder_(rec.last, rec.first).createFile(blob);
+        var note = (dType === "Other") ? "Via email reply — type to confirm" : "Via email reply";
+        docLog_().appendRow([new Date(), sender, rec.last, rec.first, dType, docName, filed.getUrl(), note, "Pending", filed.getId()]);
+        filedHere++;
+      }
+      if (filedHere) { msg.markRead(); filedInThread = true; }
+    }
+    if (filedInThread) thread.addLabel(label);
+  }
+  SpreadsheetApp.flush();
 }
 
 /* ---------- Money trackers: Vendor Pay + Invoices Due ----------
@@ -1484,6 +1582,13 @@ function doPost(e) {
       if (dcDecision === "approve") {
         var dcFileId = String(dcVals[9] || "");
         if (!dcFileId) throw new Error("No Drive file id on that document row.");
+        // V23: the Tower sends the doc type Bismark confirmed in the
+        // approval queue (email-reply filings can arrive as "Other —
+        // type to confirm"); write it to the log before approving.
+        var dcType = String(body.docType || "");
+        if (dcType && DOC_TYPES.indexOf(dcType) >= 0 && dcType !== String(dcVals[4] || "")) {
+          dcLog.getRange(dcRow, 5).setValue(dcType);
+        }
         DriveApp.getFileById(dcFileId).moveTo(staffDocsFolder_(String(dcVals[2] || ""), String(dcVals[3] || "")));
         dcLog.getRange(dcRow, 9).setValue("Approved");
         SpreadsheetApp.flush();

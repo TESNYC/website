@@ -285,12 +285,25 @@ document.getElementById("expBody").addEventListener("click", async ev => {
 
 /* ---------- Onboarding packets: approval-first documents ----------
  * Bismark sends a packet (person + checklist) from here; the staffer
- * gets it in their portal inbox (+ push/email via TessaMsg) and
- * uploads each item under My Documents. Uploads wait in the Drive
- * _Pending folder until approved here — approval files them into
- * the person's Staff Documents folder automatically (endpoint
- * reviewDocument). */
+ * gets the forms by email (+ a portal inbox note via TessaMsg) and
+ * returns each item by REPLYING to that email with it attached
+ * (V23 — no portal uploads). The endpoint's intake files replies
+ * into the Drive _Pending folder; documents wait there until
+ * approved here — approval files them into the person's Staff
+ * Documents folder automatically (endpoint reviewDocument). */
 let docLoaded = false, pktDir = [];
+
+/* The 11 document types, mirroring DOC_TYPES in Code.gs — the
+ * approval queue's per-row select is built from this list. */
+const DOC_TYPE_OPTIONS = ["W-9", "Direct Deposit Form", "Liability Waiver", "Code of Conduct", "Tour Guide License", "Photo ID", "Guide License", "Certification", "Insurance", "Signed Agreement", "Other"];
+
+function docTypeSelect_(d){
+  const opts = DOC_TYPE_OPTIONS.indexOf(d.docType) >= 0 ? DOC_TYPE_OPTIONS : [d.docType].concat(DOC_TYPE_OPTIONS);
+  const confirm = String(d.note || "").indexOf("type to confirm") >= 0;
+  return `<select class="doc-type-sel" data-row="${d.row}" title="Document type — confirm before approving"` +
+    (confirm ? ' style="border:2px solid var(--gold)"' : "") + ">" +
+    opts.map(t => `<option value="${esc(t)}"${t === d.docType ? " selected" : ""}>${esc(t)}</option>`).join("") + "</select>";
+}
 
 function pktChip_(status){
   const colors = { Approved: "#7fc97f", Pending: "#f7d57b", Rejected: "#e06c5c", Requested: "#b8b8b8" };
@@ -321,12 +334,13 @@ async function loadPackets(){
     document.getElementById("docCount").textContent = pending.length ? "(" + pending.length + " waiting approval)" : "";
     document.getElementById("docQueue").innerHTML = pending.length ? pending.map(d =>
       `<div class="controls" style="align-items:center">
-        <span><strong>${esc(d.first)} ${esc(d.last)}</strong> — ${esc(d.docType)} <span style="color:#b8b8b8">${esc(d.timestamp)}</span></span>
+        <span><strong>${esc(d.first)} ${esc(d.last)}</strong> — ${esc(d.docType)} <span style="color:#b8b8b8">${esc(d.timestamp)}</span>${d.note ? ' <span style="color:#b8b8b8">' + esc(d.note) + "</span>" : ""}</span>
         ${d.url ? '<a href="' + esc(d.url) + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : ""}
+        ${docTypeSelect_(d)}
         <button class="small doc-review" type="button" data-row="${d.row}" data-decision="approve">Approve</button>
         <button class="small ghost doc-review" type="button" data-row="${d.row}" data-decision="reject">Reject</button>
       </div>`).join("")
-      : '<p style="color:#b8b8b8">Nothing waiting — uploads staff send will appear here for approval.</p>';
+      : '<p style="color:#b8b8b8">Nothing waiting — documents staff send will appear here for approval.</p>';
     document.getElementById("docList").innerHTML = done.length
       ? `<div style="overflow-x:auto"><table><thead><tr><th>Staff</th><th>Document</th><th>Uploaded</th><th>Status</th><th>File</th></tr></thead><tbody>` +
         done.map(d => `<tr><td><strong>${esc(d.first)} ${esc(d.last)}</strong></td><td>${esc(d.docType)}</td><td>${esc(d.timestamp)}</td><td>${esc(d.status || "Approved")}</td>` +
@@ -393,7 +407,12 @@ if (docQueueEl) docQueueEl.addEventListener("click", async ev => {
   if (!btn) return;
   if (!btn.dataset.armed) { btn.dataset.armed = "1"; btn.textContent = "Tap again to confirm"; return; }
   btn.disabled = true; btn.textContent = "Saving…";
-  try { await TowerSync.reviewDocument(Number(btn.dataset.row), btn.dataset.decision); loadPackets(); }
+  // On approve, the row's confirmed doc type goes with the call so
+  // the endpoint writes it to the log (email-reply filings can
+  // arrive as "Other — type to confirm").
+  const sel = btn.dataset.decision === "approve"
+    ? docQueueEl.querySelector('.doc-type-sel[data-row="' + btn.dataset.row + '"]') : null;
+  try { await TowerSync.reviewDocument(Number(btn.dataset.row), btn.dataset.decision, sel ? sel.value : undefined); loadPackets(); }
   catch(e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = btn.dataset.decision === "approve" ? "Approve" : "Reject"; alert("Could not save: " + e.message); }
 });
 

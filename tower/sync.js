@@ -149,7 +149,13 @@ const TowerSync = {
     return this._post({action:"packetMail", email, first, items});
   },
   async loadPackets(){ return this._get({action:"packets"}); },
-  async reviewDocument(row, decision){ return this._post({action:"reviewDocument", row, decision}); },
+  async reviewDocument(row, decision, docType){
+    // docType (V23): the type Bismark confirmed in the approval
+    // queue — sent on approve so the endpoint writes it to the log.
+    const body = {action:"reviewDocument", row, decision};
+    if (docType) body.docType = docType;
+    return this._post(body);
+  },
   async loadVendorPay(){ return this._get({action:"vendorPay"}); },
   async loadInvoicesDue(){ return this._get({action:"invoicesDue"}); },
   async saveVendor(payload){ return this._post(Object.assign({action:"saveVendor"}, payload)); },
