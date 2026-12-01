@@ -517,6 +517,25 @@ function doPost(e) {
     var body = JSON.parse(e.postData.contents);
     var email = verify_(body.token);
     if (!email) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
+    if (body.action === "sendMail") {
+      // Messaging (Phase 3, Step A): the email leg of "one message, two
+      // deliveries". ADMIN ONLY — this sends as Bismark's account.
+      // The Tower/portal client writes the Firestore inbox copy for
+      // every recipient itself; this action exists only to email the
+      // staff who have no app subscription. Capped per call so a
+      // broadcast is deliberate; Workspace daily quota is ~1,500.
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized", detail: "admin only" });
+      var tos = body.to || [];
+      if (typeof tos === "string") tos = [tos];
+      tos = tos.filter(function (t) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(t)); });
+      if (!tos.length) return json_({ error: "no recipients" });
+      if (tos.length > 60) return json_({ error: "too many recipients for one call (" + tos.length + ")" });
+      var subj = String(body.subject || "(no subject)").slice(0, 200);
+      var text = String(body.body || "");
+      if (!text) return json_({ error: "empty body" });
+      MailApp.sendEmail(tos.join(","), subj, text);
+      return json_({ sent: tos.length, to: tos });
+    }
     if (body.action === "submitExpense") {
       // Staff submit against their OWN shifts only; name comes from the
       // Staff Logins record, never from the request body.
