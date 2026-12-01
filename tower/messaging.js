@@ -21,7 +21,7 @@ window.TessaMsg = (() => {
    * the repo) does the Web Push encryption Apps Script can't. Called
    * fire-and-forget with the sender's ID token; the function itself
    * verifies the caller is the admin before sending anything. */
-  const PUSH_URL = "https://us-east1-command-tower-72fbf.cloudfunctions.net/sendPush";
+  const PUSH_URL = "https://sendpush-114829483097.us-east1.run.app";
   async function callPush_(title, body, emails){
     try {
       const u = window.TowerAuth && window.TowerAuth.user;
