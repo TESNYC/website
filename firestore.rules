@@ -1,15 +1,19 @@
 rules_version = '2';
-// Command Tower — Firestore rules (Phase 1 draft, applied at Firebase setup)
-// Principles: only signed-in users; staff see ONLY their own records;
-// admins (Bismark / Liz) see everything. Payroll truth lives in the Google
-// Sheet — Firestore holds logins, documents, availability, claims, notices.
+// Tessa — Firestore rules. Payroll truth lives in the Google Sheet —
+// Firestore holds logins, documents, availability, claims, notices,
+// and (Phase 3) messaging: inbox, sent log, event chats, devices.
+// Staff see ONLY their own records; Bismark (admin) sees everything.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isAdmin() {
-      return request.auth != null &&
-        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'admin';
+      return request.auth != null && (
+        request.auth.token.email == "bismark@traveleventstaffing.com" ||
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'admin'
+      );
     }
     function isOwner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email; }
 
     match /staff/{uid} {
       allow read: if isOwner(uid) || isAdmin();
@@ -30,6 +34,44 @@ service cloud.firestore {
       allow read: if isAdmin() || isOwner(resource.data.staffUid);
       allow create: if isOwner(request.resource.data.staffUid);
       allow update, delete: if isAdmin();
+    }
+
+    // ---- Phase 3 messaging (Nov 30, 2026) ----
+    // Per-staffer inbox: alerts, broadcasts, offers. The Tower client
+    // (admin) creates; the owner can only flip read/readAt (seen-by).
+    match /inbox/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.toEmail == myEmail());
+      allow create: if isAdmin();
+      allow update: if isAdmin() || (signedIn() && resource.data.toEmail == myEmail()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read", "readAt"]));
+      allow delete: if isAdmin();
+    }
+
+    // Bismark's sent log (one doc per send; inbox docs link via sentId).
+    match /sent/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // Event group chats, auto-created from the Master Hours roster.
+    // Coordination/job info lives in the chat's pinned fields — there
+    // is no separate Coordination panel.
+    match /chats/{id} {
+      allow read: if isAdmin() || (signedIn() && myEmail() in resource.data.members);
+      allow create: if isAdmin() || (signedIn() && myEmail() in request.resource.data.members);
+      allow update: if isAdmin() || (signedIn() && myEmail() in resource.data.members);
+      allow delete: if isAdmin();
+      match /posts/{postId} {
+        allow read, create: if isAdmin() || (signedIn()
+          && myEmail() in get(/databases/$(database)/documents/chats/$(id)).data.members);
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // Push subscriptions ("has the app"): a doc with a subscription
+    // routes that staffer to push instead of the email leg.
+    match /devices/{email} {
+      allow read: if isAdmin() || (signedIn() && myEmail() == email);
+      allow write: if isAdmin() || (signedIn() && myEmail() == email);
     }
   }
 }
