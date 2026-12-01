@@ -18,18 +18,15 @@ async function loadTrackers() {
       `<td>${money(r.amount)}</td><td>${r.dueDate || "—"}</td><td>${r.paidDate || "—"}</td><td>${r.note || ""}</td></tr>`).join("")
       : '<tr><td colspan="6" style="color:#b8b8b8">No vendor payments tracked yet.</td></tr>';
 
+    // Pending only — paid invoices are deleted off the sheet in the
+    // Tower, so anything left here is still owed to us.
     const invOpen = invoices.filter(r => String(r.status).toLowerCase() !== "paid");
     const invTotal = invOpen.reduce((a, r) => a + (Number(r.amount) || 0), 0);
     document.getElementById("trkInvTotal").textContent = money(invTotal);
     document.getElementById("trkInvSub").textContent = invOpen.length + " open invoice" + (invOpen.length === 1 ? "" : "s");
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    document.getElementById("trkInvBody").innerHTML = invoices.length ? invoices.map(r => {
-      const paid = String(r.status).toLowerCase() === "paid";
-      const days = r.sent ? Math.max(0, Math.round((today - new Date(r.sent + "T00:00:00")) / 86400000)) : "";
-      return `<tr${paid ? ' style="opacity:.55"' : ""}><td><strong>${r.invoice}</strong></td><td>${r.client}</td><td>${r.sent || "—"}</td>` +
-        `<td>${money(r.amount)}</td><td>${paid ? "—" : days}</td><td>${r.status}</td><td>${r.note || ""}</td></tr>`;
-    }).join("")
-      : '<tr><td colspan="7" style="color:#b8b8b8">No invoices on the tracker yet.</td></tr>';
+    document.getElementById("trkInvBody").innerHTML = invOpen.length ? invOpen.map(r =>
+      `<tr><td><strong>${r.client}</strong></td><td>${r.invoice}</td><td>${money(r.amount)}</td></tr>`).join("")
+      : '<tr><td colspan="3" style="color:#b8b8b8">Nothing pending — all caught up.</td></tr>';
 
     document.getElementById("trkNet").textContent = money(invTotal - venTotal);
     notice.textContent = "Live from Master Hours — the Vendor Pay and Invoices Due tabs. This page is the read-only view; add vendors and mark items paid from the Command Tower.";

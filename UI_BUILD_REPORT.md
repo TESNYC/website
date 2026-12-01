@@ -333,3 +333,55 @@ Outbound link on every page (not an asset): LinkedIn `https://www.linkedin.com/c
 - Current-page marking verified per page against live (see Method). Events: 11 cards carry `data-gallery`, 11 gallery sections present, no inline-hidden galleries left. Services: map scripts kept (3), tabs handler present, 6 footer `#tabs` links. Careers: form + local submit handler present. Testimonials: Trustindex loader kept.
 - `index.html`: 12 hrefs localised (Events ×4, Gallery ×3, Testimonials ×3, Careers ×2); nothing else in it changed. Untouched: `portal/`, `tower/`, `apps-script/`, `assets/styles.css`, `contact.html` (placeholder; no live counterpart).
 - Not verified: rendered appearance — the parent's side-by-side visual pass is the acceptance check, as with the homepage.
+
+---
+
+## RELEASE v0.41.0 / endpoint V20 (built Dec 1, 2026 — local only, not pushed/deployed)
+
+Six parts in one release: the POB redesign, Event Chats created-as-he-goes, the Weather source swap, Invoices Due pending-only, approval-first onboarding packets, and the automatic onboarding trigger.
+
+### A. POB redesign — the Coordination sheet IS the live board
+- `tower/index.html`: the `p-boards` panel is deleted. `tower/tower.js`: the entire "Live Boards" module (boardLink_/boardToken_/loadBoardChats/loadBoards/setupBoards, the boardsLoaded flag and its towerOnAuth hook) is deleted.
+- `tower/board.html` + `tower/board.js` rewritten as **"Coordination — Live"**: no login, no Firebase. Polls the endpoint's PUBLIC `?action=board` every 15 s; renders Passenger | Date/Time | Flight | Driver | Greeter, grouped by event with a header row; `?e=<event>` filters to one event and titles the page with it; green ● LIVE badge + "Updated <time>"; empty state "All pickups completed ✓"; failure state "Couldn't reach the list — retrying…".
+- `apps-script/Code.gs`: doGet answers `board` BEFORE token verification (`boardView_()` = coordination rows with an empty Status only). doPost answers `botScrub` BEFORE token verification, gated by `BOT_KEY = "tes-pob-7f3ka9qx2m8d"`, delegating to the existing `coordScrub_`.
+- `functions/pobBot/index.js` rewritten: same trigger/regex/self-ignore; reads the chat doc's `event`, POSTs `{action:"botScrub", key: BOT_KEY env, event, name, pobTime}` to the endpoint, posts "✓ <Name> — POB <time> — cleared off the list" on `{ok:true}`, else "⚠ Tessa: I couldn't find <Name> on the coordination list — nothing was cleared." No boards, no flags.
+- `firestore.rules`: the boards match blocks are deleted; everything else byte-identical.
+- `POB_DESIGN.md`: "CORRECTION — Dec 1, 2026" section appended (sheet-as-live-page design supersedes the board design).
+
+### B. Event Chats — start empty, created as he goes
+- `tower/index.html` (p-chats): new intro copy ("Chats you create for upcoming events. Nothing is pre-loaded…") and a create row above #chatList: `#chatNewSel` + `#chatNewBtn` ("+ Create event chat") + `#chatNewMsg`.
+- `tower/tower.js`: `eventGroups()` now also returns `last` (last shift row) and `rows`. `initChats()` rewritten: #chatList renders ONLY existing chats via `TessaMsg.watchMyChats` (empty state: "No chats yet — create the first one when an event is coming up."); clicking one opens it via the new `openExistingChat(chat)`. The create picker is filled by `fillChatPicker_()` with FORWARD-ONLY groups (last shift date >= today 00:00 local) that don't already have a chat (chatIdFor compared against the watched chat ids); option label "Event — datesLabel · N crew"; none qualifying → one disabled "No upcoming events" option. Create calls the existing `openEventChat` (ensureChat + roster), then re-runs initChats. The thread wiring shared by both paths is factored into `openChatThread_`. Portal unchanged.
+
+### C. Weather — National Weather Service
+- `loadWeather()` rewritten: built-in coordinates for all 7 picker cities (Orlando, New York City, Boston, Port Canaveral, Los Angeles, Las Vegas, Miami); api.weather.gov points → forecast → periods; up to 4 daytime cards (high from the period, low from the following night period, shortForecast, probabilityOfPrecipitation with "Rain: —" when null); one full retry after 1.5 s before "Weather unavailable right now."; Open-Meteo geocoding kept only as a coordinate fallback for a city outside the table. `WX_CODES` deleted (its only reference was the old loadWeather).
+
+### D. Invoices Due — pending only, three facts
+- Endpoint `markInvoicePaid` now DELETES the sheet row (`invoiceSheet_().deleteRow(...)`, returns `{ok:true, deleted:true}`) instead of stamping Status "Paid".
+- `tower/index.html`: thead is Client | Invoice | Amount | (empty); intro: "What clients still owe us. When one pays, tap Mark paid and it clears off the list."
+- `tower/tower.js` `loadInvoicesDue()`: open rows only; rows render client/invoice/amount + the existing two-tap Mark paid button; count "(N open — $X due to us)"; empty state "Nothing pending — all caught up."
+- `tower/trackers.html` + `trackers.js`: same treatment (open rows only, Client | Invoice | Amount, read-only). Vendor table unchanged.
+
+### E. Onboarding packets — approval-first documents
+- Endpoint: Staff Documents log gains **Status (col I)** and **FileId (col J)** — see Deviation 1. `submitDocument` files into TESSA FILES > Staff Documents > `_Pending` > "Last, First" and logs Status "Pending" + the file id. New admin actions: `sendPacket` (logs a Packets-tab row: Timestamp | Email | Last | First | Items | Status "Open"), `reviewDocument` (approve → `moveTo` the person's real folder + Status "Approved"; reject → Status "Rejected", file stays in _Pending), and doGet `packets` (each item's status resolved from the newest doc-log entry for that email + type: Approved / Pending / Rejected / Requested). `mydocuments`/`staffDocuments` responses now carry each doc's status (they return readDocLog_ rows, which include it).
+- `tower/sync.js`: `sendPacket(packet)`, `loadPackets()`, `reviewDocument(row, decision)` added.
+- Tower panel p-documents is now **📋 Onboarding Packets**: send form (#pktPerson from the staff directory, or new-person name/email inputs; `.pkt-item` checkboxes — W-9 / Photo ID / Guide License pre-checked per Part F, plus Certification, Insurance, Signed Agreement, Other), #pktList (packets in flight with per-item status chips), "Documents to approve" queue (#docQueue: View link + two-tap Approve/Reject), and the approved-documents list (#docList). `loadPackets()` replaces the old `loadDocuments()` hook in towerOnAuth. Sending records the packet via the endpoint, then delivers through `TessaMsg.send` (portal inbox + push/email leg) with the checklist and the portal URL.
+- Portal: My Documents list gains a Status column — Pending "⏳ Pending review", Approved "✓ Approved", Rejected "⚠ Needs redo — please upload again" (pre-flow uploads with no status read as Approved). "Signed Agreement" added to the portal's doc-type select and the endpoint's DOC_TYPES (see Deviation 2).
+
+### F. Automatic onboarding trigger
+- `checkNewStaffOnboarding_()` in Code.gs: for every Staff Logins row with an email and an empty col J ("Onboarded", header set if missing): generates a 10-char unambiguous-alphabet temp password into col G if empty, sets Must Reset "Yes" if empty, creates the Firebase account via Identity Toolkit signUp with the existing `FIREBASE_API_KEY` const (EMAIL_EXISTS treated as fine), appends the standard packet (W-9, Photo ID, Guide License) to the Packets tab, sends the welcome email via MailApp (portal link, sign-in email + temp password, first-sign-in reset note, checklist, "we" voice, "— Travel Event Staffing" sign-off), then stamps col J `yyyy-MM-dd HH:mm` and flushes. Any failure leaves J empty (retried next run) and is Logger.log'd; the loop continues.
+- `createOnboardingTrigger()`: deletes existing project triggers for the handler, creates a 5-minute time-driven trigger. NOT run here — code only. **Go-live prerequisite (parent): pre-stamp col J for all 57 existing staff before installing the trigger, or everyone gets the welcome email.**
+
+### Version stamps
+tower.js `?v=223`, sync.js `?v=219` (tower/index, owed, preview, trackers, portal), portal.js `?v=215`, board.js `?v=2`, sw.js cache `tes-app-v7`.
+
+### Deviations / judgment calls
+1. **Staff Documents Status/FileId columns landed at I/J, not H/I.** The tab's existing columns run A–H with Note at H and live rows under it; the spec's "columns H/I" would have overwritten Note. Headers are set only when I1 is empty, and pre-V20 rows (no status) read back as already-filed ("Approved") everywhere — Tower approved list, portal, packet resolution.
+2. **"Signed Agreement" added to the endpoint DOC_TYPES and the portal doc-type select.** The packet checklist includes it; without it, a staffer's Signed Agreement upload would have been refused/coerced to "Other" and the packet item could never resolve.
+3. **Weather trailing line** is "City, ST" built from the coordinates table (the select's value is the bare city name); the geocoding fallback keeps the old name + admin1 form.
+4. **pobBot** returns silently when the chat doc has no `event` (nothing to scrub against); all other failure paths post the ⚠ message, including endpoint errors and fetch failures.
+5. **Board page empty state** always reads "All pickups completed ✓" (the spec offered that or "No trips waiting").
+
+### Verification (local only)
+- `node --check` PASS: Code.gs (via .js copy), tower.js, sync.js, board.js, trackers.js, portal.js, functions/pobBot/index.js.
+- Greps: "p-boards" absent from tower/index.html + tower.js (and all tower HTML/JS); "api.weather.gov" in loadWeather; "botScrub" in Code.gs + pobBot; "deleteRow" in the markInvoicePaid branch; "boardView_" + pre-auth `board` in doGet; "checkNewStaffOnboarding_"/"createOnboardingTrigger" in Code.gs; "boards" absent from firestore.rules; all version stamps bumped.
+- NOT done (parent's steps): GitHub push, endpoint redeploy (V20), pobBot redeploy (+ BOT_KEY env var), firestore.rules publish, pre-stamping Staff Logins col J, running createOnboardingTrigger() once in the editor.

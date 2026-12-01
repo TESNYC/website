@@ -39,11 +39,10 @@ window.towerOnAuth = function(user){
   if (user && (user.email || "").toLowerCase() !== "bismark@traveleventstaffing.com") { location.replace("../portal/"); return; }
   if (SYNC.mode === "live" && user && !dataLoaded) loadData();
   if (SYNC.mode === "live" && user && !expLoaded) { expLoaded = true; loadExpenses(); }
-  if (SYNC.mode === "live" && user && !docLoaded) { docLoaded = true; loadDocuments(); }
+  if (SYNC.mode === "live" && user && !docLoaded) { docLoaded = true; loadPackets(); }
   if (SYNC.mode === "live" && user && !venLoaded) { venLoaded = true; loadVendors(); }
   if (SYNC.mode === "live" && user && !invLoaded) { invLoaded = true; loadInvoicesDue(); }
   if (SYNC.mode === "live" && user && !layoutLoaded) { layoutLoaded = true; syncLayoutFromServer_(); }
-  if (SYNC.mode === "live" && user && !boardsLoaded) { boardsLoaded = true; loadBoards(); loadBoardChats(); }
   const lc = document.getElementById("layoutCtrls");
   if (lc) lc.style.display = user ? "flex" : "none";
   if (SYNC.mode === "live" && user && !clkLoaded) { clkLoaded = true; loadClocks(); }
@@ -283,22 +282,105 @@ document.getElementById("expBody").addEventListener("click", async ev => {
 });
 
 
-/* ---------- Staff documents: onboarding files staff uploaded ---------- */
-let docLoaded = false;
-async function loadDocuments(){
-  const body = document.getElementById("docBody");
-  if (!body) return;
+/* ---------- Onboarding packets: approval-first documents ----------
+ * Bismark sends a packet (person + checklist) from here; the staffer
+ * gets it in their portal inbox (+ push/email via TessaMsg) and
+ * uploads each item under My Documents. Uploads wait in the Drive
+ * _Pending folder until approved here — approval files them into
+ * the person's Staff Documents folder automatically (endpoint
+ * reviewDocument). */
+let docLoaded = false, pktDir = [];
+
+function pktChip_(status){
+  const colors = { Approved: "#7fc97f", Pending: "#f7d57b", Rejected: "#e06c5c", Requested: "#b8b8b8" };
+  const c = colors[status] || "#b8b8b8";
+  return `<span style="border:1px solid ${c};color:${c};border-radius:999px;padding:1px 8px;font-size:.78rem;white-space:nowrap">${esc(status)}</span>`;
+}
+
+async function loadPackets(){
+  const listEl = document.getElementById("pktList");
+  if (!listEl) return;
   try {
-    const rows = await TowerSync.loadStaffDocuments();
-    document.getElementById("docCount").textContent = rows.length ? "(" + rows.length + " on file)" : "";
-    body.innerHTML = rows.length ? rows.map(r =>
-      `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${r.docType}</td><td>${r.timestamp}</td><td>${r.note || ""}</td>` +
-      `<td>${r.url ? '<a href="' + r.url + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("")
-      : '<tr><td colspan="5" style="color:#b8b8b8">No documents uploaded yet.</td></tr>';
+    pktDir = await staffDirectory();
+    const sel = document.getElementById("pktPerson");
+    if (sel && !sel.options.length) {
+      sel.innerHTML = pktDir.length
+        ? pktDir.map(p => `<option value="${esc(p.email)}">${esc(p.name)} — ${esc(p.email)}</option>`).join("")
+        : `<option value="">No staff in the directory yet</option>`;
+    }
+    const [packets, docs] = await Promise.all([TowerSync.loadPackets(), TowerSync.loadStaffDocuments()]);
+    listEl.innerHTML = packets.length ? packets.map(p =>
+      `<div style="border:1px solid #333;border-radius:10px;padding:10px;margin-bottom:8px">
+        <strong>${esc(p.first)} ${esc(p.last)}</strong> <span style="color:#b8b8b8">${esc(p.email)}</span>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${p.items.map(it => `<span>${esc(it.item)} ${pktChip_(it.status)}</span>`).join("")}</div>
+      </div>`).join("")
+      : '<p style="color:#b8b8b8">No packets in flight. Send the first one above.</p>';
+    const pending = docs.filter(d => d.status === "Pending");
+    const done = docs.filter(d => d.status !== "Pending");
+    document.getElementById("docCount").textContent = pending.length ? "(" + pending.length + " waiting approval)" : "";
+    document.getElementById("docQueue").innerHTML = pending.length ? pending.map(d =>
+      `<div class="controls" style="align-items:center">
+        <span><strong>${esc(d.first)} ${esc(d.last)}</strong> — ${esc(d.docType)} <span style="color:#b8b8b8">${esc(d.timestamp)}</span></span>
+        ${d.url ? '<a href="' + esc(d.url) + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : ""}
+        <button class="small doc-review" type="button" data-row="${d.row}" data-decision="approve">Approve</button>
+        <button class="small ghost doc-review" type="button" data-row="${d.row}" data-decision="reject">Reject</button>
+      </div>`).join("")
+      : '<p style="color:#b8b8b8">Nothing waiting — uploads staff send will appear here for approval.</p>';
+    document.getElementById("docList").innerHTML = done.length
+      ? `<div style="overflow-x:auto"><table><thead><tr><th>Staff</th><th>Document</th><th>Uploaded</th><th>Status</th><th>File</th></tr></thead><tbody>` +
+        done.map(d => `<tr><td><strong>${esc(d.first)} ${esc(d.last)}</strong></td><td>${esc(d.docType)}</td><td>${esc(d.timestamp)}</td><td>${esc(d.status || "Approved")}</td>` +
+          `<td>${d.url ? '<a href="' + esc(d.url) + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("") +
+        `</tbody></table></div>`
+      : '<p style="color:#b8b8b8">No approved documents yet.</p>';
   } catch(e) {
-    body.innerHTML = '<tr><td colspan="5">Could not load documents: ' + e.message + '</td></tr>';
+    listEl.innerHTML = '<p>Could not load packets: ' + esc(e.message) + '</p>';
   }
 }
+
+const pktSendBtn = document.getElementById("pktSend");
+if (pktSendBtn) pktSendBtn.addEventListener("click", async () => {
+  const msg = document.getElementById("pktMsg");
+  const newEmail = document.getElementById("pktNewEmail").value.trim();
+  const newName = document.getElementById("pktNewName").value.trim();
+  let person = null;
+  if (newEmail) {
+    const parts = newName.split(/\s+/).filter(Boolean);
+    person = { email: newEmail, first: parts[0] || "", last: parts.slice(1).join(" "), name: newName || newEmail };
+  } else {
+    const sel = document.getElementById("pktPerson");
+    person = pktDir.find(p => p.email === sel.value) || null;
+  }
+  const items = Array.from(document.querySelectorAll(".pkt-item:checked")).map(cb => cb.value);
+  if (!person || !person.email) { msg.textContent = "Pick a staff member, or enter a new person's name and email."; msg.style.color = "var(--red)"; return; }
+  if (!items.length) { msg.textContent = "Tick at least one document for the packet."; msg.style.color = "var(--red)"; return; }
+  pktSendBtn.disabled = true; msg.textContent = "Sending…"; msg.style.color = "#b8b8b8";
+  try {
+    await TowerSync.sendPacket({ email: person.email, last: person.last || "", first: person.first || "", items });
+    const body = `Hi ${person.first || "there"} — please send us the following to complete your onboarding:\n` +
+      items.map(i => "• " + i).join("\n") +
+      `\n\nUpload each one in your staff portal under My Documents:\nhttps://tesnyc.github.io/website/portal/\n\nEach item is reviewed by Bismark; once approved it's filed automatically. Thank you!`;
+    const r = await TessaMsg.send({ recipients: [{ email: person.email, name: person.name }], kind: "packet",
+      title: "Your onboarding packet — Travel Event Staffing", body, event: "", shiftId: "", audienceLabel: person.name });
+    msg.textContent = `✓ Packet sent to ${person.name} (${items.length} item${items.length > 1 ? "s" : ""}) — portal inbox${r && r.pushed ? " + push" : ""}${r && r.emailed ? " + email" : ""}.`;
+    msg.style.color = "#7fc97f";
+    document.getElementById("pktNewName").value = ""; document.getElementById("pktNewEmail").value = "";
+    loadPackets();
+  } catch(e) {
+    msg.textContent = "Could not send: " + e.message;
+    msg.style.color = "var(--red)";
+  }
+  pktSendBtn.disabled = false;
+});
+
+const docQueueEl = document.getElementById("docQueue");
+if (docQueueEl) docQueueEl.addEventListener("click", async ev => {
+  const btn = ev.target.closest(".doc-review");
+  if (!btn) return;
+  if (!btn.dataset.armed) { btn.dataset.armed = "1"; btn.textContent = "Tap again to confirm"; return; }
+  btn.disabled = true; btn.textContent = "Saving…";
+  try { await TowerSync.reviewDocument(Number(btn.dataset.row), btn.dataset.decision); loadPackets(); }
+  catch(e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = btn.dataset.decision === "approve" ? "Approve" : "Reject"; alert("Could not save: " + e.message); }
+});
 
 /* ---------- Money trackers: Vendor Pay + Invoices Due (test run) ---------- */
 let venLoaded = false, invLoaded = false;
@@ -356,21 +438,18 @@ async function loadInvoicesDue(){
   if (!body) return;
   try {
     const rows = await TowerSync.loadInvoicesDue();
+    // Pending only — paid invoices are deleted off the sheet by
+    // markInvoicePaid, so anything left here is still owed to us.
     const open = rows.filter(r => String(r.status).toLowerCase() !== "paid");
     const openTotal = open.reduce((a, r) => a + (Number(r.amount) || 0), 0);
-    document.getElementById("invDueCount").textContent = rows.length
+    document.getElementById("invDueCount").textContent = open.length
       ? "(" + open.length + " open — " + money(openTotal) + " due to us)" : "";
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    body.innerHTML = rows.length ? rows.map(r => {
-      const paid = String(r.status).toLowerCase() === "paid";
-      const days = r.sent ? Math.max(0, Math.round((today - new Date(r.sent + "T00:00:00")) / 86400000)) : "";
-      return `<tr${paid ? ' style="opacity:.55"' : ""}><td><strong>${r.invoice}</strong></td><td>${r.client}</td><td>${r.sent || "—"}</td>` +
-        `<td>${money(r.amount)}</td><td>${paid ? "—" : days}</td><td>${r.status}</td><td>${r.note || ""}</td>` +
-        `<td>${paid ? "" : '<button class="ghost inv-paid" data-row="' + r.row + '">Mark paid</button>'}</td></tr>`;
-    }).join("")
-      : '<tr><td colspan="8" style="color:#b8b8b8">No invoices on the tracker yet.</td></tr>';
+    body.innerHTML = open.length ? open.map(r =>
+      `<tr><td><strong>${esc(r.client)}</strong></td><td>${esc(r.invoice)}</td><td>${money(r.amount)}</td>` +
+      `<td><button class="ghost inv-paid" data-row="${r.row}">Mark paid</button></td></tr>`).join("")
+      : '<tr><td colspan="4" style="color:#b8b8b8">Nothing pending — all caught up.</td></tr>';
   } catch(e) {
-    body.innerHTML = '<tr><td colspan="8">Could not load invoices due: ' + e.message + '</td></tr>';
+    body.innerHTML = '<tr><td colspan="4">Could not load invoices due: ' + esc(e.message) + '</td></tr>';
   }
 }
 
@@ -383,177 +462,6 @@ if (invDueBodyEl) invDueBodyEl.addEventListener("click", async ev => {
   try { await TowerSync.markInvoicePaid(Number(btn.dataset.row)); loadInvoicesDue(); }
   catch(e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = "Mark paid"; alert("Could not mark paid: " + e.message); }
 });
-
-/* ---------- Live Boards (POB automation) ----------
- * One board per arrivals event. Trips load from the Coordination
- * sheet (via the endpoint); the board lives in Firestore under an
- * unguessable id that IS the client link. Greeters clear trips by
- * posting Name/Time/POB in the event chat; the pobBot function marks
- * them completed and this panel shows counts, flags (unmatched POBs)
- * and the button that stamps completions onto the Coordination
- * sheet. */
-let boardsLoaded = false, boardPendingTrips = null, boardPendingChat = null;
-
-function boardDb_(){ return TessaMsg.init(); }
-function boardLink_(id){
-  const base = location.href.split("?")[0].replace(/[^/]*$/, "");
-  return base + "board.html?b=" + id;
-}
-function boardToken_(){
-  const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
-  let s = "";
-  const arr = new Uint32Array(20);
-  crypto.getRandomValues(arr);
-  arr.forEach(n => { s += chars[n % chars.length]; });
-  return s;
-}
-
-async function loadBoardChats(){
-  const sel = document.getElementById("boardChatSel");
-  if (!sel) return;
-  try {
-    const snap = await boardDb_().collection("chats").get();
-    const chats = [];
-    snap.forEach(d => chats.push(Object.assign({ id: d.id }, d.data())));
-    chats.sort((a, b) => String(a.event).localeCompare(String(b.event)));
-    sel.innerHTML = chats.length
-      ? chats.map(c => `<option value="${esc(c.id)}">${esc(c.event)} — ${esc(c.datesLabel || "")}</option>`).join("")
-      : `<option value="">No event chats yet — open one above first</option>`;
-    sel._chats = chats;
-  } catch (e) {
-    sel.innerHTML = `<option value="">Couldn't load chats (${esc(e.message)})</option>`;
-  }
-}
-
-async function loadBoards(){
-  const wrap = document.getElementById("boardList");
-  if (!wrap) return;
-  try {
-    const snap = await boardDb_().collection("boards").get();
-    const boards = [];
-    snap.forEach(d => boards.push(Object.assign({ id: d.id }, d.data())));
-    boards.sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0));
-    const cnt = document.getElementById("boardCount");
-    if (cnt) cnt.textContent = boards.length ? "— " + boards.length + " board" + (boards.length > 1 ? "s" : "") : "";
-    if (!boards.length) { wrap.innerHTML = `<p style="color:#b8b8b8">No boards yet. Pick an event chat above, load its trips, and create the first one.</p>`; return; }
-    wrap.innerHTML = "";
-    for (const b of boards) {
-      const tripsSnap = await boardDb_().collection("boards").doc(b.id).collection("trips").get();
-      const trips = [];
-      tripsSnap.forEach(d => trips.push(Object.assign({ id: d.id }, d.data())));
-      const pend = trips.filter(t => t.status !== "completed").length;
-      const done = trips.filter(t => t.status === "completed");
-      const unscrubbed = done.filter(t => !t.scrubbed).length;
-      let flags = [];
-      try {
-        const fs = await boardDb_().collection("boards").doc(b.id).collection("flags").get();
-        fs.forEach(d => flags.push(d.data()));
-      } catch (e) {}
-      const card = document.createElement("div");
-      card.style.cssText = "border:1px solid var(--gold-deep);border-radius:10px;padding:12px;margin-bottom:12px";
-      card.innerHTML = `
-        <strong style="color:var(--gold-light)">${esc(b.event)}</strong> <span style="color:#b8b8b8">${esc(b.datesLabel || "")}</span>
-        <div style="color:#b8b8b8;margin:6px 0">${pend} waiting · ${done.length} picked up${flags.length ? ` · <span style="color:#e8a33d">⚠ ${flags.length} unmatched POB${flags.length > 1 ? "s" : ""}</span>` : ""}</div>
-        <div class="controls">
-          <input readonly value="${esc(boardLink_(b.id))}" style="flex:1;min-width:220px" onclick="this.select()">
-          <button class="small" type="button" data-act="copy">Copy link</button>
-        </div>
-        <div class="controls">
-          <label><input type="checkbox" data-act="showdone" ${b.showCompleted === false ? "" : "checked"}> Show “Picked Up” list to the client</label>
-          <label>PIN (optional) <input data-act="pin" value="${esc(b.pin || "")}" placeholder="none" style="width:90px"></label>
-          <button class="small ghost" type="button" data-act="savepin">Save PIN</button>
-        </div>
-        <div class="controls">
-          <button class="small" type="button" data-act="apply" ${unscrubbed ? "" : "disabled"}>Stamp ${unscrubbed || ""} completion${unscrubbed === 1 ? "" : "s"} onto the Coordination sheet</button>
-          <span data-role="msg" style="color:#b8b8b8"></span>
-        </div>
-        ${flags.length ? `<div style="color:#e8a33d">${flags.map(f => `⚠ “${esc(f.text || "")}” — ${esc(f.fromName || "")} (${esc(f.reason || "no match")})`).join("<br>")}</div>` : ""}`;
-      const msg = card.querySelector('[data-role="msg"]');
-      card.querySelector('[data-act="copy"]').addEventListener("click", async ev => {
-        try { await navigator.clipboard.writeText(boardLink_(b.id)); ev.target.textContent = "Copied ✓"; setTimeout(() => ev.target.textContent = "Copy link", 1500); }
-        catch (e) { msg.textContent = "Copy failed — tap the link box and copy manually."; }
-      });
-      card.querySelector('[data-act="showdone"]').addEventListener("change", async ev => {
-        await boardDb_().collection("boards").doc(b.id).update({ showCompleted: ev.target.checked });
-        msg.textContent = "Saved.";
-      });
-      card.querySelector('[data-act="savepin"]').addEventListener("click", async () => {
-        const pin = card.querySelector('[data-act="pin"]').value.trim();
-        await boardDb_().collection("boards").doc(b.id).update({ pin });
-        msg.textContent = pin ? "PIN set." : "PIN cleared — link-only access.";
-      });
-      const applyBtn = card.querySelector('[data-act="apply"]');
-      if (applyBtn) applyBtn.addEventListener("click", async () => {
-        applyBtn.disabled = true;
-        let ok = 0, failed = 0;
-        for (const t of done.filter(x => !x.scrubbed)) {
-          try {
-            const res = await TowerSync.coordScrub(b.event, t.name, t.pobTime || "");
-            if (res && res.ok) { await boardDb_().collection("boards").doc(b.id).collection("trips").doc(t.id).update({ scrubbed: true }); ok++; }
-            else failed++;
-          } catch (e) { failed++; }
-        }
-        msg.textContent = `Stamped ${ok} onto the Coordination sheet${failed ? ` — ${failed} couldn't be matched on the sheet (check the name/event spelling)` : ""}.`;
-        if (ok) loadBoards();
-      });
-      wrap.appendChild(card);
-    }
-  } catch (e) {
-    wrap.innerHTML = `<p style="color:#e88">Couldn't load boards (${esc(e.message)}).</p>`;
-  }
-}
-
-(function setupBoards(){
-  const loadBtn = document.getElementById("boardLoadBtn");
-  const createBtn = document.getElementById("boardCreateBtn");
-  if (!loadBtn || !createBtn) return;
-  loadBtn.addEventListener("click", async () => {
-    const sel = document.getElementById("boardChatSel");
-    const msg = document.getElementById("boardLoadMsg");
-    const chat = (sel._chats || []).find(c => c.id === sel.value);
-    if (!chat) { msg.textContent = "Pick an event chat first."; return; }
-    msg.textContent = "Loading…";
-    try {
-      const res = await TowerSync.loadCoordination();
-      const rows = (res.rows || []).filter(r =>
-        String(r.event).trim().toLowerCase() === String(chat.event).trim().toLowerCase() && !r.status);
-      boardPendingTrips = rows;
-      boardPendingChat = chat;
-      msg.textContent = rows.length
-        ? `${rows.length} trip${rows.length > 1 ? "s" : ""} found for ${chat.event}.`
-        : `No unstamped trips on the Coordination sheet for “${chat.event}” — check the event name matches the sheet.`;
-      createBtn.disabled = !rows.length;
-    } catch (e) { msg.textContent = "Couldn't load (" + e.message + ")."; }
-  });
-  createBtn.addEventListener("click", async () => {
-    const msg = document.getElementById("boardCreateMsg");
-    if (!boardPendingTrips || !boardPendingChat) return;
-    createBtn.disabled = true;
-    msg.textContent = "Creating…";
-    try {
-      const db = boardDb_();
-      const id = boardToken_();
-      await db.collection("boards").doc(id).set({
-        event: boardPendingChat.event, datesLabel: boardPendingChat.datesLabel || "",
-        chatId: boardPendingChat.id, showCompleted: true, pin: "",
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-      const batch = db.batch();
-      boardPendingTrips.forEach((r, i) => {
-        const ref = db.collection("boards").doc(id).collection("trips").doc();
-        batch.set(ref, { name: r.name, when: r.when, flight: r.flight, driver: r.driver,
-          greeter: r.greeter, status: "pending", sort: i, scrubbed: false });
-      });
-      await batch.commit();
-      msg.innerHTML = `Board created — send the client this link: <strong>${esc(boardLink_(id))}</strong>`;
-      boardPendingTrips = null; boardPendingChat = null;
-      loadBoards();
-    } catch (e) {
-      msg.textContent = "Couldn't create the board (" + e.message + ").";
-      createBtn.disabled = false;
-    }
-  });
-})();
 
 /* ---------- Layout: drag-to-rearrange panels ----------
  * Bismark arranges the Tower himself: Edit layout mode puts a drag
@@ -897,20 +805,62 @@ function toggleLoginDue(){
 }
 
 /* Weather — Open-Meteo, free, no API key */
-const WX_CODES = {0:"Clear",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Fog",51:"Light drizzle",53:"Drizzle",55:"Drizzle",61:"Light rain",63:"Rain",65:"Heavy rain",71:"Light snow",73:"Snow",75:"Heavy snow",80:"Showers",81:"Showers",82:"Heavy showers",95:"Thunderstorm",96:"Thunderstorm + hail",99:"Thunderstorm + hail"};
+/* ---------- Job weather (National Weather Service) ----------
+ * Open-Meteo's free forecast API started failing on us (throttled —
+ * "service is overloaded"), so the forecast now comes from
+ * api.weather.gov: points -> forecast -> periods. Built-in
+ * coordinates for every city in the picker; the old Open-Meteo
+ * geocoding survives only as a coordinate fallback for a city that
+ * isn't in the table. */
+const WX_COORDS = {
+  "Orlando": [28.5383, -81.3792, "FL"],
+  "New York City": [40.7128, -74.0060, "NY"],
+  "Boston": [42.3601, -71.0589, "MA"],
+  "Port Canaveral": [28.4104, -80.6188, "FL"],
+  "Los Angeles": [34.0522, -118.2437, "CA"],
+  "Las Vegas": [36.1699, -115.1398, "NV"],
+  "Miami": [25.7617, -80.1918, "FL"]
+};
+async function wxPeriods_(lat, lng){
+  const p = await (await fetch(`https://api.weather.gov/points/${lat},${lng}`)).json();
+  const url = p && p.properties && p.properties.forecast;
+  if (!url) throw new Error("no forecast url");
+  const w = await (await fetch(url)).json();
+  const periods = w && w.properties && w.properties.periods;
+  if (!periods || !periods.length) throw new Error("no forecast periods");
+  return periods;
+}
 async function loadWeather(){
   const city = document.getElementById("wxCity").value, out = document.getElementById("wxOut");
   out.innerHTML = '<p style="color:#b8b8b8">Loading forecast for ' + city + '…</p>';
   try {
-    const g = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(city) + "&count=1&language=en&format=json")).json();
-    if (!g.results || !g.results.length) throw new Error("city not found");
-    const {latitude, longitude, name, admin1} = g.results[0];
-    const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit&timezone=auto&forecast_days=4`)).json();
-    out.innerHTML = w.daily.time.map((t,i) => { const d = new Date(t+"T12:00:00");
-      return `<div class="day"><div class="d">${i===0?"Today":d.toLocaleDateString("en-US",{weekday:"short"})}</div>
-        <div class="t">${Math.round(w.daily.temperature_2m_max[i])}° / ${Math.round(w.daily.temperature_2m_min[i])}°</div>
-        <div class="c">${WX_CODES[w.daily.weather_code[i]]||""}<br>Rain: ${w.daily.precipitation_probability_max[i] ?? 0}%</div></div>`; }).join("")
-      + `<p style="color:#b8b8b8;align-self:center">${name}, ${admin1||""}</p>`;
+    let label = city, periods = null, lastErr = null;
+    for (let attempt = 0; attempt < 2 && !periods; attempt++) {
+      try {
+        if (WX_COORDS[city]) {
+          const [lat, lng, st] = WX_COORDS[city];
+          label = city + ", " + st;
+          periods = await wxPeriods_(lat, lng);
+        } else {
+          const g = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(city) + "&count=1&language=en&format=json")).json();
+          if (!g.results || !g.results.length) throw new Error("city not found");
+          label = g.results[0].name + ", " + (g.results[0].admin1 || "");
+          periods = await wxPeriods_(g.results[0].latitude, g.results[0].longitude);
+        }
+      } catch (e) { lastErr = e; if (attempt === 0) await new Promise(r => setTimeout(r, 1500)); }
+    }
+    if (!periods) throw lastErr || new Error("weather failed");
+    const cards = [];
+    for (let i = 0; i < periods.length && cards.length < 4; i++) {
+      const p = periods[i];
+      if (!p.isDaytime) continue;
+      const night = periods[i + 1] && !periods[i + 1].isDaytime ? periods[i + 1] : null;
+      const rain = p.probabilityOfPrecipitation && p.probabilityOfPrecipitation.value != null ? p.probabilityOfPrecipitation.value : null;
+      cards.push(`<div class="day"><div class="d">${cards.length === 0 ? "Today" : esc(p.name)}</div>
+        <div class="t">${Math.round(p.temperature)}° / ${night ? Math.round(night.temperature) + "°" : "—"}</div>
+        <div class="c">${esc(p.shortForecast || "")}<br>Rain: ${rain != null ? rain + "%" : "—"}</div></div>`);
+    }
+    out.innerHTML = cards.join("") + `<p style="color:#b8b8b8;align-self:center">${esc(label)}</p>`;
   } catch(e){ out.innerHTML = '<p style="color:#e06c5c">Weather unavailable right now.</p>'; }
 }
 /* ---------- Messages (Phase 3, Step A — Nov 30, 2026) ----------
@@ -1043,7 +993,7 @@ function eventGroups(){
       : d0.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + " – " + d1.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
     const crew = [...new Map(rows.map(s => [(s.first + " " + s.last).toLowerCase(), s])).values()];
     const addr = (rows.find(s => s.siteAddress) || {}).siteAddress || "";
-    return { event: ev, datesLabel, crew, addr, first: rows[0] };
+    return { event: ev, datesLabel, crew, addr, first: rows[0], last: rows[rows.length - 1], rows };
   });
 }
 function pinnedHtml(p){
@@ -1062,28 +1012,61 @@ function postsHtml(posts, myEmail){
     </div>`).join("")
     : '<p style="color:#b8b8b8">No messages yet — say hello to the crew.</p>';
 }
+/* The panel starts EMPTY (Dec 1 2026): it lists only chats Bismark
+ * has created, and the create picker offers upcoming events only —
+ * nothing from Master Hours history is pre-loaded. */
+let chatListUnsub = null, chatGroupsCache = [], chatByNameCache = {};
 async function initChats(){
   const list = document.getElementById("chatList");
   if (!list || !window.TessaMsg) return;
+  const me = (window.TowerAuth && TowerAuth.user && TowerAuth.user.email) || "bismark@traveleventstaffing.com";
   const dir = await staffDirectory().catch(() => []);
   const byName = {};
   dir.forEach(r => { byName[r.name.toLowerCase()] = r.email; });
-  const groups = eventGroups();
-  list.innerHTML = groups.length ? groups.map((g, i) =>
-    `<button type="button" class="chat-open" data-i="${i}" style="text-align:left">${esc(g.event)} — ${esc(g.datesLabel)} · ${g.crew.length} crew</button>`).join("")
-    : '<p style="color:#b8b8b8">No events on the sheet yet.</p>';
-  list.querySelectorAll(".chat-open").forEach(btn => btn.addEventListener("click", () => openEventChat(groups[Number(btn.dataset.i)], byName)));
-}
-async function openEventChat(g, byName){
-  const me = (window.TowerAuth && TowerAuth.user && TowerAuth.user.email) || "bismark@traveleventstaffing.com";
-  const members = [me], memberNames = { [me]: "Bismark Navas" };
-  g.crew.forEach(s => {
-    const em = byName[(s.first + " " + s.last).toLowerCase()];
-    if (em && !members.includes(em)) { members.push(em); memberNames[em] = s.first + " " + s.last; }
+  chatByNameCache = byName;
+  if (chatListUnsub) chatListUnsub();
+  chatListUnsub = TessaMsg.watchMyChats(me, chats => {
+    window._myChatIds = chats.map(c => c.id);
+    list.innerHTML = chats.length ? chats.map((c, i) =>
+      `<button type="button" class="chat-open" data-i="${i}" style="text-align:left">${esc(c.event)} — ${esc(c.datesLabel || "")}</button>`).join("")
+      : '<p style="color:#b8b8b8">No chats yet — create the first one when an event is coming up.</p>';
+    list.querySelectorAll(".chat-open").forEach(btn => btn.addEventListener("click", () => openExistingChat(chats[Number(btn.dataset.i)])));
+    fillChatPicker_();
   });
-  const pinned = { address: g.addr, dates: g.datesLabel, starts: window.TZHelp.range(g.first, false) };
-  openChatId = await TessaMsg.ensureChat({ event: g.event, datesLabel: g.datesLabel, members, memberNames, pinned });
-  document.getElementById("chatTitle").textContent = g.event + " — " + g.datesLabel;
+}
+function fillChatPicker_(){
+  const sel = document.getElementById("chatNewSel");
+  if (!sel) return;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const have = window._myChatIds || [];
+  chatGroupsCache = eventGroups().filter(g =>
+    shiftDate(g.last) >= today && !have.includes(TessaMsg.chatIdFor(g.event, g.datesLabel)));
+  sel.innerHTML = chatGroupsCache.length
+    ? chatGroupsCache.map((g, i) => `<option value="${i}">${esc(g.event)} — ${esc(g.datesLabel)} · ${g.crew.length} crew</option>`).join("")
+    : `<option value="">No upcoming events</option>`;
+  sel.disabled = !chatGroupsCache.length;
+}
+const chatNewBtnEl = document.getElementById("chatNewBtn");
+if (chatNewBtnEl) chatNewBtnEl.addEventListener("click", async () => {
+  const sel = document.getElementById("chatNewSel");
+  const msg = document.getElementById("chatNewMsg");
+  const g = chatGroupsCache[Number(sel.value)];
+  if (!g) { msg.textContent = "No upcoming event to create a chat for."; return; }
+  chatNewBtnEl.disabled = true; msg.textContent = "Creating…";
+  try {
+    await openEventChat(g, chatByNameCache);
+    msg.textContent = "✓ Chat created for " + g.event + ".";
+    initChats();
+  } catch (e) { msg.textContent = "Couldn't create the chat (" + e.message + ")."; }
+  chatNewBtnEl.disabled = false;
+});
+function openExistingChat(chat){
+  const me = (window.TowerAuth && TowerAuth.user && TowerAuth.user.email) || "bismark@traveleventstaffing.com";
+  openChatThread_(chat.id, chat.event + " — " + (chat.datesLabel || ""), chat.pinned, me);
+}
+function openChatThread_(chatId, title, pinned, me){
+  openChatId = chatId;
+  document.getElementById("chatTitle").textContent = title;
   document.getElementById("chatPinned").innerHTML = pinnedHtml(pinned);
   document.getElementById("chatThread").style.display = "";
   if (chatUnsub) chatUnsub();
@@ -1101,6 +1084,17 @@ async function openEventChat(g, byName){
   };
   document.getElementById("chatSend").onclick = send;
   document.getElementById("chatInput").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); send(); } };
+}
+async function openEventChat(g, byName){
+  const me = (window.TowerAuth && TowerAuth.user && TowerAuth.user.email) || "bismark@traveleventstaffing.com";
+  const members = [me], memberNames = { [me]: "Bismark Navas" };
+  g.crew.forEach(s => {
+    const em = byName[(s.first + " " + s.last).toLowerCase()];
+    if (em && !members.includes(em)) { members.push(em); memberNames[em] = s.first + " " + s.last; }
+  });
+  const pinned = { address: g.addr, dates: g.datesLabel, starts: window.TZHelp.range(g.first, false) };
+  openChatId = await TessaMsg.ensureChat({ event: g.event, datesLabel: g.datesLabel, members, memberNames, pinned });
+  openChatThread_(openChatId, g.event + " — " + g.datesLabel, pinned, me);
 }
 
 init();

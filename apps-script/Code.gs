@@ -412,20 +412,30 @@ function receiptsFolder_(eDate) {
 
 /* ---------- Staff documents (onboarding files) ----------
  * Staff upload their own onboarding paperwork (W-9, photo ID, guide
- * license, certifications) from the portal's Documents section. Files
- * land in Drive: TESSA FILES > Staff Documents > "Last, First", named
- * YYYY-MM-DD_Last-First_DocType.ext (the UPLOAD date — these are not
- * tied to a shift, unlike receipts). Every upload is logged in the
- * "Staff Documents" tab of Master Hours so the Tower can list them. */
+ * license, certifications) from the portal's Documents section.
+ * APPROVAL-FIRST (Dec 1 2026): an upload lands in Drive under
+ * TESSA FILES > Staff Documents > "_Pending" > "Last, First" and is
+ * logged with Status "Pending". Only when Bismark approves it in the
+ * Tower (reviewDocument) does the file move into the person's real
+ * folder, TESSA FILES > Staff Documents > "Last, First". Rejected
+ * files stay in _Pending and the staffer sees "Needs redo".
+ * Files are named YYYY-MM-DD_Last-First_DocType.ext (the UPLOAD
+ * date — these are not tied to a shift, unlike receipts). The log
+ * tab carries Status (col I) and the Drive FileId (col J) so the
+ * approval can move the file. Rows logged before V20 have no
+ * status — they were filed directly under the old flow and read
+ * back as "Approved". */
 
-var DOC_TYPES = ["W-9", "Photo ID", "Guide License", "Certification", "Insurance", "Other"];
+var DOC_TYPES = ["W-9", "Photo ID", "Guide License", "Certification", "Insurance", "Signed Agreement", "Other"];
 
 function docLog_() {
   var ss = SpreadsheetApp.openById(SHEET_ID);
   var sh = ss.getSheetByName("Staff Documents");
   if (!sh) {
     sh = ss.insertSheet("Staff Documents");
-    sh.getRange(1, 1, 1, 8).setValues([["Timestamp", "Email", "Last", "First", "Doc Type", "File Name", "Drive URL", "Note"]]);
+    sh.getRange(1, 1, 1, 10).setValues([["Timestamp", "Email", "Last", "First", "Doc Type", "File Name", "Drive URL", "Note", "Status", "FileId"]]);
+  } else if (!sh.getRange(1, 9).getValue()) {
+    sh.getRange(1, 9, 1, 2).setValues([["Status", "FileId"]]);
   }
   return sh;
 }
@@ -438,7 +448,8 @@ function readDocLog_() {
     var r = vals[i];
     if (!r[1] && !r[5]) continue;
     out.push({ row: i + 1, timestamp: fmtDate_(r[0]), email: String(r[1] || ""), last: String(r[2] || ""), first: String(r[3] || ""),
-      docType: String(r[4] || ""), fileName: String(r[5] || ""), url: String(r[6] || ""), note: String(r[7] || "") });
+      docType: String(r[4] || ""), fileName: String(r[5] || ""), url: String(r[6] || ""), note: String(r[7] || ""),
+      status: String(r[8] || ""), fileId: String(r[9] || "") });
   }
   return out;
 }
@@ -474,13 +485,158 @@ function testDriveAccess() {
   }
 }
 
+function docPersonName_(last, first) {
+  return (String(last || "").trim() + ", " + String(first || "").trim()).replace(/[\\/:*?"<>|]/g, "").trim() || "Unknown";
+}
+
 function staffDocsFolder_(last, first) {
   function child_(parent, name) {
     var it = parent.getFoldersByName(name);
     return it.hasNext() ? it.next() : parent.createFolder(name);
   }
-  var person = (String(last || "").trim() + ", " + String(first || "").trim()).replace(/[\\/:*?"<>|]/g, "").trim() || "Unknown";
-  return child_(child_(tessaRoot_(), "Staff Documents"), person);
+  return child_(child_(tessaRoot_(), "Staff Documents"), docPersonName_(last, first));
+}
+
+function staffDocsPendingFolder_(last, first) {
+  // The approval-first holding area: uploads wait here until Bismark
+  // approves them in the Tower; approval moves the file into the
+  // person's staffDocsFolder_ above.
+  function child_(parent, name) {
+    var it = parent.getFoldersByName(name);
+    return it.hasNext() ? it.next() : parent.createFolder(name);
+  }
+  return child_(child_(child_(tessaRoot_(), "Staff Documents"), "_Pending"), docPersonName_(last, first));
+}
+
+/* ---------- Onboarding packets ----------
+ * A packet = the checklist of documents Bismark asks one staffer
+ * for (sendPacket, from the Tower). Packets live in their own tab;
+ * each item's live status is resolved from the Staff Documents log
+ * (the newest upload of that type for that staffer): Approved /
+ * Pending / Rejected, or "Requested" when nothing has come in. */
+
+function packetsSheet_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Packets");
+  if (!sh) {
+    sh = ss.insertSheet("Packets");
+    sh.getRange(1, 1, 1, 6).setValues([["Timestamp", "Email", "Last", "First", "Items", "Status"]]);
+  }
+  return sh;
+}
+
+function readPackets_() {
+  var vals = packetsSheet_().getDataRange().getValues();
+  var docs = readDocLog_();
+  var out = [];
+  for (var i = 1; i < vals.length; i++) {
+    var r = vals[i];
+    if (!r[1] && !r[2]) continue;
+    var email = String(r[1] || "");
+    var items = String(r[4] || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean).map(function (item) {
+      var st = "Requested";
+      for (var j = docs.length - 1; j >= 0; j--) {
+        if (docs[j].email.toLowerCase() === email.toLowerCase() && docs[j].docType === item) {
+          st = docs[j].status || "Approved"; // pre-V20 uploads were filed directly
+          break;
+        }
+      }
+      return { item: item, status: st };
+    });
+    out.push({ row: i + 1, email: email, last: String(r[2] || ""), first: String(r[3] || ""), status: String(r[5] || "Open"), items: items });
+  }
+  return out;
+}
+
+/* ---------- Automatic onboarding (Dec 1 2026) ----------
+ * When Bismark adds a row to the Staff Logins tab, the new staffer
+ * onboards themselves: a time-driven trigger (every 5 minutes, see
+ * createOnboardingTrigger) finds rows with an email and an empty
+ * "Onboarded" stamp (Staff Logins col J) and, for each: generates a
+ * temp password if none is on file, flags Must Reset, creates the
+ * Firebase account, opens the standard packet (W-9, Photo ID, Guide
+ * License), and emails the staffer their sign-in + checklist.
+ * Column J is stamped ONLY when every step succeeded — a failure
+ * leaves it empty so the next run retries that row.
+ * NOTE for go-live: all pre-existing staff must have col J stamped
+ * BEFORE the trigger is installed, or they would all be emailed. */
+
+var DEFAULT_PACKET_ITEMS = ["W-9", "Photo ID", "Guide License"];
+
+function genTempPassword_() {
+  // 10 chars from an unambiguous alphabet (no 0/O/1/l/I lookalikes).
+  var chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  var pw = "";
+  for (var i = 0; i < 10; i++) pw += chars.charAt(Math.floor(Math.random() * chars.length));
+  return pw;
+}
+
+function checkNewStaffOnboarding_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Staff Logins");
+  if (!sh) return;
+  if (!sh.getRange(1, 10).getValue()) sh.getRange(1, 10).setValue("Onboarded");
+  var vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) {
+    var r = vals[i];
+    var email = String(r[0] || "").trim();
+    if (!email) continue;
+    if (String(r[9] || "").trim()) continue; // already onboarded
+    try {
+      var last = String(r[1] || ""), first = String(r[2] || "");
+      // 1. Temp password (col G) + Must Reset (col F), if not set.
+      var tempPw = String(r[6] || "").trim();
+      if (!tempPw) {
+        tempPw = genTempPassword_();
+        sh.getRange(i + 1, 7).setValue(tempPw);
+      }
+      if (!String(r[5] || "").trim()) sh.getRange(i + 1, 6).setValue("Yes");
+      SpreadsheetApp.flush();
+      // 2. Firebase account (FIREBASE_API_KEY is the project's web
+      // API key — the same one tower/firebase-config.js carries).
+      // EMAIL_EXISTS just means the account is already there.
+      var res = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + FIREBASE_API_KEY, {
+        method: "post", contentType: "application/json",
+        payload: JSON.stringify({ email: email, password: tempPw, returnSecureToken: false }),
+        muteHttpExceptions: true });
+      if (res.getResponseCode() !== 200) {
+        var errMsg = "HTTP " + res.getResponseCode();
+        try { errMsg = JSON.parse(res.getContentText()).error.message || errMsg; } catch (e) {}
+        if (errMsg !== "EMAIL_EXISTS") throw new Error("Firebase signUp failed: " + errMsg);
+      }
+      // 3. The standard packet.
+      packetsSheet_().appendRow([new Date(), email, last, first, DEFAULT_PACKET_ITEMS.join(", "), "Open"]);
+      SpreadsheetApp.flush();
+      // 4. The welcome email — sign-in + checklist.
+      var body = (first ? "Hi " + first + "," : "Hello,") + "\n\n" +
+        "Welcome to Travel Event Staffing — we're glad to have you on the team.\n\n" +
+        "Your staff portal is where your schedule, hours, and pay live:\n" +
+        "https://tesnyc.github.io/website/portal/\n\n" +
+        "Sign in with:\n" +
+        "Email: " + email + "\n" +
+        "Temporary password: " + tempPw + "\n" +
+        "You'll be asked to set your own password the first time you sign in.\n\n" +
+        "To complete your onboarding packet, please upload each of these in the portal under \"My Documents\":\n" +
+        DEFAULT_PACKET_ITEMS.map(function (x) { return "- " + x; }).join("\n") + "\n\n" +
+        "Each item is reviewed by us, and once it's approved it's filed to your staff record automatically. If an item needs another look, you'll see it marked in the portal — just upload it again.\n\n" +
+        "— Travel Event Staffing";
+      MailApp.sendEmail(email, "Welcome to Travel Event Staffing — your onboarding packet", body);
+      // 5. Stamp Onboarded (col J) — only after everything above ran.
+      sh.getRange(i + 1, 10).setValue(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm"));
+      SpreadsheetApp.flush();
+    } catch (err) {
+      Logger.log("checkNewStaffOnboarding_ row " + (i + 1) + " (" + email + "): " + (err && err.message || err));
+    }
+  }
+}
+
+/* Run ONCE from the Apps Script editor to install the 5-minute
+ * onboarding trigger (safe to re-run — it replaces its own). */
+function createOnboardingTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "checkNewStaffOnboarding_") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("checkNewStaffOnboarding_").timeBased().everyMinutes(5).create();
 }
 
 /* ---------- Money trackers: Vendor Pay + Invoices Due ----------
@@ -568,13 +724,18 @@ function writeSetting_(key, value) {
 /* ---------- Coordination list + POB scrub ----------
  * The Coordination sheet is the coordinator's working list for
  * arrivals events (Event / Date/Time / Name / Flight / Driver /
- * Greeter). The Tower reads it to build a live client board; when a
- * greeter's POB clears a trip on the board, coordScrub stamps that
- * row's Status column "POB <time>" — the trip is accounted for on
- * the sheet without deleting the record. */
+ * Greeter). CORRECTED DESIGN (Bismark, Dec 1 2026): there is no
+ * separate board — the sheet IS the list. A public page
+ * (tower/board.html) renders the sheet's unstamped trips live via
+ * the boardView_() action below; when a greeter posts Name/Time/POB
+ * in the event chat, the pobBot Cloud Function calls botScrub,
+ * which stamps that row's Status column "POB <time>" — the trip
+ * drops off the live page and is accounted for on the sheet without
+ * deleting the record. */
 
 var COORD_SHEET_ID = "1-8CtcMGxoRaNhF8PDgx3AK57Kyqt5l05a68aQJgVeUc";
 var COORD_TAB = "New York City";
+var BOT_KEY = "tes-pob-7f3ka9qx2m8d";
 
 function coordSheet_() {
   var ss = SpreadsheetApp.openById(COORD_SHEET_ID);
@@ -595,6 +756,12 @@ function readCoordination_() {
     });
   }
   return { rows: rows };
+}
+
+function boardView_() {
+  // The live Coordination page's data: unstamped trips only. A row
+  // leaves this view the moment coordScrub_ stamps it.
+  return { rows: readCoordination_().rows.filter(function (r) { return !String(r.status).trim(); }) };
 }
 
 function coordScrub_(event, name, pobTime) {
@@ -640,6 +807,10 @@ function addToShiftExpenses_(tab, shiftId, amount) {
 function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
+    // PUBLIC: the live Coordination page (tower/board.html) polls this
+    // with no login — it returns ONLY the unstamped trips (passenger
+    // names already shared with the client for the event), nothing else.
+    if (p.action === "board") return json_(boardView_());
     var email = verify_(p.token);
     if (!email) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
     if (p.action === "myshifts") {
@@ -704,6 +875,7 @@ function doGet(e) {
     }
     if (p.action === "vendorPay") return json_(readVendors_());
     if (p.action === "invoicesDue") return json_(readInvoicesDue_());
+    if (p.action === "packets") return json_(readPackets_());
     if (p.action === "coordination") return json_(readCoordination_());
     if (p.action === "layout") {
       var savedOrder = [];
@@ -744,6 +916,13 @@ function doGet(e) {
 function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents);
+    // The POB chat bot (Cloud Function) carries no Firebase token — it
+    // authenticates with the shared BOT_KEY instead, and can do exactly
+    // one thing: stamp a Coordination row from a Name/Time/POB post.
+    if (body.action === "botScrub") {
+      if (String(body.key || "") !== BOT_KEY) return json_({ error: "unauthorized" });
+      return json_(coordScrub_(body.event, body.name, body.pobTime));
+    }
     var email = verify_(body.token);
     if (!email) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
     if (body.action === "sendMail") {
@@ -832,11 +1011,13 @@ function doPost(e) {
       var safeType = dType.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, "-");
       var docName = dDate + "_" + dLast + "-" + dFirst + "_" + safeType + "." + dExt;
       var dBlob = Utilities.newBlob(Utilities.base64Decode(body.fileData), body.fileMime || "application/octet-stream", docName);
-      var dFile = staffDocsFolder_(dLast, dFirst).createFile(dBlob);
+      // Approval-first: the file waits in _Pending until Bismark
+      // approves it in the Tower (reviewDocument moves it).
+      var dFile = staffDocsPendingFolder_(dLast, dFirst).createFile(dBlob);
       var dUrl = dFile.getUrl();
-      docLog_().appendRow([new Date(), email, dLast, dFirst, dType, docName, dUrl, String(body.note || "")]);
+      docLog_().appendRow([new Date(), email, dLast, dFirst, dType, docName, dUrl, String(body.note || ""), "Pending", dFile.getId()]);
       SpreadsheetApp.flush();
-      return json_({ ok: true, url: dUrl, fileName: docName });
+      return json_({ ok: true, url: dUrl, fileName: docName, status: "Pending" });
     }
     if (body.action === "passwordResetDone") {
       // A staffer who just set their own password clears their own
@@ -987,13 +1168,56 @@ function doPost(e) {
       if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
       var iRow = Number(body.row) || 0;
       if (iRow < 2) throw new Error("markInvoicePaid needs a row");
-      invoiceSheet_().getRange(iRow, 5).setValue("Paid");
+      // Paid = gone (Bismark, Dec 1 2026): the tab holds only what is
+      // still pending, so marking paid DELETES the row and it clears
+      // off the Tower list. The daily invoice check keeps the history.
+      invoiceSheet_().deleteRow(iRow);
       SpreadsheetApp.flush();
-      return json_({ ok: true });
+      return json_({ ok: true, deleted: true });
     }
     if (body.action === "coordScrub") {
       if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
       return json_(coordScrub_(body.event, body.name, body.pobTime));
+    }
+    if (body.action === "sendPacket") {
+      // Tower: Bismark sends an onboarding packet (a checklist) to one
+      // staffer. The message itself goes out from the Tower client via
+      // TessaMsg (portal inbox + email leg); this action records the
+      // packet so its items can be tracked to Approved.
+      var pkEmail = String(body.email || "").trim();
+      var pkItems = Array.isArray(body.items) ? body.items.map(function (x) { return String(x).trim(); }).filter(Boolean) : [];
+      if (!pkEmail) throw new Error("sendPacket needs an email");
+      if (!pkItems.length) throw new Error("sendPacket needs at least one item");
+      var pkSh = packetsSheet_();
+      pkSh.appendRow([new Date(), pkEmail, String(body.last || ""), String(body.first || ""), pkItems.join(", "), "Open"]);
+      SpreadsheetApp.flush();
+      return json_({ ok: true, row: pkSh.getLastRow() });
+    }
+    if (body.action === "reviewDocument") {
+      // Approval-first documents: approve moves the file out of the
+      // _Pending holding folder into the person's Staff Documents
+      // folder; reject leaves it in _Pending and the staffer sees
+      // "Needs redo" in the portal.
+      var dcLog = docLog_();
+      var dcRow = Number(body.row);
+      if (!dcRow || dcRow < 2) throw new Error("Bad document row.");
+      var dcVals = dcLog.getRange(dcRow, 1, 1, 10).getValues()[0];
+      if (String(dcVals[8] || "") !== "Pending") throw new Error("That document is already " + (dcVals[8] || "processed") + ".");
+      var dcDecision = String(body.decision || "");
+      if (dcDecision === "approve") {
+        var dcFileId = String(dcVals[9] || "");
+        if (!dcFileId) throw new Error("No Drive file id on that document row.");
+        DriveApp.getFileById(dcFileId).moveTo(staffDocsFolder_(String(dcVals[2] || ""), String(dcVals[3] || "")));
+        dcLog.getRange(dcRow, 9).setValue("Approved");
+        SpreadsheetApp.flush();
+        return json_({ ok: true, status: "Approved" });
+      }
+      if (dcDecision === "reject") {
+        dcLog.getRange(dcRow, 9).setValue("Rejected");
+        SpreadsheetApp.flush();
+        return json_({ ok: true, status: "Rejected" });
+      }
+      throw new Error("decision must be approve or reject");
     }
     if (body.action === "saveLayout") {
       if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });

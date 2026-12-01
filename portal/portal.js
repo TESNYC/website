@@ -253,13 +253,23 @@ document.getElementById("expenseForm").addEventListener("submit", async ev => {
 
 /* ---------- Documents: my onboarding files ----------
  * Shown even with no shifts yet — onboarding comes before the first
- * shift. Files save to Drive (TESSA FILES > Staff Documents > my
- * folder) through the sync endpoint; the list below is my own uploads. */
+ * shift. Files save to Drive through the sync endpoint and wait in a
+ * pending folder until Bismark approves them in the Tower, when they
+ * move into TESSA FILES > Staff Documents > my folder; the list
+ * below is my own uploads with their review status. */
 function setupDocuments() {
   const panel = document.getElementById("docsPanel");
   if (!panel) return;
   panel.style.display = "";
   loadMyDocuments();
+}
+
+function docStatusHtml_(status) {
+  // Approval-first: uploads wait for Bismark's review in the Tower.
+  // No status = uploaded before the approval flow existed = on file.
+  if (status === "Pending") return '<span style="color:#f7d57b">⏳ Pending review</span>';
+  if (status === "Rejected") return '<span style="color:#e06c5c">⚠ Needs redo — please upload again</span>';
+  return '<span style="color:#7fc97f">✓ Approved</span>';
 }
 
 async function loadMyDocuments() {
@@ -269,10 +279,11 @@ async function loadMyDocuments() {
     const rows = await TowerSync.loadMyDocuments();
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr><td>${escP(r.docType || "")}</td><td>${r.timestamp || ""}</td><td>${escP(r.note || "")}</td>` +
+      `<td>${docStatusHtml_(r.status || "")}</td>` +
       `<td>${r.url ? '<a href="' + r.url + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("")
-      : "<tr><td colspan='4'>No documents uploaded yet.</td></tr>";
+      : "<tr><td colspan='5'>No documents uploaded yet.</td></tr>";
   } catch (e) {
-    body.innerHTML = "<tr><td colspan='4'>Could not load: " + e.message + "</td></tr>";
+    body.innerHTML = "<tr><td colspan='5'>Could not load: " + e.message + "</td></tr>";
   }
 }
 

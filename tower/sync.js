@@ -139,6 +139,12 @@ const TowerSync = {
   },
   async loadMyDocuments(){ return this._get({action:"mydocuments"}); },
   async loadStaffDocuments(){ return this._get({action:"staffDocuments"}); },
+  async sendPacket(packet){
+    // Admin: {email, last, first, items[]} — records an onboarding packet.
+    return this._post(Object.assign({action:"sendPacket"}, packet));
+  },
+  async loadPackets(){ return this._get({action:"packets"}); },
+  async reviewDocument(row, decision){ return this._post({action:"reviewDocument", row, decision}); },
   async loadVendorPay(){ return this._get({action:"vendorPay"}); },
   async loadInvoicesDue(){ return this._get({action:"invoicesDue"}); },
   async saveVendor(payload){ return this._post(Object.assign({action:"saveVendor"}, payload)); },

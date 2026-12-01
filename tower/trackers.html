@@ -45,10 +45,10 @@
 
   <div class="panel">
     <h2>📥 Invoices Due to Us</h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">Open client invoices, seeded from the daily invoice check. Paid status follows Bismark's word, as always.</p>
+    <p style="color:#b8b8b8;margin-bottom:10px">What clients still owe us. When one pays, it clears off this list from the Command Tower.</p>
     <div style="overflow-x:auto"><table>
-      <thead><tr><th>Invoice</th><th>Client</th><th>Sent</th><th>Amount</th><th>Days Out</th><th>Status</th><th>Note</th></tr></thead>
-      <tbody id="trkInvBody"><tr><td colspan="7">Loading…</td></tr></tbody>
+      <thead><tr><th>Client</th><th>Invoice</th><th>Amount</th></tr></thead>
+      <tbody id="trkInvBody"><tr><td colspan="3">Loading…</td></tr></tbody>
     </table></div>
   </div>
 </main>
@@ -56,7 +56,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=218"></script>
+<script src="sync.js?v=219"></script>
 <script src="trackers.js?v=211"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>

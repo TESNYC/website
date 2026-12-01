@@ -151,12 +151,29 @@
   </div>
 
   <div class="panel" id="p-documents">
-    <h2>📁 Staff Documents <span id="docCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">Onboarding paperwork staff upload from their portal — W-9s, photo IDs, guide licenses, certifications. Files live in Drive → TESSA FILES → Staff Documents, one folder per person.</p>
-    <div style="overflow-x:auto"><table>
-      <thead><tr><th>Staff</th><th>Document</th><th>Uploaded</th><th>Note</th><th>File</th></tr></thead>
-      <tbody id="docBody"><tr><td colspan="5">Loading…</td></tr></tbody>
-    </table></div>
+    <h2>📋 Onboarding Packets <span id="docCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Send a new hire their document checklist — they upload each item in their portal, you approve it here, and it's filed to their Staff Documents folder automatically.</p>
+    <div class="controls">
+      <label>Staff member <select id="pktPerson"></select></label>
+      <label>or new person — name <input type="text" id="pktNewName" placeholder="First Last"></label>
+      <label>email <input type="email" id="pktNewEmail" placeholder="name@example.com"></label>
+    </div>
+    <div class="controls">
+      <label><input type="checkbox" class="pkt-item" value="W-9" checked> W-9</label>
+      <label><input type="checkbox" class="pkt-item" value="Photo ID" checked> Photo ID</label>
+      <label><input type="checkbox" class="pkt-item" value="Guide License" checked> Guide License</label>
+      <label><input type="checkbox" class="pkt-item" value="Certification"> Certification</label>
+      <label><input type="checkbox" class="pkt-item" value="Insurance"> Insurance</label>
+      <label><input type="checkbox" class="pkt-item" value="Signed Agreement"> Signed Agreement</label>
+      <label><input type="checkbox" class="pkt-item" value="Other"> Other</label>
+      <button type="button" id="pktSend">Send packet</button>
+      <span id="pktMsg" style="color:#b8b8b8"></span>
+    </div>
+    <div id="pktList"><p style="color:#b8b8b8">Loading…</p></div>
+    <h3 style="margin:16px 0 8px">Documents to approve</h3>
+    <div id="docQueue"><p style="color:#b8b8b8">Loading…</p></div>
+    <h3 style="margin:16px 0 8px">Approved documents</h3>
+    <div id="docList"><p style="color:#b8b8b8">Loading…</p></div>
   </div>
 
   <div class="panel" id="p-vendor">
@@ -179,10 +196,10 @@
 
   <div class="panel" id="p-invoices">
     <h2>📥 Invoices Due to Us <span id="invDueCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">Open client invoices, seeded from the daily invoice check. When a client pays, tap Mark paid — your word stays the source for paid status.</p>
+    <p style="color:#b8b8b8;margin-bottom:10px">What clients still owe us. When one pays, tap Mark paid and it clears off the list.</p>
     <div style="overflow-x:auto"><table>
-      <thead><tr><th>Invoice</th><th>Client</th><th>Sent</th><th>Amount</th><th>Days Out</th><th>Status</th><th>Note</th><th></th></tr></thead>
-      <tbody id="invDueBody"><tr><td colspan="8">Loading…</td></tr></tbody>
+      <thead><tr><th>Client</th><th>Invoice</th><th>Amount</th><th></th></tr></thead>
+      <tbody id="invDueBody"><tr><td colspan="4">Loading…</td></tr></tbody>
     </table></div>
   </div>
 
@@ -211,8 +228,13 @@
 
   <div class="panel" id="p-chats">
     <h2>💬 Event Chats</h2>
-    <p style="color:#b8b8b8;margin:4px 0 10px">One chat per event, built from the Master Hours roster — everyone scheduled is in, and the job address and dates stay pinned at the top for the crew.</p>
-    <div id="chatList" style="display:grid;gap:8px;margin-bottom:10px"><p style="color:#b8b8b8">Loading events…</p></div>
+    <p style="color:#b8b8b8;margin:4px 0 10px">Chats you create for upcoming events. Nothing is pre-loaded — create one when an event is coming up, and the crew from the roster is added automatically.</p>
+    <div class="controls">
+      <label>New chat <select id="chatNewSel"></select></label>
+      <button type="button" id="chatNewBtn">+ Create event chat</button>
+      <span id="chatNewMsg" style="color:#b8b8b8"></span>
+    </div>
+    <div id="chatList" style="display:grid;gap:8px;margin-bottom:10px"><p style="color:#b8b8b8">Loading…</p></div>
     <div id="chatThread" style="display:none">
       <h3 id="chatTitle" style="margin:6px 0"></h3>
       <div id="chatPinned"></div>
@@ -222,21 +244,6 @@
         <button type="button" id="chatSend">Send</button>
       </div>
     </div>
-  </div>
-
-  <div class="panel" id="p-boards">
-    <h2>📋 Live Boards — POB <span id="boardCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">Client live boards for arrivals events. Create one from an event chat, send the client the link, and greeters clear trips by posting <strong>Name/Time/POB</strong> in that chat — the trip clears off the board in real time and Tessa confirms it in the chat. No email or text to the client; the clearing is the notification.</p>
-    <div class="controls">
-      <label>Event chat <select id="boardChatSel"></select></label>
-      <button class="small" id="boardLoadBtn" type="button">Load trips from Coordination</button>
-      <span id="boardLoadMsg" style="color:#b8b8b8"></span>
-    </div>
-    <div class="controls">
-      <button class="small" id="boardCreateBtn" type="button" disabled>Create board</button>
-      <span id="boardCreateMsg" style="color:#b8b8b8"></span>
-    </div>
-    <div id="boardList"><p style="color:#b8b8b8">Loading…</p></div>
   </div>
 
   <div class="panel" id="p-payroll">
@@ -252,9 +259,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=218"></script>
+<script src="sync.js?v=219"></script>
 <script src="messaging.js?v=3"></script>
-<script src="tower.js?v=222"></script>
+<script src="tower.js?v=223"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

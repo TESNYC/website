@@ -67,26 +67,6 @@ service cloud.firestore {
       }
     }
 
-    // Live client boards (POB automation). The board doc id IS the
-    // unguessable link token: anyone holding the link can read the
-    // board and its trips (no client login — the clearing is the
-    // notification), but nobody can list boards or write anything.
-    // Only the Tower (admin) creates/updates; the pobBot Cloud
-    // Function writes completions/flags with the Admin SDK, which
-    // bypasses these rules. Flags are Bismark-only.
-    match /boards/{boardId} {
-      allow get: if true;
-      allow list: if false;
-      allow create, update, delete: if isAdmin();
-      match /trips/{tripId} {
-        allow get, list: if true;
-        allow create, update, delete: if isAdmin();
-      }
-      match /flags/{flagId} {
-        allow read, write: if isAdmin();
-      }
-    }
-
     // Push subscriptions ("has the app"): a doc with a subscription
     // routes that staffer to push instead of the email leg.
     match /devices/{email} {

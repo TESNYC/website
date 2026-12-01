@@ -113,7 +113,7 @@
     <form class="shift" id="docForm">
       <label>Document type <select name="docType" id="docType">
         <option>W-9</option><option>Photo ID</option><option>Guide License</option>
-        <option>Certification</option><option>Insurance</option><option>Other</option>
+        <option>Certification</option><option>Insurance</option><option>Signed Agreement</option><option>Other</option>
       </select></label>
       <label>Note (optional) <input name="note" id="docNote" placeholder="e.g. NYC guide license, expires 2027"></label>
       <label>File (photo or PDF) — required <input name="docFile" id="docFile" type="file" accept="image/*,application/pdf" required></label>
@@ -122,8 +122,8 @@
     <p id="docMsg" style="margin-top:10px"></p>
     <h3 style="margin:16px 0 8px">Uploaded</h3>
     <div style="overflow-x:auto"><table>
-      <thead><tr><th>Document</th><th>Uploaded</th><th>Note</th><th>File</th></tr></thead>
-      <tbody id="docBody"><tr><td colspan="4">Loading…</td></tr></tbody>
+      <thead><tr><th>Document</th><th>Uploaded</th><th>Note</th><th>Status</th><th>File</th></tr></thead>
+      <tbody id="docBody"><tr><td colspan="5">Loading…</td></tr></tbody>
     </table></div>
   </div>
 </main>
@@ -132,10 +132,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true;</script>
-<script src="../tower/sync.js?v=218"></script>
+<script src="../tower/sync.js?v=219"></script>
 <script src="../tower/auth.js?v=210"></script>
 <script src="../tower/messaging.js?v=3"></script>
-<script src="portal.js?v=214"></script>
+<script src="portal.js?v=215"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>
