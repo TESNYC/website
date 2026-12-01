@@ -148,10 +148,12 @@
         <select id="msgAudience">
           <option value="all">All staff</option>
           <option value="event">One event's crew</option>
+          <option value="zone">One zone</option>
           <option value="person">One person</option>
         </select>
       </label>
       <label id="msgEventWrap" style="display:none">Event <select id="msgEvent"></select></label>
+      <label id="msgZoneWrap" style="display:none">Zone <select id="msgZone"></select></label>
       <label id="msgPersonWrap" style="display:none">Person <select id="msgPerson"></select></label>
     </div>
     <label style="display:grid;gap:4px;font-size:.85rem;color:var(--mut);margin-bottom:8px">Subject <input id="msgTitle" placeholder="e.g. Tomorrow's call time moved to 7 AM"></label>
@@ -191,7 +193,7 @@
 <script src="auth.js?v=210"></script>
 <script src="sync.js?v=214"></script>
 <script src="messaging.js?v=2"></script>
-<script src="tower.js?v=217"></script>
+<script src="tower.js?v=218"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

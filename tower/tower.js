@@ -523,7 +523,7 @@ function esc(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replac
 async function staffDirectory(){
   if (DIRECTORY) return DIRECTORY;
   const rows = await TowerSync.loadStaffLogins();
-  DIRECTORY = (rows || []).filter(r => r.email).map(r => ({ email: String(r.email).trim(), name: ((r.first || "") + " " + (r.last || "")).trim(), last: r.last || "", first: r.first || "" }));
+  DIRECTORY = (rows || []).filter(r => r.email).map(r => ({ email: String(r.email).trim(), name: ((r.first || "") + " " + (r.last || "")).trim(), last: r.last || "", first: r.first || "", zone: r.zone || "" }));
   return DIRECTORY;
 }
 function shiftSummaryLine(s){
@@ -565,8 +565,11 @@ async function initMessaging(){
   document.getElementById("msgPerson").innerHTML = dir.map(r => `<option value="${esc(r.email)}">${esc(r.name)}</option>`).join("");
   const events = [...new Set(SHIFTS.map(s => s.event).filter(Boolean))].sort();
   document.getElementById("msgEvent").innerHTML = events.map(ev => `<option>${esc(ev)}</option>`).join("");
+  const zones = [...new Set(dir.flatMap(r => String(r.zone || "").split(",").map(z => z.trim()).filter(Boolean)))].sort();
+  document.getElementById("msgZone").innerHTML = zones.length ? zones.map(z => `<option>${esc(z)}</option>`).join("") : '<option value="">(no zones set yet)</option>';
   aud.addEventListener("change", () => {
     document.getElementById("msgEventWrap").style.display = aud.value === "event" ? "" : "none";
+    document.getElementById("msgZoneWrap").style.display = aud.value === "zone" ? "" : "none";
     document.getElementById("msgPersonWrap").style.display = aud.value === "person" ? "" : "none";
   });
   document.getElementById("msgSend").addEventListener("click", sendBroadcast);
@@ -581,6 +584,11 @@ async function sendBroadcast(){
   const mode = document.getElementById("msgAudience").value;
   let recips = [], label = "";
   if (mode === "all") { recips = dir; label = "All staff"; }
+  else if (mode === "zone") {
+    const z = document.getElementById("msgZone").value;
+    recips = z ? dir.filter(r => String(r.zone || "").split(",").map(x => x.trim().toLowerCase()).includes(z.toLowerCase())) : [];
+    label = z + " zone";
+  }
   else if (mode === "person") { const em = document.getElementById("msgPerson").value; recips = dir.filter(r => r.email === em); label = recips.length ? recips[0].name : ""; }
   else {
     const ev = document.getElementById("msgEvent").value;

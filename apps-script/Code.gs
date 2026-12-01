@@ -489,7 +489,7 @@ function doGet(e) {
         var vL = shL.getDataRange().getValues();
         for (var j = 1; j < vL.length; j++) {
           if (!vL[j][0] && !vL[j][1] && !vL[j][2]) continue;
-          outL.push({ email: String(vL[j][0] || ""), last: String(vL[j][1] || ""), first: String(vL[j][2] || ""), role: String(vL[j][3] || "staff"), status: String(vL[j][4] || ""), mustReset: String(vL[j][5] || "") });
+          outL.push({ email: String(vL[j][0] || ""), last: String(vL[j][1] || ""), first: String(vL[j][2] || ""), role: String(vL[j][3] || "staff"), status: String(vL[j][4] || ""), mustReset: String(vL[j][5] || ""), zone: String(vL[j][7] || "") });
         }
       }
       return json_(outL);
