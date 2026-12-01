@@ -165,6 +165,12 @@ const TowerSync = {
   async loadCoordination(){ return this._get({action:"coordination"}); },
   async coordScrub(event, name, pobTime){ return this._post({action:"coordScrub", event, name, pobTime}); },
   async loadMyTrips(){ return this._get({action:"mytrips"}); },
+  async mycal(){
+    // Staff (V25): my personal calendar subscribe link — the
+    // endpoint generates + stores my Calendar Token on first ask
+    // and hands back the public calfeed URL carrying it.
+    return this._get({action:"mycal"});
+  },
   async tripStatus(row, status, time){ return this._post({action:"tripStatus", row, status, time}); },
   async loadTripNotifyList(){ return this._get({action:"tripNotifyList"}); },
   async markTripsNotified(rows){ return this._post({action:"markTripsNotified", rows}); },

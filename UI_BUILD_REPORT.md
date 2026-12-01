@@ -560,3 +560,30 @@ Staff messaging was one-way: a staffer could read Bismark's messages but had no 
 - `node --check` PASS: Code.gs (via .js copy), messaging.js, sync.js, portal.js, tower.js.
 - Greps: no stale ?v=222/218/226 or messaging ?v=4 references remain on the touched pages; `staffAlert` present in Code.gs (handler + header doc), sync.js, portal.js; DM ids/elements (`officePanel`, `officePosts`, `officeEmBtn`, `dmList`) present in the HTML; `.vapid-private.local` NOT in the paths file.
 - NOT done (parent's steps): the Apps Script redeploy (bundled with V24), a live DM round-trip test (staffer sends → Tower lists + replies; emergency → email lands in Bismark's inbox).
+
+## RELEASE v0.47.0 — Personal calendar feeds (Dec 1, 2026)
+
+A staffer subscribes ONCE to a personal calendar link; every shift of theirs then appears in their phone's calendar (Apple/Google) automatically and updates as the schedule changes. Plus a per-shift "Add to Calendar" .ics download in the portal as a fallback.
+
+### Endpoint (apps-script/Code.gs) — endpoint V25
+- **Staff Logins col K "Calendar Token"** (header set only when K1 is empty, via `calLoginsSheet_`). A staffer's token is a random 24-char string from the same unambiguous alphabet as the temp passwords (`genCalToken_`), generated server-side.
+- New staff-authenticated GET action **`mycal`** (GET-path, same gate as myshifts — approved staff only; admins get `{ok:false, admin:true}`): resolves the caller from their Firebase token, generates + stores their calendar token if blank (`calTokenFor_`), returns `{ok:true, feedUrl}` where feedUrl = `ScriptApp.getService().getUrl()` + `?action=calfeed&k=<token>`.
+- New PUBLIC GET action **`calfeed`** (no Firebase token — the `k` parameter IS the credential, the same design as the public `board` action): reverse-looks the staffer up by token in Staff Logins col K (`staffByCalToken_`); no match → a plain-text "Calendar feed not found." via ContentService. Matched → that staffer's shifts ONLY (exact Last+First match, 2026 tab via `readShiftsCached_`), dates from 30 days ago through 12 months ahead, returned as iCalendar with `ContentService.MimeType.ICAL`:
+  - One VEVENT per shift (`buildIcs_`): UID = `<Shift ID>@traveleventstaffing.com`; DTSTAMP = now UTC; SUMMARY = `<Event> — <Job>`; LOCATION = Site Address (col T) when present; DESCRIPTION = plain Event / Job / Address lines — staff-facing, no timezone labels. `X-WR-CALNAME: TES Shifts — <First Last>`.
+  - Times: Start+End present → `DTSTART;TZID=` / `DTEND;TZID=` in the shift's own zone (col S) when it's a valid IANA zone (`validTz_` probe), else America/New_York; an end at/before the start rolls to the next day (overnight shifts). TBD/blank times → all-day event (`DTSTART;VALUE=DATE` / next-day `DTEND;VALUE=DATE`).
+  - ICS text escaped (backslash, semicolons, commas, newlines) and lines folded at 72 chars with CRLF + space (RFC 5545 basics, under the 75-octet limit).
+- No existing action's behavior changed.
+
+### Client (portal)
+- `tower/sync.js`: `TowerSync.mycal()` added (GET-path like loadMyShifts). Stamp ?v=224 on all five referencing pages (tower/index, owed, preview, trackers, portal).
+- `portal/index.html`: new **"📅 Your Calendar"** panel (id calPanel, right after My Shifts, before Clock In/Out): read-only link field + Copy button, one-line subscribe instructions for iPhone (Settings → Calendar → Accounts → Add Account → Other → Add Subscribed Calendar) and Google Calendar (Other calendars → + → From URL), and the privacy note ("Anyone with this link can see your shifts — keep it private.").
+- `portal/portal.js` (?v=220): `setupCalendar()` runs from loadMine — calls mycal and only reveals the panel when the endpoint returns a feedUrl (before the redeploy the action is unknown and the panel simply never appears; no error shown). Per-shift fallback: an "📅 Add to Calendar" link inside each My Shifts row's Event cell downloads a single-event .ics built client-side from the rendered shift (`downloadShiftIcs`) — same TZID/all-day rules as the feed, named `<Event>-<YYYY-MM-DD>.ics`.
+- sw.js UNCHANGED — the shell file list did not change (cache stays tes-app-v9).
+
+### Deploy note
+- The client is live on push (GitHub Pages). The endpoint's `mycal`/`calfeed` actions need an Apps Script redeploy via the compare-diff method — **bundle with the pending V24 (Twilio sender) + v0.46.0 (staffAlert) deploy**: one deploy ships all three. Until it lands, the portal's calendar panel stays hidden and the per-shift downloads (pure client-side) already work.
+
+### Verification (local)
+- `node --check` PASS: Code.gs (via .js copy), portal.js, sync.js.
+- ICS logic test (node): the V25 functions were extracted verbatim from Code.gs with a stubbed `Utilities`, and `buildIcs_` was fed Paul Roberts' real Dec 1, 2026 shift (Event set up, 8:30 AM–4:30 PM, America/Los_Angeles, 355 Parkside Drive, San Fernando, CA 91340), a TBD-time shift, and a bad-zone overnight shift. **21/21 checks passed**: VEVENT structure, `DTSTART;TZID=America/Los_Angeles:20261201T083000` / `DTEND …T163000`, all-day `20261205`→`20261206` fallback, invalid zone → America/New_York fallback, overnight end rolling to the next day, comma escaping in LOCATION, CRLF-only line endings, no line over 75 chars, DTSTAMP format, 24-char token alphabet, 12 AM/PM parse edges.
+- NOT done (parent's steps): the Apps Script redeploy (bundled, above), a live subscribe test on a real phone calendar (needs the deploy + Paul's feed URL).

@@ -44,6 +44,7 @@ async function loadMine() {
     initInbox();
     initOfficeP(data.name);
     setupTrips(data.name);
+    setupCalendar();
     const owed = shifts.filter(isOwed);
     const owedSum = owed.reduce((a, s) => a + shiftDaily(s), 0);
     const now = new Date();
@@ -56,18 +57,120 @@ async function loadMine() {
     notice.textContent = owed.length
       ? "Live from Master Hours For Staff — you have " + owed.length + " unpaid shift" + (owed.length === 1 ? "" : "s") + "."
       : "Live from Master Hours For Staff — you're all paid up.";
-    document.getElementById("pBody").innerHTML = shifts.length ? shifts.map(s =>
+    document.getElementById("pBody").innerHTML = shifts.length ? shifts.map((s, i) =>
       `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>` +
-      `<td>${s.event}${addrLine(s)}</td><td>${s.job}</td><td>${TZHelp.range(s, false)}</td><td>${s.hours}</td>` +
+      `<td>${s.event}${addrLine(s)}<br><a href="#" class="add-cal" data-i="${i}" style="color:var(--gold);font-size:.85rem">📅 Add to Calendar</a></td><td>${s.job}</td><td>${TZHelp.range(s, false)}</td><td>${s.hours}</td>` +
       `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
       `<td>${money(shiftDaily(s))}</td>` +
       `<td>${ShiftStatus(s) === "Owed" ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : ShiftStatus(s) === "Scheduled" ? '<span style="color:#b8b8b8">Scheduled</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
       : "<tr><td colspan='10'>No shifts on file yet this year.</td></tr>";
+    document.querySelectorAll("#pBody .add-cal").forEach(a => a.addEventListener("click", ev => {
+      ev.preventDefault();
+      const s = shifts[Number(a.dataset.i)];
+      if (s) downloadShiftIcs(s);
+    }));
   } catch (e) {
     notice.textContent = "Could not load your shifts: " + e.message;
   }
 }
 
+
+/* ---------- Your Calendar: personal subscribe link + per-shift .ics (V25) ----------
+ * The subscribe link is the main path: the endpoint (mycal) hands
+ * back my personal calfeed URL — the token on it is generated
+ * server-side and stored on my Staff Logins row. Subscribing once
+ * puts every shift into my phone calendar, kept current by the
+ * calendar app re-polling the feed. The panel stays hidden until
+ * the endpoint answers with a link (e.g. before the redeploy it
+ * simply never appears). The per-shift "Add to Calendar" link in
+ * My Shifts is the fallback: a single-event .ics built right here
+ * from the shift data already on the page — same time rules as
+ * the feed (the shift's own zone as TZID, all-day when times are
+ * TBD) and no timezone label in any visible text. */
+async function setupCalendar() {
+  const panel = document.getElementById("calPanel");
+  if (!panel) return;
+  try {
+    const res = await TowerSync.mycal();
+    if (!res || !res.ok || !res.feedUrl) return;
+    panel.style.display = "";
+    const inp = document.getElementById("calLink");
+    inp.value = res.feedUrl;
+    document.getElementById("calCopy").onclick = async () => {
+      const msg = document.getElementById("calMsg");
+      try {
+        await navigator.clipboard.writeText(inp.value);
+        msg.textContent = "✓ Link copied.";
+        msg.style.color = "#7fc97f";
+      } catch (e) {
+        inp.select();
+        msg.textContent = "Link selected — copy it now.";
+        msg.style.color = "#b8b8b8";
+      }
+    };
+  } catch (e) { /* endpoint not redeployed yet — panel stays hidden */ }
+}
+
+function icsEscP(s) {
+  return String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n");
+}
+function icsFoldP(line) {
+  let out = "", rest = String(line);
+  while (rest.length > 75) { out += rest.slice(0, 72) + "\r\n "; rest = rest.slice(72); }
+  return out + rest;
+}
+function parseMinsP(str) {
+  const m = String(str || "").trim().match(/^(\d{1,2}):(\d{2})\s*([AP]M)?$/i);
+  if (!m) return null;
+  let h = Number(m[1]) % 12;
+  if (m[3] && m[3].toUpperCase() === "PM") h += 12;
+  return h * 60 + Number(m[2]);
+}
+function validTzP(tz) {
+  if (!tz) return false;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch (e) { return false; }
+}
+function downloadShiftIcs(s) {
+  const p2 = n => String(n).padStart(2, "0");
+  const d = shiftDate(s);
+  const ymd = dt => dt.getFullYear() + p2(dt.getMonth() + 1) + p2(dt.getDate());
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const sm = parseMinsP(s.start), em = parseMinsP(s.end);
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0",
+    "PRODID:-//Travel Event Staffing//Tessa Calendar//EN",
+    "BEGIN:VEVENT",
+    "UID:" + (s.shiftId || "shift") + "@traveleventstaffing.com",
+    "DTSTAMP:" + stamp,
+    "SUMMARY:" + icsEscP((s.event || "") + " — " + (s.job || ""))];
+  if (sm != null && em != null) {
+    const tz = validTzP(s.tz) ? s.tz : "America/New_York";
+    const hm = mins => p2(Math.floor(mins / 60)) + p2(mins % 60) + "00";
+    const endD = new Date(d.getTime());
+    if (em <= sm) endD.setDate(endD.getDate() + 1); // end at/before start = past midnight
+    lines.push("DTSTART;TZID=" + tz + ":" + ymd(d) + "T" + hm(sm));
+    lines.push("DTEND;TZID=" + tz + ":" + ymd(endD) + "T" + hm(em));
+  } else {
+    const next = new Date(d.getTime());
+    next.setDate(next.getDate() + 1);
+    lines.push("DTSTART;VALUE=DATE:" + ymd(d));
+    lines.push("DTEND;VALUE=DATE:" + ymd(next));
+  }
+  const addr = String(s.siteAddress || "").trim();
+  if (addr) lines.push("LOCATION:" + icsEscP(addr));
+  const desc = ["Event: " + (s.event || ""), "Job: " + (s.job || "")];
+  if (addr) desc.push("Address: " + addr);
+  lines.push("DESCRIPTION:" + icsEscP(desc.join("\n")));
+  lines.push("END:VEVENT", "END:VCALENDAR");
+  const blob = new Blob([lines.map(icsFoldP).join("\r\n") + "\r\n"], { type: "text/calendar" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = (String(s.event || "Shift").replace(/[\\/:*?"<>|]/g, "").trim() || "Shift") +
+    "-" + d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + ".ics";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 
 /* ---------- Time clock: clock in/out against my own shifts ----------
  * Location is stamped on each punch (with the staffer's permission) for

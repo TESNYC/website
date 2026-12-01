@@ -25,6 +25,13 @@
  *        Staff emergency alert (v0.46.0): any approved staffer; the
  *        endpoint emails Bismark immediately (fixed recipient, name
  *        from the Staff Logins record, text capped at 1000 chars).
+ *   GET  ?action=mycal&token=...         -> {ok:true, feedUrl}
+ *        Staff (V25): the caller's personal calendar subscribe
+ *        link; generates their Calendar Token (Staff Logins col K)
+ *        on first ask.
+ *   GET  ?action=calfeed&k=<token>       -> text/calendar (PUBLIC)
+ *        The token IS the credential (calendar apps cannot carry a
+ *        Firebase token); the feed holds ONLY that staffer's shifts.
  *   GET  ?action=myexpenses&token=...    -> the caller's submissions
  *   GET  ?action=pendingExpenses&token=  -> Pending submissions (admin)
  *        Sets today's Paid date and clears the yellow highlight on every
@@ -1224,6 +1231,164 @@ function addToShiftExpenses_(tab, shiftId, amount) {
   return now;
 }
 
+/* ---------- Personal calendar feeds (V25, Dec 1 2026) ----------
+ * A staffer subscribes ONCE to a personal calendar link and every
+ * shift of theirs appears in their phone's calendar (Apple /
+ * Google) automatically, updating as the schedule changes. The
+ * feed URL carries a per-staffer token (Staff Logins col K,
+ * "Calendar Token") — calendar apps cannot send a Firebase token,
+ * so the token IS the credential, the same design as the public
+ * board action. The feed only ever contains the matched staffer's
+ * own shifts (exact Last+First match on the 2026 tab), from 30
+ * days ago through 12 months ahead. Staff-facing text carries no
+ * timezone labels: times ride on the shift's own zone (col S) as
+ * an ICS TZID, so the staffer's calendar renders the job's local
+ * time. Shifts with TBD/blank times become all-day events. */
+
+function genCalToken_() {
+  // 24 chars from the same unambiguous alphabet as the temp
+  // passwords (no 0/O/1/l/I lookalikes) — long enough to be
+  // unguessable as a feed credential.
+  var chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  var tok = "";
+  for (var i = 0; i < 24; i++) tok += chars.charAt(Math.floor(Math.random() * chars.length));
+  return tok;
+}
+
+function calLoginsSheet_() {
+  // Staff Logins with the col K header ensured (set only when empty).
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Staff Logins");
+  if (!sh) return null;
+  if (!sh.getRange(1, 11).getValue()) sh.getRange(1, 11).setValue("Calendar Token");
+  return sh;
+}
+
+function calTokenFor_(email) {
+  // The caller's calendar token, generated + stored on first ask.
+  // Returns {token, last, first} or null when the email has no row.
+  var sh = calLoginsSheet_();
+  if (!sh) return null;
+  var vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) {
+    if (String(vals[i][0] || "").toLowerCase() === String(email).toLowerCase()) {
+      var tok = String(vals[i][10] || "").trim();
+      if (!tok) {
+        tok = genCalToken_();
+        sh.getRange(i + 1, 11).setValue(tok);
+        SpreadsheetApp.flush();
+      }
+      return { token: tok, last: String(vals[i][1] || ""), first: String(vals[i][2] || "") };
+    }
+  }
+  return null;
+}
+
+function staffByCalToken_(k) {
+  // Reverse lookup for the public feed: token -> the staffer.
+  var key = String(k || "").trim();
+  if (!key) return null;
+  var sh = calLoginsSheet_();
+  if (!sh) return null;
+  var vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) {
+    if (String(vals[i][10] || "").trim() === key) {
+      return { email: String(vals[i][0] || ""), last: String(vals[i][1] || ""), first: String(vals[i][2] || "") };
+    }
+  }
+  return null;
+}
+
+function parseTimeMins_(str) {
+  // "8:30 AM" -> minutes since midnight (null when unparseable).
+  var m = String(str || "").trim().match(/^(\d{1,2}):(\d{2})\s*([AP]M)?$/i);
+  if (!m) return null;
+  var h = Number(m[1]) % 12;
+  if (m[3] && m[3].toUpperCase() === "PM") h += 12;
+  return h * 60 + Number(m[2]);
+}
+
+function validTz_(tz) {
+  if (!tz) return false;
+  try { Utilities.formatDate(new Date(), String(tz), "yyyy"); return true; } catch (e) { return false; }
+}
+
+function icsEscape_(s) {
+  return String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n");
+}
+
+function icsFold_(line) {
+  // RFC 5545 basics: content lines fold at 75 octets with CRLF + a
+  // single space. Our text is near-ASCII; folding at 72 chars keeps
+  // even accented names under the octet limit.
+  var out = "", rest = String(line);
+  while (rest.length > 75) { out += rest.slice(0, 72) + "\r\n "; rest = rest.slice(72); }
+  return out + rest;
+}
+
+function icsP2_(n) { return (n < 10 ? "0" : "") + n; }
+function icsDateStr_(y, mo, d) { return y + icsP2_(mo) + icsP2_(d); } // mo is 1-based
+function icsTimeStr_(mins) { return icsP2_(Math.floor(mins / 60)) + icsP2_(mins % 60) + "00"; }
+
+function buildIcs_(who, shifts) {
+  var lines = ["BEGIN:VCALENDAR", "VERSION:2.0",
+    "PRODID:-//Travel Event Staffing//Tessa Calendar//EN",
+    "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "X-WR-CALNAME:" + icsEscape_("TES Shifts — " + (who.first + " " + who.last).trim())];
+  var stamp = Utilities.formatDate(new Date(), "Etc/UTC", "yyyyMMdd'T'HHmmss'Z'");
+  shifts.forEach(function (s) {
+    var mi = MONTHS.indexOf(s.month);
+    if (mi < 0) return;
+    lines.push("BEGIN:VEVENT");
+    lines.push("UID:" + (s.shiftId || ("tes-" + s.year + icsP2_(mi + 1) + icsP2_(s.day))) + "@traveleventstaffing.com");
+    lines.push("DTSTAMP:" + stamp);
+    lines.push("SUMMARY:" + icsEscape_((s.event || "") + " — " + (s.job || "")));
+    var sm = parseTimeMins_(s.start), em = parseTimeMins_(s.end);
+    if (sm != null && em != null) {
+      var tz = validTz_(s.tz) ? String(s.tz) : "America/New_York";
+      var endD = new Date(s.year, mi, s.day + (em <= sm ? 1 : 0)); // end at/before start = past midnight
+      lines.push("DTSTART;TZID=" + tz + ":" + icsDateStr_(s.year, mi + 1, s.day) + "T" + icsTimeStr_(sm));
+      lines.push("DTEND;TZID=" + tz + ":" + icsDateStr_(endD.getFullYear(), endD.getMonth() + 1, endD.getDate()) + "T" + icsTimeStr_(em));
+    } else {
+      // Times TBD: an all-day event on the shift's date.
+      var nextD = new Date(s.year, mi, s.day + 1);
+      lines.push("DTSTART;VALUE=DATE:" + icsDateStr_(s.year, mi + 1, s.day));
+      lines.push("DTEND;VALUE=DATE:" + icsDateStr_(nextD.getFullYear(), nextD.getMonth() + 1, nextD.getDate()));
+    }
+    var addr = String(s.siteAddress || "").trim();
+    if (addr) lines.push("LOCATION:" + icsEscape_(addr));
+    var desc = ["Event: " + (s.event || ""), "Job: " + (s.job || "")];
+    if (addr) desc.push("Address: " + addr);
+    lines.push("DESCRIPTION:" + icsEscape_(desc.join("\n")));
+    lines.push("END:VEVENT");
+  });
+  lines.push("END:VCALENDAR");
+  return lines.map(icsFold_).join("\r\n") + "\r\n";
+}
+
+function calFeed_(k) {
+  var who = staffByCalToken_(k);
+  if (!who) {
+    return ContentService.createTextOutput("Calendar feed not found.").setMimeType(ContentService.MimeType.TEXT);
+  }
+  var mine = readShiftsCached_("2026").filter(function (s) {
+    return s.last.toLowerCase() === who.last.toLowerCase() && s.first.toLowerCase() === who.first.toLowerCase();
+  });
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var lo = new Date(today.getTime() - 30 * 86400000);
+  var hi = new Date(today.getTime()); hi.setMonth(hi.getMonth() + 12);
+  mine = mine.filter(function (s) {
+    var mi = MONTHS.indexOf(s.month);
+    if (mi < 0) return false;
+    var d = new Date(s.year, mi, s.day);
+    return d >= lo && d <= hi;
+  });
+  mine.sort(function (a, b) {
+    return new Date(a.year, MONTHS.indexOf(a.month), a.day) - new Date(b.year, MONTHS.indexOf(b.month), b.day);
+  });
+  return ContentService.createTextOutput(buildIcs_(who, mine)).setMimeType(ContentService.MimeType.ICAL);
+}
+
 function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
@@ -1231,6 +1396,11 @@ function doGet(e) {
     // with no login — it returns ONLY the unstamped trips (passenger
     // names already shared with the client for the event), nothing else.
     if (p.action === "board") return json_(boardView_());
+    // PUBLIC: a staffer's personal calendar feed (V25). Calendar
+    // apps poll this with no login — the k token (Staff Logins
+    // col K) IS the credential, and the feed holds ONLY that
+    // staffer's own shifts.
+    if (p.action === "calfeed") return calFeed_(p.k);
     var email = verify_(p.token);
     if (!email) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });
     if (p.action === "myshifts") {
@@ -1285,6 +1455,18 @@ function doGet(e) {
           flight: r.flight, driver: r.driver, greeter: r.greeter, status: r.status, role: roleT });
       });
       return json_(tripsT);
+    }
+    if (p.action === "mycal") {
+      // Personal calendar feed (V25): the caller's subscribe link.
+      // Approved staff only (the same gate as myshifts); the token
+      // is generated + stored in Staff Logins col K on first ask.
+      if (ADMIN_EMAILS.indexOf(email) >= 0) return json_({ ok: false, admin: true });
+      var recCal = staffRecordFor_(email);
+      if (!recCal) return json_({ ok: false, linked: false });
+      if (String(recCal.status).toLowerCase() !== "approved") return json_({ ok: false, linked: true, approved: false });
+      var calTok = calTokenFor_(email);
+      if (!calTok) return json_({ ok: false, linked: false });
+      return json_({ ok: true, feedUrl: ScriptApp.getService().getUrl() + "?action=calfeed&k=" + encodeURIComponent(calTok.token) });
     }
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
     if (p.action === "pendingExpenses") {

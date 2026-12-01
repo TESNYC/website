@@ -95,6 +95,19 @@
     </table></div>
   </div>
 
+  <div class="panel" id="calPanel" style="display:none">
+    <h2>📅 Your Calendar</h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Subscribe once with your personal link and your shifts appear in your calendar automatically — and update when times change.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <input id="calLink" readonly style="flex:1;min-width:220px" value="">
+      <button type="button" id="calCopy">Copy link</button>
+    </div>
+    <p id="calMsg" style="margin-top:8px"></p>
+    <p style="color:#b8b8b8;margin-top:10px"><strong style="color:#e8e8e8">iPhone:</strong> Settings → Calendar → Accounts → Add Account → Other → Add Subscribed Calendar, paste the link.<br>
+    <strong style="color:#e8e8e8">Google Calendar:</strong> Other calendars → + → From URL, paste the link.</p>
+    <p style="color:#b8b8b8;margin-top:8px">Your shifts appear automatically and update when times change. Anyone with this link can see your shifts — keep it private.</p>
+  </div>
+
   <div class="panel" id="clockPanel" style="display:none">
     <h2>⏱ Clock In / Out</h2>
     <p style="color:#b8b8b8;margin-bottom:12px">Clock in when you start your shift and out when you finish. Your location is stamped on each punch for Bismark's review. He approves your hours — approved hours become what you're owed.</p>
@@ -148,10 +161,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true;</script>
-<script src="../tower/sync.js?v=223"></script>
+<script src="../tower/sync.js?v=224"></script>
 <script src="../tower/auth.js?v=210"></script>
 <script src="../tower/messaging.js?v=5"></script>
-<script src="portal.js?v=219"></script>
+<script src="portal.js?v=220"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>
