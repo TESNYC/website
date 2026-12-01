@@ -908,7 +908,7 @@ function esc(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replac
 async function staffDirectory(){
   if (DIRECTORY) return DIRECTORY;
   const rows = await TowerSync.loadStaffLogins();
-  DIRECTORY = (rows || []).filter(r => r.email).map(r => ({ email: String(r.email).trim(), name: ((r.first || "") + " " + (r.last || "")).trim(), last: r.last || "", first: r.first || "", zone: r.zone || "" }));
+  DIRECTORY = (rows || []).filter(r => r.email).map(r => ({ email: String(r.email).trim(), name: ((r.first || "") + " " + (r.last || "")).trim(), last: r.last || "", first: r.first || "", zone: r.zone || "", core: !!r.core }));
   return DIRECTORY;
 }
 function shiftSummaryLine(s){
@@ -1164,7 +1164,13 @@ async function openEventChat(g, byName){
  * shift through the normal saveShift path — green/scheduled like
  * any new shift — and fires the usual "You've been scheduled"
  * alert. The offer doc's `assigned` array tracks who has been
- * assigned so nobody gets the same shift twice. */
+ * assigned so nobody gets the same shift twice.
+ * v0.49.0 adds core-first rounds: with "Core staff first" on, a
+ * group offer goes to the audience's core staff only (tier 1,
+ * flagged in the Staff Logins sheet's Core column); "Blast to
+ * everyone else" on the offer widens it to the full audience
+ * (tier 2). The portal needs no change — its offers watcher keys
+ * on `targets`, so non-core staff never see a tier-1 offer. */
 let offersLoaded = false, OFFERS = [], OFFER_RESP = {}, OFFER_UNSUBS = {}, OFFER_OPEN = new Set(), OFFER_MSG = {};
 const OFFER_CITY_TZ = { "Los Angeles": "America/Los_Angeles", "San Francisco": "America/Los_Angeles", "Puerto Rico": "America/Puerto_Rico" };
 async function initOffers(){
@@ -1175,10 +1181,15 @@ async function initOffers(){
   const zones = [...new Set(dir.flatMap(r => String(r.zone || "").split(",").map(z => z.trim()).filter(Boolean)))].sort();
   document.getElementById("offZone").innerHTML = zones.length ? zones.map(z => `<option>${esc(z)}</option>`).join("") : '<option value="">(no zones set yet)</option>';
   const aud = document.getElementById("offAudience");
-  aud.addEventListener("change", () => {
+  const syncOfferAudience_ = () => {
     document.getElementById("offZoneWrap").style.display = aud.value === "zone" ? "" : "none";
     document.getElementById("offPersonWrap").style.display = aud.value === "person" ? "" : "none";
-  });
+    // "Core staff first" only makes sense for a group audience —
+    // a one-person offer already names its only recipient.
+    document.getElementById("offCoreWrap").style.display = aud.value === "person" ? "none" : "";
+  };
+  aud.addEventListener("change", syncOfferAudience_);
+  syncOfferAudience_();
   document.getElementById("offSend").addEventListener("click", sendOffer);
   document.getElementById("offersList").addEventListener("click", onOfferListClick);
   TessaMsg.watchAllOffers(rows => {
@@ -1189,6 +1200,18 @@ async function initOffers(){
     renderOffers();
   });
 }
+/* The staff-facing offer message text — built from the offer doc
+ * fields so the initial send and a later core-first blast read
+ * exactly the same. Plain local times, no time-zone labels. */
+function offerMessageBody_(o){
+  const timeLine = (o.startText === "TBD" && o.endText === "TBD") ? "Time TBD" : o.startText + " – " + o.endText;
+  let body = o.event + "\n" + o.dateLabel + " · " + timeLine + "\nJob: " + o.job + (o.city ? " · " + o.city : "");
+  if (o.rate != null) body += "\nRate: $" + o.rate + "/hr";
+  if (o.address) body += "\n📍 " + o.address;
+  if (o.notes) body += "\n" + o.notes;
+  body += "\n\nOpen your portal to Accept or Decline.";
+  return body;
+}
 async function sendOffer(){
   const status = document.getElementById("offStatus");
   const event = document.getElementById("offEvent").value.trim();
@@ -1197,15 +1220,31 @@ async function sendOffer(){
   if (!event || !dateISO || !job) { status.textContent = "Add an event, a date, and a job first."; status.style.color = "#e06c5c"; return; }
   const dir = await staffDirectory();
   const mode = document.getElementById("offAudience").value;
-  let recips = [], label = "", zoneVal = "";
-  if (mode === "all") { recips = dir; label = "All staff"; }
+  let audience = [], label = "", zoneVal = "";
+  if (mode === "all") { audience = dir; label = "All staff"; }
   else if (mode === "zone") {
     zoneVal = document.getElementById("offZone").value;
-    recips = zoneVal ? dir.filter(r => String(r.zone || "").split(",").map(x => x.trim().toLowerCase()).includes(zoneVal.toLowerCase())) : [];
+    audience = zoneVal ? dir.filter(r => String(r.zone || "").split(",").map(x => x.trim().toLowerCase()).includes(zoneVal.toLowerCase())) : [];
     label = zoneVal + " zone";
   }
-  else { const em = document.getElementById("offPerson").value; recips = dir.filter(r => r.email === em); label = recips.length ? recips[0].name : ""; }
-  if (!recips.length) { status.textContent = "No recipients found for that audience."; status.style.color = "#e06c5c"; return; }
+  else { const em = document.getElementById("offPerson").value; audience = dir.filter(r => r.email === em); label = audience.length ? audience[0].name : ""; }
+  if (!audience.length) { status.textContent = "No recipients found for that audience."; status.style.color = "#e06c5c"; return; }
+  /* Core-first (v0.49.0): with the toggle on, a group offer goes
+   * to the audience's core staff only (tier 1); Bismark can blast
+   * it to everyone else later from the offers list. The flags come
+   * from the Staff Logins sheet's Core column via the endpoint —
+   * until that deploy lands nobody reads as core, so a core-first
+   * send lands on this guard, by design. */
+  const coreFirst = mode !== "person" && document.getElementById("offCoreFirst").checked;
+  let recips = audience;
+  if (coreFirst) {
+    recips = audience.filter(r => r.core);
+    if (!recips.length) {
+      status.textContent = "No core staff in this group yet — mark them in the Staff Logins sheet (Core column), or turn off 'Core staff first'.";
+      status.style.color = "#e06c5c";
+      return;
+    }
+  }
   const city = document.getElementById("offCity").value;
   const startText = document.getElementById("offStart").value.trim() || "TBD";
   const endText = document.getElementById("offEnd").value.trim() || "TBD";
@@ -1221,17 +1260,14 @@ async function sendOffer(){
   const data = { event, dateISO, dateLabel, startText, endText, job, city,
     zone: mode === "zone" ? zoneVal : city, rate, spots, address, notes,
     targets: recips.map(r => r.email), targetNames, audienceLabel: label,
+    audienceMode: mode, audienceZone: mode === "zone" ? zoneVal : "",
+    coreFirst, tier: coreFirst ? 1 : 2,
     status: "open", assigned: [], createdBy: "bismark@traveleventstaffing.com" };
   const btn = document.getElementById("offSend");
   btn.disabled = true; status.textContent = "Sending…"; status.style.color = "#b8b8b8";
   try {
     const offerId = await TessaMsg.createOffer(data);
-    const timeLine = (startText === "TBD" && endText === "TBD") ? "Time TBD" : startText + " – " + endText;
-    let body = event + "\n" + dateLabel + " · " + timeLine + "\nJob: " + job + (city ? " · " + city : "");
-    if (rate != null) body += "\nRate: $" + rate + "/hr";
-    if (address) body += "\n📍 " + address;
-    if (notes) body += "\n" + notes;
-    body += "\n\nOpen your portal to Accept or Decline.";
+    const body = offerMessageBody_(data);
     const res = await TessaMsg.send({ recipients: recips, kind: "offer", title: "New job offer — " + event, body, event, offerId, audienceLabel: label });
     status.textContent = "Offer sent to " + res.inboxed + " inboxes" + (res.emailed ? " + " + res.emailed + " emails" : "") + ".";
     status.style.color = "#7fc97f";
@@ -1253,9 +1289,10 @@ function renderOffers(){
     const waiting = (o.targets || []).filter(em => !answered.has(String(em).toLowerCase()));
     const assigned = new Set((o.assigned || []).map(e => String(e).toLowerCase()));
     const nameOf = em => (o.targetNames && o.targetNames[em]) || em;
+    const tierBadge = o.coreFirst ? ((o.tier || 1) === 1 ? ' · <span style="color:var(--gold-light)">Core round</span>' : ' · <span style="color:var(--gold-light)">Blasted to all</span>') : "";
     let html = `<div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px">
       <div class="offer-head" data-id="${o.id}" style="cursor:pointer">
-        <strong>${esc(o.event || "")}</strong> <span style="color:#b8b8b8">${esc(o.dateLabel || o.dateISO || "")} · ${esc(o.job || "")}${o.city ? " · " + esc(o.city) : ""} → ${esc(o.audienceLabel || "")} · ${o.spots || 1} spot${(o.spots || 1) === 1 ? "" : "s"} · ${o.status === "closed" ? "closed" : "open"}</span>
+        <strong>${esc(o.event || "")}</strong> <span style="color:#b8b8b8">${esc(o.dateLabel || o.dateISO || "")} · ${esc(o.job || "")}${o.city ? " · " + esc(o.city) : ""} → ${esc(o.audienceLabel || "")} · ${o.spots || 1} spot${(o.spots || 1) === 1 ? "" : "s"} · ${o.status === "closed" ? "closed" : "open"}${tierBadge}</span>
         <div style="color:#b8b8b8;margin-top:4px">✓ ${acc.length} accepted · ✗ ${dec.length} declined · … ${waiting.length} waiting</div>
       </div>`;
     if (OFFER_OPEN.has(o.id)) {
@@ -1269,7 +1306,11 @@ function renderOffers(){
       if (dec.length) html += dec.map(r => `<div><span style="color:#e06c5c">✗ Declined</span> <strong>${esc(r.name || nameOf(r.email))}</strong></div>`).join("");
       if (waiting.length) html += `<div style="color:#b8b8b8">Waiting on: ${waiting.map(nameOf).map(esc).join(", ")}</div>`;
       if (OFFER_MSG[o.id]) html += `<div style="color:${OFFER_MSG[o.id].indexOf("✓") === 0 ? "#7fc97f" : "#e06c5c"}">${esc(OFFER_MSG[o.id])}</div>`;
-      if (o.status !== "closed") html += `<div><button type="button" class="small ghost offer-close" data-offer="${o.id}">Close offer</button></div>`;
+      if (o.status !== "closed") {
+        html += "<div>";
+        if (o.coreFirst && (o.tier || 1) === 1) html += `<button type="button" class="small offer-blast" data-offer="${o.id}">Blast to everyone else</button> `;
+        html += `<button type="button" class="small ghost offer-close" data-offer="${o.id}">Close offer</button></div>`;
+      }
       html += "</div>";
     }
     return html + "</div>";
@@ -1285,6 +1326,20 @@ async function onOfferListClick(ev){
   }
   const assignBtn = ev.target.closest(".offer-assign");
   if (assignBtn) { assignFromOffer_(assignBtn); return; }
+  const blastBtn = ev.target.closest(".offer-blast");
+  if (blastBtn) {
+    // Two-tap, same pattern as Close offer: first tap arms.
+    if (!blastBtn.dataset.armed) {
+      blastBtn.dataset.armed = "1";
+      const orig = blastBtn.textContent;
+      blastBtn.textContent = "Tap again to blast";
+      setTimeout(() => { if (blastBtn.isConnected) { delete blastBtn.dataset.armed; blastBtn.textContent = orig; } }, 6000);
+      return;
+    }
+    delete blastBtn.dataset.armed;
+    blastOffer_(blastBtn);
+    return;
+  }
   const closeBtn = ev.target.closest(".offer-close");
   if (closeBtn) {
     // Two-tap, same as Mark paid / expense review: first tap arms.
@@ -1299,6 +1354,42 @@ async function onOfferListClick(ev){
     try { await TessaMsg.closeOffer(closeBtn.dataset.offer); }
     catch (e) { closeBtn.disabled = false; delete closeBtn.dataset.armed; closeBtn.textContent = "Close offer"; }
   }
+}
+/* Core-first blast (v0.49.0): widen a tier-1 offer to its full
+ * audience. The audience is recomputed from the CURRENT directory
+ * (zone membership and the roster may have changed since the core
+ * round), anyone already targeted is skipped, the doc's targets
+ * widen FIRST (so the new people's portals can show the offer),
+ * and only the new people get the inbox message. */
+async function blastOffer_(btn){
+  const offer = OFFERS.find(o => o.id === btn.dataset.offer);
+  if (!offer || !offer.coreFirst || (offer.tier || 1) !== 1) return;
+  btn.disabled = true; btn.textContent = "Blasting…";
+  try {
+    const dir = await staffDirectory();
+    let full = [];
+    if (offer.audienceMode === "all") full = dir;
+    else if (offer.audienceMode === "zone") {
+      const z = String(offer.audienceZone || "").toLowerCase();
+      full = z ? dir.filter(r => String(r.zone || "").split(",").map(x => x.trim().toLowerCase()).includes(z)) : [];
+    }
+    const have = new Set((offer.targets || []).map(e => String(e).toLowerCase()));
+    const fresh = full.filter(r => !have.has(String(r.email).toLowerCase()));
+    const targets = (offer.targets || []).slice();
+    const targetNames = Object.assign({}, offer.targetNames || {});
+    fresh.forEach(r => { targets.push(r.email); targetNames[r.email] = r.name; });
+    await TessaMsg.blastOffer(offer.id, targets, targetNames);
+    if (fresh.length) {
+      await TessaMsg.send({ recipients: fresh, kind: "offer", title: "New job offer — " + offer.event,
+        body: offerMessageBody_(offer), event: offer.event, offerId: offer.id, audienceLabel: offer.audienceLabel });
+    }
+    OFFER_MSG[offer.id] = fresh.length
+      ? "✓ Blasted to " + fresh.length + " more staff."
+      : "✓ Blasted — everyone in this group already had the offer.";
+  } catch (e) {
+    OFFER_MSG[offer.id] = "Blast failed: " + e.message;
+  }
+  renderOffers();
 }
 function offerParseMins_(str){
   const m = String(str || "").trim().match(/^(\d{1,2}):(\d{2})\s*([AP]M)?$/i);

@@ -218,6 +218,14 @@ window.TessaMsg = (() => {
   async function setOfferAssigned(offerId, assigned){
     await init().collection("jobOffers").doc(offerId).update({ assigned: assigned || [] });
   }
+  /* Core-first blast (v0.49.0): the Tower computes the widened
+   * audience, then this writes the merged targets/targetNames and
+   * moves the offer to tier 2 in one update. The Tower sends the
+   * offer inbox message to just the newly added people itself. */
+  async function blastOffer(offerId, targets, targetNames){
+    await init().collection("jobOffers").doc(offerId)
+      .update({ targets: targets || [], targetNames: targetNames || {}, tier: 2 });
+  }
 
   const VAPID_PUBLIC = "BJMRR9R39EYkS049jLGCsx4IBueOF7eYACskLYQL0HJe5fUE-h02CrUDkHM6diPTPkDEjusIDyPOhdTRmOO-kyI";
   function urlB64ToUint8_(s){
@@ -244,6 +252,6 @@ window.TessaMsg = (() => {
            chatIdFor, ensureChat, watchMyChats, watchPosts, post, when,
            dmChatIdFor, ensureDmChat,
            createOffer, watchAllOffers, watchOffersFor, watchOfferResponses,
-           watchMyOfferResponse, respondToOffer, closeOffer, setOfferAssigned,
+           watchMyOfferResponse, respondToOffer, closeOffer, setOfferAssigned, blastOffer,
            currentPush, enablePush };
 })();

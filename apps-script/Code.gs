@@ -1524,10 +1524,16 @@ function doGet(e) {
       var shL = ssL.getSheetByName("Staff Logins");
       var outL = [];
       if (shL) {
+        // Column L "Core" (v0.49.0): Bismark flags his core staff
+        // "Yes" here; job offers go to them first when an offer is
+        // core-first. Header set only when empty, same pattern as
+        // the col K Calendar Token header. Nobody is flagged by
+        // code — Bismark fills the column himself.
+        if (!shL.getRange(1, 12).getValue()) shL.getRange(1, 12).setValue("Core");
         var vL = shL.getDataRange().getValues();
         for (var j = 1; j < vL.length; j++) {
           if (!vL[j][0] && !vL[j][1] && !vL[j][2]) continue;
-          outL.push({ email: String(vL[j][0] || ""), last: String(vL[j][1] || ""), first: String(vL[j][2] || ""), role: String(vL[j][3] || "staff"), status: String(vL[j][4] || ""), mustReset: String(vL[j][5] || ""), zone: String(vL[j][7] || "") });
+          outL.push({ email: String(vL[j][0] || ""), last: String(vL[j][1] || ""), first: String(vL[j][2] || ""), role: String(vL[j][3] || "staff"), status: String(vL[j][4] || ""), mustReset: String(vL[j][5] || ""), zone: String(vL[j][7] || ""), core: String(vL[j][11] || "").trim().toLowerCase() === "yes" });
         }
       }
       return json_(outL);

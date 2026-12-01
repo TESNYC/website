@@ -620,3 +620,28 @@ Phase 3's last step. Until now Bismark could message staff but had no structured
 - `node --check` PASS: messaging.js, tower.js, portal.js.
 - firestore.rules re-read after the edit: the jobOffers block is the only change; braces/structure intact; all other collections byte-identical.
 - NOT done (parent's steps): **publish firestore.rules** (Firebase console) — required before offers are used; a live round-trip test (post an offer to Paul → Accept in his portal → Assign in the Tower → green shift on the schedule).
+
+## RELEASE v0.49.0 — Job Offers: core-staff priority rounds (Dec 1, 2026)
+
+Bismark's rule for offers (Dec 1): **core staff get first shot at every open job; only afterwards can he blast the same offer to the wider staff.** v0.49.0 adds that two-round flow on top of Step C — no new collections, no portal changes.
+
+### The Core flag (sheet + endpoint)
+- **Staff Logins col L = "Core."** The endpoint's `staffLogins` action ensures the header (set only when L1 is empty — the same pattern as the col K "Calendar Token" header) and returns a **`core` boolean** per staffer: true when the cell reads "Yes" (trimmed, case-insensitive). **Nobody is flagged by code** — the column ships empty and Bismark fills it himself; the flags take effect whenever he marks them.
+- ⚠️ **This endpoint change rides the pending bundled endpoint deploy** (with V24/V25 + staffAlert). Until it lands, the deployed `staffLogins` returns no `core` field, `staffDirectory()` reads everyone as non-core, and a core-first send hits the empty-core guard below — **by design**: no offer can accidentally go to the wrong round while the flags aren't readable yet.
+
+### Tower client
+- `staffDirectory()` entries gain `core` (from the endpoint row, defaulting false when the field is absent).
+- **Create form:** a **"Core staff first"** checkbox (`offCoreFirst`), default ON, shown only for the Zone and All-staff audiences (hidden for One person — a named recipient needs no rounds). With it ON, the initial targets are the audience's core members only; if that set is empty the send is blocked with a plain inline message: *"No core staff in this group yet — mark them in the Staff Logins sheet (Core column), or turn off 'Core staff first'."* With it OFF, offers behave exactly as in v0.48.0.
+- **Offer doc gains:** `audienceMode` ("zone" | "person" | "all"), `audienceZone` (the zone string, or ""), `coreFirst` (bool), `tier` (1 for a core-first offer, 2 otherwise).
+- **Blast expansion:** an open tier-1 core-first offer shows a two-tap **"Blast to everyone else"** button in its expanded view (same arm-then-confirm pattern as Close offer). On confirm, the full audience is recomputed from the **current** directory (zone → that zone's members; all → everyone — roster/zone changes since the core round are picked up), anyone already in `targets` is skipped, the doc's `targets`/`targetNames` are widened and `tier` set to 2 via the new `TessaMsg.blastOffer()` helper (one update, following the `setOfferAssigned` style), and **only the newly added people** get the offer inbox message (same kind "offer", same offerId, same title/body — the body builder is now shared: `offerMessageBody_`). The result reports inline ("✓ Blasted to N more staff", or that everyone already had it). The button disappears at tier 2.
+- **Badges:** the offers list head shows **"Core round"** at tier 1 and **"Blasted to all"** at tier 2 for core-first offers; non-core-first offers (and pre-v0.49 offers, which carry no tier fields) show nothing extra.
+
+### Portal — no change, verified
+- The portal's offers watcher is `watchOffersFor(email)` = `where("targets", "array-contains", email)`, so a tier-1 offer simply never reaches a non-core staffer's portal (and the v0.48.0 rules block reads the same way) until the blast appends them to `targets`. No tier wording was added to the staff-facing cards. portal.js untouched; portal/index.html only takes the messaging.js stamp bump.
+
+### Stamps
+- messaging.js ?v=7 (tower/index + portal), tower.js ?v=229. sync.js UNCHANGED — `loadStaffLogins` passes endpoint rows through, so `core` flows once the endpoint deploy lands. sw.js UNCHANGED (shell list unchanged, cache stays tes-app-v9). Public pages untouched.
+
+### Verification (local)
+- `node --check` PASS: tower.js, messaging.js, Code.gs (checked via a .js copy — node rejects the .gs extension itself, not the syntax).
+- NOT done (parent's steps, unchanged from v0.48.0): **publish firestore.rules** before offers are used; the bundled endpoint deploy (which makes Core flags readable); a live round-trip test of a core-first offer (flag 2+ staff core → core round → blast → assign).
