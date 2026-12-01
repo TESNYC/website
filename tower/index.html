@@ -155,6 +155,33 @@
   </div>
 
   <div class="panel">
+    <h2>💸 Vendor Pay <span id="venCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">What we owe outside vendors — transportation, rentals, suppliers. Unpaid rows show yellow, like payroll. Test run: add a vendor below; it saves to the Vendor Pay tab in Master Hours.</p>
+    <form class="shift" id="venForm">
+      <label>Vendor <input name="vendor" required placeholder="e.g. CharterUP"></label>
+      <label>Event <input name="event" placeholder="e.g. NYU in LA"></label>
+      <label>Amount ($) <input name="amount" type="number" step="0.01" min="0" required></label>
+      <label>Due date <input name="dueDate" type="date"></label>
+      <label>Note <input name="note" placeholder="optional"></label>
+      <div style="display:flex;gap:8px;align-items:end"><button type="submit" id="venSubmit">Add Vendor Payment</button></div>
+    </form>
+    <p id="venMsg" style="margin-top:10px"></p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Vendor</th><th>Event</th><th>Amount</th><th>Due</th><th>Paid</th><th>Note</th><th></th></tr></thead>
+      <tbody id="venBody"><tr><td colspan="7">Loading…</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <div class="panel">
+    <h2>📥 Invoices Due to Us <span id="invDueCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Open client invoices, seeded from the daily invoice check. When a client pays, tap Mark paid — your word stays the source for paid status.</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Invoice</th><th>Client</th><th>Sent</th><th>Amount</th><th>Days Out</th><th>Status</th><th>Note</th><th></th></tr></thead>
+      <tbody id="invDueBody"><tr><td colspan="8">Loading…</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <div class="panel">
     <h2>💬 Messages <span id="msgCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">One send, two deliveries: every message lands in the staffer's portal inbox; staff without the app also get it by email. Shift alerts (new shift, changed time/address) go out on their own when you save a shift.</p>
     <div class="controls">
@@ -205,9 +232,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=215"></script>
+<script src="sync.js?v=216"></script>
 <script src="messaging.js?v=3"></script>
-<script src="tower.js?v=219"></script>
+<script src="tower.js?v=220"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

@@ -40,6 +40,8 @@ window.towerOnAuth = function(user){
   if (SYNC.mode === "live" && user && !dataLoaded) loadData();
   if (SYNC.mode === "live" && user && !expLoaded) { expLoaded = true; loadExpenses(); }
   if (SYNC.mode === "live" && user && !docLoaded) { docLoaded = true; loadDocuments(); }
+  if (SYNC.mode === "live" && user && !venLoaded) { venLoaded = true; loadVendors(); }
+  if (SYNC.mode === "live" && user && !invLoaded) { invLoaded = true; loadInvoicesDue(); }
   if (SYNC.mode === "live" && user && !clkLoaded) { clkLoaded = true; loadClocks(); }
   if (SYNC.mode === "live" && user && !msgLoaded) { msgLoaded = true; initMessaging(); }
   if (SYNC.mode === "live" && user && !chatLoaded) { chatLoaded = true; initChats(); }
@@ -293,6 +295,90 @@ async function loadDocuments(){
     body.innerHTML = '<tr><td colspan="5">Could not load documents: ' + e.message + '</td></tr>';
   }
 }
+
+/* ---------- Money trackers: Vendor Pay + Invoices Due (test run) ---------- */
+let venLoaded = false, invLoaded = false;
+
+async function loadVendors(){
+  const body = document.getElementById("venBody");
+  if (!body) return;
+  try {
+    const rows = await TowerSync.loadVendorPay();
+    const open = rows.filter(r => !r.paidDate);
+    const openTotal = open.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+    document.getElementById("venCount").textContent = rows.length
+      ? "(" + open.length + " unpaid — " + money(openTotal) + " owed)" : "";
+    body.innerHTML = rows.length ? rows.map(r =>
+      `<tr${r.paidDate ? "" : ' style="background:rgba(247,213,123,.08)"'}><td><strong>${r.vendor}</strong></td><td>${r.event || ""}</td>` +
+      `<td>${money(r.amount)}</td><td>${r.dueDate || "—"}</td><td>${r.paidDate || "—"}</td><td>${r.note || ""}</td>` +
+      `<td>${r.paidDate ? "" : '<button class="ghost ven-paid" data-row="' + r.row + '">Mark paid</button>'}</td></tr>`).join("")
+      : '<tr><td colspan="7" style="color:#b8b8b8">No vendor payments tracked yet — add the first one above.</td></tr>';
+  } catch(e) {
+    body.innerHTML = '<tr><td colspan="7">Could not load vendor pay: ' + e.message + '</td></tr>';
+  }
+}
+
+const venFormEl = document.getElementById("venForm");
+if (venFormEl) venFormEl.addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target, msg = document.getElementById("venMsg"), btn = document.getElementById("venSubmit");
+  btn.disabled = true; msg.textContent = "Saving…"; msg.style.color = "#b8b8b8";
+  try {
+    await TowerSync.saveVendor({ vendor: f.vendor.value.trim(), event: f.event.value.trim(),
+      amount: f.amount.value, dueDate: f.dueDate.value, note: f.note.value.trim() });
+    msg.textContent = "✓ Saved — " + f.vendor.value.trim() + " is on the Vendor Pay list.";
+    msg.style.color = "#7fc97f";
+    f.reset();
+    loadVendors();
+  } catch(e) {
+    msg.textContent = "Could not save: " + e.message;
+    msg.style.color = "var(--red)";
+  }
+  btn.disabled = false;
+});
+
+const venBodyEl = document.getElementById("venBody");
+if (venBodyEl) venBodyEl.addEventListener("click", async ev => {
+  const btn = ev.target.closest(".ven-paid");
+  if (!btn) return;
+  if (!btn.dataset.armed) { btn.dataset.armed = "1"; btn.textContent = "Tap again to confirm"; return; }
+  btn.disabled = true; btn.textContent = "Marking…";
+  try { await TowerSync.markVendorPaid(Number(btn.dataset.row)); loadVendors(); }
+  catch(e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = "Mark paid"; alert("Could not mark paid: " + e.message); }
+});
+
+async function loadInvoicesDue(){
+  const body = document.getElementById("invDueBody");
+  if (!body) return;
+  try {
+    const rows = await TowerSync.loadInvoicesDue();
+    const open = rows.filter(r => String(r.status).toLowerCase() !== "paid");
+    const openTotal = open.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+    document.getElementById("invDueCount").textContent = rows.length
+      ? "(" + open.length + " open — " + money(openTotal) + " due to us)" : "";
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    body.innerHTML = rows.length ? rows.map(r => {
+      const paid = String(r.status).toLowerCase() === "paid";
+      const days = r.sent ? Math.max(0, Math.round((today - new Date(r.sent + "T00:00:00")) / 86400000)) : "";
+      return `<tr${paid ? ' style="opacity:.55"' : ""}><td><strong>${r.invoice}</strong></td><td>${r.client}</td><td>${r.sent || "—"}</td>` +
+        `<td>${money(r.amount)}</td><td>${paid ? "—" : days}</td><td>${r.status}</td><td>${r.note || ""}</td>` +
+        `<td>${paid ? "" : '<button class="ghost inv-paid" data-row="' + r.row + '">Mark paid</button>'}</td></tr>`;
+    }).join("")
+      : '<tr><td colspan="8" style="color:#b8b8b8">No invoices on the tracker yet.</td></tr>';
+  } catch(e) {
+    body.innerHTML = '<tr><td colspan="8">Could not load invoices due: ' + e.message + '</td></tr>';
+  }
+}
+
+const invDueBodyEl = document.getElementById("invDueBody");
+if (invDueBodyEl) invDueBodyEl.addEventListener("click", async ev => {
+  const btn = ev.target.closest(".inv-paid");
+  if (!btn) return;
+  if (!btn.dataset.armed) { btn.dataset.armed = "1"; btn.textContent = "Tap again to confirm"; return; }
+  btn.disabled = true; btn.textContent = "Marking…";
+  try { await TowerSync.markInvoicePaid(Number(btn.dataset.row)); loadInvoicesDue(); }
+  catch(e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = "Mark paid"; alert("Could not mark paid: " + e.message); }
+});
 
 /* ---------- Time clock review: staff punches waiting on approval ---------- */
 let clkLoaded = false;

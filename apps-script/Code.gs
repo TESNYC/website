@@ -483,6 +483,56 @@ function staffDocsFolder_(last, first) {
   return child_(child_(tessaRoot_(), "Staff Documents"), person);
 }
 
+/* ---------- Money trackers: Vendor Pay + Invoices Due ----------
+ * Two tabs in Master Hours, created on first use. Vendor Pay = what
+ * we owe outside vendors. Invoices Due = what clients owe us, seeded
+ * from the daily invoice check (the check stays the source for new
+ * invoices; this tab is the Tower's working copy). */
+
+function vendorSheet_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Vendor Pay");
+  if (!sh) {
+    sh = ss.insertSheet("Vendor Pay");
+    sh.getRange(1, 1, 1, 6).setValues([["Vendor", "Event", "Amount", "Due Date", "Paid Date", "Note"]]);
+  }
+  return sh;
+}
+
+function readVendors_() {
+  var vals = vendorSheet_().getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < vals.length; i++) {
+    var r = vals[i];
+    if (!r[0] && !r[2]) continue;
+    out.push({ row: i + 1, vendor: String(r[0] || ""), event: String(r[1] || ""), amount: num_(r[2]),
+      dueDate: fmtDate_(r[3]), paidDate: fmtDate_(r[4]), note: String(r[5] || "") });
+  }
+  return out;
+}
+
+function invoiceSheet_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Invoices Due");
+  if (!sh) {
+    sh = ss.insertSheet("Invoices Due");
+    sh.getRange(1, 1, 1, 6).setValues([["Invoice", "Client", "Sent", "Amount", "Status", "Note"]]);
+  }
+  return sh;
+}
+
+function readInvoicesDue_() {
+  var vals = invoiceSheet_().getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < vals.length; i++) {
+    var r = vals[i];
+    if (!r[0] && !r[3]) continue;
+    out.push({ row: i + 1, invoice: String(r[0] || ""), client: String(r[1] || ""), sent: fmtDate_(r[2]),
+      amount: num_(r[3]), status: String(r[4] || "Open"), note: String(r[5] || "") });
+  }
+  return out;
+}
+
 function findShiftRowById_(sh, shiftId) {
   var lastRow = sh.getLastRow();
   if (lastRow < 2) return 0;
@@ -569,6 +619,8 @@ function doGet(e) {
       allDocs.reverse();
       return json_(allDocs.slice(0, 200));
     }
+    if (p.action === "vendorPay") return json_(readVendors_());
+    if (p.action === "invoicesDue") return json_(readInvoicesDue_());
     if (p.action === "staffLogins") {
       var ssL = SpreadsheetApp.openById(SHEET_ID);
       var shL = ssL.getSheetByName("Staff Logins");
@@ -821,6 +873,34 @@ function doPost(e) {
       SpreadsheetApp.flush();
       bustShiftsCache_(String(aVals[7] || "2026"));
       return json_({ ok: true, status: "Approved " + todayA, expensesNow: newExp });
+    }
+    if (body.action === "saveVendor") {
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+      var vsh = vendorSheet_();
+      var vRow = [String(body.vendor || ""), String(body.event || ""), num_(body.amount), String(body.dueDate || ""), String(body.paidDate || ""), String(body.note || "")];
+      if (!vRow[0]) throw new Error("Vendor name is required.");
+      var vTarget = Number(body.row) || 0;
+      if (vTarget >= 2) vsh.getRange(vTarget, 1, 1, 6).setValues([vRow]);
+      else { vsh.appendRow(vRow); vTarget = vsh.getLastRow(); }
+      SpreadsheetApp.flush();
+      return json_({ ok: true, row: vTarget });
+    }
+    if (body.action === "markVendorPaid") {
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+      var mRow = Number(body.row) || 0;
+      if (mRow < 2) throw new Error("markVendorPaid needs a row");
+      var todayV = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+      vendorSheet_().getRange(mRow, 5).setValue(todayV);
+      SpreadsheetApp.flush();
+      return json_({ ok: true, paidDate: todayV });
+    }
+    if (body.action === "markInvoicePaid") {
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+      var iRow = Number(body.row) || 0;
+      if (iRow < 2) throw new Error("markInvoicePaid needs a row");
+      invoiceSheet_().getRange(iRow, 5).setValue("Paid");
+      SpreadsheetApp.flush();
+      return json_({ ok: true });
     }
     if (body.action === "markPaid") {
       var last = String(body.last || "").toLowerCase(), first = String(body.first || "").toLowerCase();
