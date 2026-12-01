@@ -1,10 +1,13 @@
 /* Coordination — Live (redesign, Dec 1 2026).
  * The Coordination Google Sheet IS the list — there are no separate
  * board objects. This public page polls the sync endpoint's public
- * "board" action, which returns only the trips that have NOT been
- * POB-stamped yet. When a greeter posts Name/Time/POB in the event
- * chat, the bot stamps the sheet and the trip simply disappears
- * from here — the clearing is the client's notification. No login.
+ * "board" action, which returns the trips still in play: a trip
+ * disappears from here when it reaches a terminal status (POB /
+ * No-show / Cancelled / Declined), and in-progress trips (Accepted,
+ * Arrived, Landed, With client) show with a status chip. Statuses
+ * land on the sheet from the portal trip cards (the primary flow)
+ * or the chat bot's Name/Time/POB scrub. Internal live view — the
+ * client has no page; they get a text. No login.
  * Optional ?e=<event> shows one event only (and titles the page). */
 (function(){
   const qs = new URLSearchParams(location.search);
@@ -38,7 +41,8 @@
           lastEvent = x.event;
           html += `<tr><td colspan="5" style="color:var(--gold-light);font-weight:700;background:rgba(247,213,123,.06)">${escB(x.event)}</td></tr>`;
         }
-        html += `<tr><td><strong>${escB(x.name)}</strong></td><td>${escB(x.when)}</td><td>${escB(x.flight)}</td><td>${escB(x.driver)}</td><td>${escB(x.greeter)}</td></tr>`;
+        const chip = x.status ? ` <span style="border:1px solid var(--gold);color:var(--gold-light);border-radius:999px;padding:0 7px;font-size:.75rem;white-space:nowrap">${escB(x.status)}</span>` : "";
+        html += `<tr><td><strong>${escB(x.name)}</strong>${chip}</td><td>${escB(x.when)}</td><td>${escB(x.flight)}</td><td>${escB(x.driver)}</td><td>${escB(x.greeter)}</td></tr>`;
       });
       body.innerHTML = html;
     } catch (e) {

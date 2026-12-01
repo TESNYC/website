@@ -48,6 +48,7 @@ window.towerOnAuth = function(user){
   if (SYNC.mode === "live" && user && !clkLoaded) { clkLoaded = true; loadClocks(); }
   if (SYNC.mode === "live" && user && !msgLoaded) { msgLoaded = true; initMessaging(); }
   if (SYNC.mode === "live" && user && !chatLoaded) { chatLoaded = true; initChats(); }
+  if (SYNC.mode === "live" && user && !puLoaded) { puLoaded = true; loadPickups(); }
   if (SYNC.mode === "live" && !user) {
     dataLoaded = false; SHIFTS = []; render();
     const n = document.getElementById("authNotice");
@@ -1110,6 +1111,74 @@ async function openEventChat(g, byName){
   openChatId = await TessaMsg.ensureChat({ event: g.event, datesLabel: g.datesLabel, members, memberNames, pinned });
   openChatThread_(openChatId, g.event + " — " + g.datesLabel, pinned, me);
 }
+
+/* ---------- Airport Pickups — send the greeters their lists (V22) ----------
+ * One tap: every Coordination row whose greeter hasn't been sent
+ * their list yet goes out as ONE message per greeter (TessaMsg —
+ * inbox + push, email for staff without the app), then the rows
+ * are stamped Notified on the sheet. A greeter who isn't in the
+ * directory (no account) is named in the status line, never
+ * silently skipped. */
+let puLoaded = false;
+async function loadPickups(){
+  const wait = document.getElementById("puWait");
+  if (!wait) return;
+  try {
+    const rows = await TowerSync.loadTripNotifyList();
+    const pending = rows.filter(r => !r.notified);
+    const greeters = new Set(pending.map(r => r.greeter));
+    document.getElementById("puCount").textContent = pending.length ? "(" + pending.length + " to send)" : "";
+    wait.textContent = pending.length
+      ? pending.length + " trip" + (pending.length === 1 ? "" : "s") + " waiting to be sent to " + greeters.size + " greeter" + (greeters.size === 1 ? "" : "s") + "."
+      : "Everyone's list is sent — no pickups waiting.";
+  } catch (e) {
+    wait.textContent = "Could not load pickups: " + e.message;
+  }
+}
+async function sendPickupLists(){
+  const status = document.getElementById("puStatus");
+  const btn = document.getElementById("puSend");
+  btn.disabled = true;
+  status.textContent = "Sending…"; status.style.color = "#b8b8b8";
+  try {
+    const rows = await TowerSync.loadTripNotifyList();
+    const pending = rows.filter(r => !r.notified);
+    if (!pending.length) {
+      status.textContent = "Everyone's list is sent.";
+      status.style.color = "#7fc97f";
+      btn.disabled = false;
+      loadPickups();
+      return;
+    }
+    const dir = await staffDirectory();
+    const byGreeter = {};
+    pending.forEach(r => { (byGreeter[r.greeter] = byGreeter[r.greeter] || []).push(r); });
+    const sentRows = [], missing = [];
+    let sentPeople = 0;
+    for (const gName of Object.keys(byGreeter)) {
+      const rec = dir.find(r => r.name.toLowerCase() === String(gName).toLowerCase());
+      if (!rec) { missing.push(gName); continue; }
+      const list = byGreeter[gName];
+      const body = list.map(t => "• " + t.datetime + " — " + t.passenger + " · " + t.flight + " · Driver: " + (t.driver || "—")).join("\n");
+      try {
+        await TessaMsg.send({ recipients: [rec], kind: "pickups", title: "Your pickups — Travel Event Staffing", body, audienceLabel: rec.name });
+        list.forEach(t => sentRows.push(t.row));
+        sentPeople++;
+      } catch (e) { missing.push(gName + " (send failed)"); }
+    }
+    if (sentRows.length) await TowerSync.markTripsNotified(sentRows);
+    status.textContent = "Sent to " + sentPeople + " greeter" + (sentPeople === 1 ? "" : "s") + " (" + sentRows.length + " trips)" +
+      (missing.length ? " · Not sent — no account found for: " + missing.join(", ") : "") + ".";
+    status.style.color = missing.length ? "var(--red)" : "#7fc97f";
+    loadPickups();
+  } catch (e) {
+    status.textContent = "Could not send: " + e.message;
+    status.style.color = "var(--red)";
+  }
+  btn.disabled = false;
+}
+const puSendBtn = document.getElementById("puSend");
+if (puSendBtn) puSendBtn.addEventListener("click", sendPickupLists);
 
 init();
 

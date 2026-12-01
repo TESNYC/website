@@ -61,6 +61,13 @@
     </div>
   </div>
 
+  <div class="panel" id="tripPanel" style="display:none">
+    <h2>🚗 My Pickups</h2>
+    <p style="color:#b8b8b8;margin-bottom:12px">Your airport pickups. Work each one with the buttons — every tap updates the coordination sheet and posts to your event chat. POB, No-show and Cancelled ask for a second tap, so a slip never sends anything by mistake.</p>
+    <div id="tripList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
+    <p id="tripMsg" style="margin-top:10px"></p>
+  </div>
+
   <div class="panel">
     <h2 id="pTitle">My Shifts</h2>
     <div style="overflow-x:auto"><table>
@@ -133,10 +140,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true;</script>
-<script src="../tower/sync.js?v=220"></script>
+<script src="../tower/sync.js?v=221"></script>
 <script src="../tower/auth.js?v=210"></script>
 <script src="../tower/messaging.js?v=4"></script>
-<script src="portal.js?v=216"></script>
+<script src="portal.js?v=217"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

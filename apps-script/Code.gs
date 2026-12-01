@@ -678,6 +678,10 @@ function checkNewStaffOnboarding_() {
       Logger.log("checkNewStaffOnboarding_ row " + (i + 1) + " (" + email + "): " + (err && err.message || err));
     }
   }
+  // Keep the Coordination sheet's Greeter/Driver dropdowns in step
+  // with the roster (V22). Isolated: a dropdown failure must never
+  // break onboarding.
+  try { refreshCoordDropdowns_(); } catch (e) { Logger.log("refreshCoordDropdowns_: " + (e && e.message || e)); }
 }
 
 /* Run ONCE from the Apps Script editor to install the 5-minute
@@ -771,17 +775,31 @@ function writeSetting_(key, value) {
   SpreadsheetApp.flush();
 }
 
-/* ---------- Coordination list + POB scrub ----------
+/* ---------- Coordination list + POB scrub + trip cards ----------
  * The Coordination sheet is the coordinator's working list for
  * arrivals events (Event / Date/Time / Name / Flight / Driver /
- * Greeter). CORRECTED DESIGN (Bismark, Dec 1 2026): there is no
- * separate board — the sheet IS the list. A public page
- * (tower/board.html) renders the sheet's unstamped trips live via
- * the boardView_() action below; when a greeter posts Name/Time/POB
- * in the event chat, the pobBot Cloud Function calls botScrub,
- * which stamps that row's Status column "POB <time>" — the trip
- * drops off the live page and is accounted for on the sheet without
- * deleting the record. */
+ * Greeter / Status / Notified). CORRECTED DESIGN (Bismark, Dec 1
+ * 2026): there is no separate board — the sheet IS the list. A
+ * public page (tower/board.html) renders the sheet's unfinished
+ * trips live via the boardView_() action below; when a greeter
+ * posts Name/Time/POB in the event chat, the pobBot Cloud Function
+ * calls botScrub, which stamps that row's Status column
+ * "POB <time>" — the trip drops off the live page and is accounted
+ * for on the sheet without deleting the record.
+ * TRIP CARDS (V22, Dec 1 2026): the primary flow is now the portal.
+ * A sheet row assigned to a greeter/driver shows in their portal
+ * as a trip card (mytrips); they work it with buttons — Accept /
+ * Decline, Arrived, Landed, With client, POB, No-show, Cancelled —
+ * and each tap stamps the Status column via tripStatus. On POB a
+ * client TEXT is queued in the "Client Texts" outbox tab
+ * (queueClientText_ below; the client has NO page and gets NO
+ * email — Bismark's correction; the actual SMS send waits on
+ * Twilio access being recovered). The Tower's Airport
+ * Pickups panel sends each greeter their list (tripNotifyList +
+ * markTripsNotified, col H "Notified"). The Greeter/Driver columns
+ * carry dropdowns of the exact staff names (refreshCoordDropdowns_)
+ * so a name can never be typed wrong. Airport greets only — events
+ * don't use any of this. */
 
 var COORD_SHEET_ID = "1-8CtcMGxoRaNhF8PDgx3AK57Kyqt5l05a68aQJgVeUc";
 var COORD_TAB = "New York City";
@@ -792,26 +810,52 @@ function coordSheet_() {
   return ss.getSheetByName(COORD_TAB) || ss.getSheets()[0];
 }
 
-function readCoordination_() {
+function readCoordRows_() {
+  // Every Coordination row WITH its sheet row number — the trip
+  // actions (mytrips, tripStatus, markTripsNotified) address rows
+  // by number, unlike the name-matching scrub.
   var vals = coordSheet_().getDataRange().getValues();
   var rows = [];
   for (var i = 1; i < vals.length; i++) {
     var r = vals[i];
     if (!String(r[2] || "").trim()) continue;
     rows.push({
+      row: i + 1,
       event: String(r[0] || ""), when: String(r[1] || ""),
       name: String(r[2] || ""), flight: String(r[3] || ""),
       driver: String(r[4] || ""), greeter: String(r[5] || ""),
-      status: String(r[6] || "")
+      status: String(r[6] || ""), notified: String(r[7] || "")
     });
   }
-  return { rows: rows };
+  return rows;
 }
 
+function readCoordination_() {
+  return { rows: readCoordRows_().map(function (r) {
+    return { event: r.event, when: r.when, name: r.name, flight: r.flight,
+      driver: r.driver, greeter: r.greeter, status: r.status };
+  }) };
+}
+
+function coordHeaders_(sh) {
+  // Cols G/H carry the flow's bookkeeping; headers are set on first
+  // write, the same way coordScrub_ has always set "Status".
+  if (String(sh.getRange(1, 7).getValue() || "") !== "Status") sh.getRange(1, 7).setValue("Status");
+  if (String(sh.getRange(1, 8).getValue() || "") !== "Notified") sh.getRange(1, 8).setValue("Notified");
+}
+
+var TRIP_TERMINAL = ["pob", "no-show", "cancelled", "declined"];
 function boardView_() {
-  // The live Coordination page's data: unstamped trips only. A row
-  // leaves this view the moment coordScrub_ stamps it.
-  return { rows: readCoordination_().rows.filter(function (r) { return !String(r.status).trim(); }) };
+  // The live Coordination page's data: trips still in play. A row
+  // leaves this view when it reaches a terminal status (POB /
+  // No-show / Cancelled / Declined); in-progress rows stay and
+  // carry their status text so the page can chip it.
+  return { rows: readCoordination_().rows.filter(function (r) {
+    var st = String(r.status || "").trim().toLowerCase();
+    if (!st) return true;
+    for (var i = 0; i < TRIP_TERMINAL.length; i++) if (st.indexOf(TRIP_TERMINAL[i]) === 0) return false;
+    return true;
+  }) };
 }
 
 function coordScrub_(event, name, pobTime) {
@@ -827,10 +871,88 @@ function coordScrub_(event, name, pobTime) {
         !String(r[6] || "").trim()) {
       sh.getRange(i + 1, 7).setValue("POB " + String(pobTime || ""));
       SpreadsheetApp.flush();
-      return { ok: true, row: i + 1 };
+      // A chat-reported POB queues the client text exactly like a
+      // trip-card POB does (V22) — one flow, one outbox row.
+      var queued = queueClientText_(String(r[0] || ""), String(r[2] || ""), String(r[3] || ""), String(pobTime || ""));
+      return { ok: true, row: i + 1, clientText: queued };
     }
   }
   return { error: "no unmatched coordination row for " + name };
+}
+
+/* ---------- Client POB text — outbox (SMS leg pending Twilio) ----------
+ * The client has NO page and gets NO email (Bismark, Dec 1 2026) —
+ * on POB they get a TEXT message. Twilio access is still being
+ * recovered, so for now every confirmed POB appends ONE row to the
+ * "Client Texts" outbox tab in the COORDINATION spreadsheet
+ * (Timestamp | Event | Passenger | Flight | POB Time | Client
+ * Phone | Status), Status "Pending". The future Twilio sender
+ * drains that tab; until then it is Bismark's to-text list, so no
+ * POB is ever lost. The client's phone lives in a "Client
+ * Contacts" tab in the same spreadsheet (Event | Client Name |
+ * Client Phone), one row per event, matched exactly
+ * (case-insensitive); no phone on file = the outbox row still
+ * lands, with a blank phone. Returns "queued" when a phone was on
+ * file, "no-contact" otherwise. NO SMS is sent by this code. */
+function clientContactsSheet_() {
+  var ss = SpreadsheetApp.openById(COORD_SHEET_ID);
+  var sh = ss.getSheetByName("Client Contacts");
+  if (!sh) {
+    sh = ss.insertSheet("Client Contacts");
+    sh.getRange(1, 1, 1, 3).setValues([["Event", "Client Name", "Client Phone"]]);
+  }
+  return sh;
+}
+
+function clientTextsSheet_() {
+  var ss = SpreadsheetApp.openById(COORD_SHEET_ID);
+  var sh = ss.getSheetByName("Client Texts");
+  if (!sh) {
+    sh = ss.insertSheet("Client Texts");
+    sh.getRange(1, 1, 1, 7).setValues([["Timestamp", "Event", "Passenger", "Flight", "POB Time", "Client Phone", "Status"]]);
+  }
+  return sh;
+}
+
+function queueClientText_(event, passenger, flight, pobTime) {
+  try {
+    var vals = clientContactsSheet_().getDataRange().getValues();
+    var want = String(event || "").trim().toLowerCase();
+    var phone = "";
+    for (var i = 1; i < vals.length; i++) {
+      if (String(vals[i][0] || "").trim().toLowerCase() === want) { phone = String(vals[i][2] || "").trim(); break; }
+    }
+    clientTextsSheet_().appendRow([new Date(), String(event || ""), String(passenger || ""), String(flight || ""), String(pobTime || ""), phone, "Pending"]);
+    SpreadsheetApp.flush();
+    return phone ? "queued" : "no-contact";
+  } catch (e) {
+    // A queue failure must never fail the POB stamp itself.
+    return "no-contact";
+  }
+}
+
+/* ---------- Coordination name dropdowns ----------
+ * The Greeter/Driver columns become pick-lists of the exact staff
+ * names ("First Last" from Staff Logins) so a name can never be
+ * typed wrong and trip cards always reach the right person.
+ * Greeter is strict (staff only); Driver allows a typed outside
+ * name (Rudy's drivers aren't in the system). Refreshed by the
+ * onboarding checker whenever it runs, so new staff join the list. */
+function refreshCoordDropdowns_() {
+  var shL = SpreadsheetApp.openById(SHEET_ID).getSheetByName("Staff Logins");
+  if (!shL) return;
+  var vals = shL.getDataRange().getValues();
+  var names = [];
+  for (var i = 1; i < vals.length; i++) {
+    var nm = (String(vals[i][2] || "").trim() + " " + String(vals[i][1] || "").trim()).trim();
+    if (nm) names.push(nm);
+  }
+  if (!names.length) return;
+  var sh = coordSheet_();
+  var drv = SpreadsheetApp.newDataValidation().requireValueInList(names, true).setAllowInvalid(true).build();
+  var grt = SpreadsheetApp.newDataValidation().requireValueInList(names, true).setAllowInvalid(false).build();
+  sh.getRange(2, 5, 999, 1).setDataValidation(drv);
+  sh.getRange(2, 6, 999, 1).setDataValidation(grt);
 }
 
 function findShiftRowById_(sh, shiftId) {
@@ -894,6 +1016,28 @@ function doGet(e) {
       mineDocs.reverse();
       return json_(mineDocs.slice(0, 50));
     }
+    if (p.action === "mytrips") {
+      // Trip cards (V22): the Coordination rows assigned to the
+      // caller — Greeter (col F) or Driver (col E) exactly matching
+      // their Staff Logins name ("First Last", case-insensitive).
+      // Terminal rows come back too; the portal renders the state.
+      var recT = staffRecordFor_(email);
+      var bossT = isAdmin_(email);
+      if (!recT && !bossT) return json_([]);
+      if (recT && !bossT && String(recT.status).toLowerCase() !== "approved") return json_([]);
+      var myNameT = recT ? (recT.first + " " + recT.last).trim().toLowerCase() : "";
+      var tripsT = [];
+      readCoordRows_().forEach(function (r) {
+        var roleT = "";
+        if (myNameT && r.greeter.trim().toLowerCase() === myNameT) roleT = "greeter";
+        else if (myNameT && r.driver.trim().toLowerCase() === myNameT) roleT = "driver";
+        else if (bossT && !myNameT) roleT = r.greeter ? "greeter" : "driver"; // admin with no staff row sees all
+        if (!roleT) return;
+        tripsT.push({ row: r.row, event: r.event, datetime: r.when, passenger: r.name,
+          flight: r.flight, driver: r.driver, greeter: r.greeter, status: r.status, role: roleT });
+      });
+      return json_(tripsT);
+    }
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
     if (p.action === "pendingExpenses") {
       return json_(readExpenseLog_().filter(function (x) { return x.status === "Pending"; }));
@@ -927,6 +1071,19 @@ function doGet(e) {
     if (p.action === "invoicesDue") return json_(readInvoicesDue_());
     if (p.action === "packets") return json_(readPackets_());
     if (p.action === "coordination") return json_(readCoordination_());
+    if (p.action === "tripNotifyList") {
+      // Airport Pickups panel (V22): every Coordination row with a
+      // greeter, flagged whether that greeter's list already went
+      // out. "Notified" (col H) counts only while it names the
+      // CURRENT greeter — reassign the row and it needs sending
+      // again. Ensures the Status/Notified headers on first use.
+      coordHeaders_(coordSheet_());
+      return json_(readCoordRows_().filter(function (r) { return !!r.greeter.trim(); }).map(function (r) {
+        return { row: r.row, event: r.event, datetime: r.when, passenger: r.name, flight: r.flight,
+          driver: r.driver, greeter: r.greeter,
+          notified: r.notified.trim().toLowerCase().indexOf(r.greeter.trim().toLowerCase()) === 0 };
+      }));
+    }
     if (p.action === "layout") {
       var savedOrder = [];
       try { savedOrder = JSON.parse(readSetting_("panelOrder") || "[]"); } catch (e) { savedOrder = []; }
@@ -1129,6 +1286,43 @@ function doPost(e) {
       SpreadsheetApp.flush();
       return json_({ ok: true, status: "Pending", clockOut: outIso, hours: hrsC, fence: fenceOut });
     }
+    if (body.action === "tripStatus") {
+      // Trip cards (V22): a greeter/driver works their own pickup
+      // from the portal. The caller must be the row's greeter or
+      // driver (exact name match from their Staff Logins record) or
+      // an admin. The tap stamps the Coordination sheet's Status
+      // column "<Status> <time>"; a confirmed POB also queues the
+      // client's text in the "Client Texts" outbox (no SMS yet —
+      // Twilio access is still being recovered).
+      var TRIP_STATUSES = ["Accepted", "Declined", "Arrived", "Landed", "With client", "POB", "No-show", "Cancelled"];
+      var isBossTr = ADMIN_EMAILS.indexOf(email) >= 0;
+      var recTr = staffRecordFor_(email);
+      if (!isBossTr && (!recTr || String(recTr.status).toLowerCase() !== "approved")) {
+        return json_({ error: "unauthorized", detail: "account not approved for trip updates" });
+      }
+      var tStatus = String(body.status || "");
+      if (TRIP_STATUSES.indexOf(tStatus) < 0) throw new Error("Unknown trip status: " + tStatus);
+      var tRow = Number(body.row);
+      if (!tRow || tRow < 2) throw new Error("Bad trip row.");
+      var shTr = coordSheet_();
+      var tVals = shTr.getRange(tRow, 1, 1, 6).getValues()[0];
+      var tEvent = String(tVals[0] || ""), tName = String(tVals[2] || ""), tFlight = String(tVals[3] || "");
+      var tDriver = String(tVals[4] || ""), tGreeter = String(tVals[5] || "");
+      if (!isBossTr) {
+        var myNameTr = (recTr.first + " " + recTr.last).trim().toLowerCase();
+        if (tGreeter.trim().toLowerCase() !== myNameTr && tDriver.trim().toLowerCase() !== myNameTr) {
+          throw new Error("That pickup isn't assigned to you.");
+        }
+      }
+      var tTime = String(body.time || "").trim();
+      var tWritten = tTime ? tStatus + " " + tTime : tStatus;
+      if (String(shTr.getRange(1, 7).getValue() || "") !== "Status") shTr.getRange(1, 7).setValue("Status");
+      shTr.getRange(tRow, 7).setValue(tWritten);
+      SpreadsheetApp.flush();
+      var outTr = { ok: true, written: tWritten };
+      if (tStatus === "POB") outTr.clientText = queueClientText_(tEvent, tName, tFlight, tTime);
+      return json_(outTr);
+    }
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
     if (body.action === "reviewClock") {
       var logR = clockLog_();
@@ -1228,6 +1422,26 @@ function doPost(e) {
     if (body.action === "coordScrub") {
       if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
       return json_(coordScrub_(body.event, body.name, body.pobTime));
+    }
+    if (body.action === "markTripsNotified") {
+      // Airport Pickups panel (V22): after the Tower sends a
+      // greeter their pickup list, stamp col H "Notified" with who
+      // it went to + when — "<Greeter> · <yyyy-MM-dd HH:mm>".
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+      var shN = coordSheet_();
+      coordHeaders_(shN);
+      var stampN = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm");
+      var rowsN = Array.isArray(body.rows) ? body.rows : [];
+      var markedN = 0;
+      rowsN.forEach(function (rn) {
+        var n = Number(rn);
+        if (!n || n < 2) return;
+        var g = String(shN.getRange(n, 6).getValue() || "").trim();
+        shN.getRange(n, 8).setValue((g ? g + " · " : "") + stampN);
+        markedN++;
+      });
+      SpreadsheetApp.flush();
+      return json_({ ok: true, marked: markedN });
     }
     if (body.action === "sendPacket") {
       // Tower: Bismark sends an onboarding packet (a checklist) to one

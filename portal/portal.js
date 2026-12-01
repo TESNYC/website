@@ -42,6 +42,7 @@ async function loadMine() {
     setupExpenses(shifts);
     setupDocuments();
     initInbox();
+    setupTrips(data.name);
     const owed = shifts.filter(isOwed);
     const owedSum = owed.reduce((a, s) => a + shiftDaily(s), 0);
     const now = new Date();
@@ -423,12 +424,13 @@ async function renderPushBox(email){
 }
 
 /* ---------- Event chats (Phase 3, Step B) ---------- */
-let pChatUnsub = null, pOpenChatId = null;
+let pChatUnsub = null, pOpenChatId = null, P_CHATS = [];
 function initChatsP(email){
   const panel = document.getElementById("chatPanel");
   if (!panel || !window.TessaMsg) return;
   panel.style.display = "";
   TessaMsg.watchMyChats(email, chats => {
+    P_CHATS = chats;
     const el = document.getElementById("myChatList");
     if (!el) return;
     el.innerHTML = chats.length ? chats.map(c =>
@@ -474,4 +476,113 @@ function openChatP(chat, email){
   };
   document.getElementById("pChatSend").onclick = send;
   document.getElementById("pChatInput").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); send(); } };
+}
+
+/* ---------- Trip cards — airport pickups (V22) ----------
+ * Airport greets only. My rows on the Coordination sheet (my name
+ * in the Greeter or Driver column) arrive as cards; the buttons
+ * walk the pickup through its states and every tap stamps the
+ * sheet via the endpoint. POB / No-show / Cancelled take a second
+ * confirming tap — the same two-tap pattern as Mark paid — so a
+ * fat finger never tells the client anything. A confirmed POB
+ * queues the client's text on the endpoint (SMS waits on Twilio;
+ * until then the queue is Bismark's to-text list). */
+let MY_TRIPS = [], MY_NAME = "", tripsStarted = false;
+const TRIP_STAGES = ["Accepted", "Declined", "Arrived", "Landed", "With client", "POB", "No-show", "Cancelled"];
+const TRIP_TERMINAL = ["POB", "No-show", "Cancelled", "Declined"];
+const TRIP_CONFIRM = ["POB", "No-show", "Cancelled"];
+function tripStage(t){
+  const st = String(t.status || "").trim();
+  if (!st) return "";
+  for (const k of TRIP_STAGES) if (st.toLowerCase().indexOf(k.toLowerCase()) === 0) return k;
+  return st;
+}
+function setupTrips(name){
+  if (tripsStarted) return;
+  tripsStarted = true;
+  MY_NAME = name || "";
+  loadMyTrips();
+}
+async function loadMyTrips(){
+  const panel = document.getElementById("tripPanel");
+  if (!panel) return;
+  try {
+    MY_TRIPS = await TowerSync.loadMyTrips();
+  } catch (e) { MY_TRIPS = []; }
+  panel.style.display = MY_TRIPS.length ? "" : "none";
+  renderTrips();
+}
+function tripChip_(stage){
+  if (!stage) return "";
+  const color = stage === "POB" ? "#7bc47f" : TRIP_TERMINAL.indexOf(stage) >= 0 ? "#e06c5c" : "var(--gold-light)";
+  return '<span style="border:1px solid ' + color + ';color:' + color + ';border-radius:999px;padding:1px 8px;font-size:.78rem;white-space:nowrap">' + escP(stage) + '</span>';
+}
+function tripButtons_(t, stage){
+  // The one next step for the stage, plus the two exits once the
+  // pickup is accepted. Confirm-needed buttons carry data-confirm.
+  const btn = (status, label, confirm) =>
+    '<button type="button" class="trip-btn" data-row="' + t.row + '" data-status="' + escP(status) + '"' +
+    (confirm ? ' data-confirm="1"' : "") + '>' + label + '</button>';
+  if (TRIP_TERMINAL.indexOf(stage) >= 0) return "";
+  if (!stage) return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' + btn("Accepted", "Accept") + btn("Declined", "Decline") + '</div>';
+  const next = { "Accepted": "Arrived", "Arrived": "Landed", "Landed": "With client", "With client": "POB" }[stage];
+  if (!next) return "";
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+    btn(next, escP(next), TRIP_CONFIRM.indexOf(next) >= 0) +
+    btn("No-show", "No-show", true) + btn("Cancelled", "Cancelled", true) + '</div>';
+}
+function renderTrips(){
+  const el = document.getElementById("tripList");
+  if (!el) return;
+  el.innerHTML = MY_TRIPS.length ? MY_TRIPS.map(t => {
+    const stage = tripStage(t);
+    if (TRIP_TERMINAL.indexOf(stage) >= 0) {
+      return '<div style="border:1px solid var(--line);border-radius:12px;padding:8px 12px;color:#b8b8b8">' +
+        (stage === "POB" ? "✓ " : "") + escP(t.status) + ' — <strong style="color:#e8e8e8">' + escP(t.passenger) + '</strong> · ' + escP(t.flight) + ' · ' + escP(t.event) + '</div>';
+    }
+    return '<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px">' +
+      '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><strong>' + escP(t.passenger) + '</strong>' + tripChip_(stage) + '</div>' +
+      '<div style="color:#b8b8b8;margin-top:2px">' + escP(t.event) + (t.datetime ? ' · ' + escP(t.datetime) : '') + (t.flight ? ' · Flight ' + escP(t.flight) : '') + '</div>' +
+      '<div style="color:#b8b8b8">Driver: ' + escP(t.driver || "—") + ' · Greeter: ' + escP(t.greeter || "—") + '</div>' +
+      tripButtons_(t, stage) + '</div>';
+  }).join("") : '<p style="color:#b8b8b8">No pickups assigned to you right now.</p>';
+  el.querySelectorAll(".trip-btn").forEach(b => b.addEventListener("click", () => doTripStatus(b)));
+}
+async function doTripStatus(btn){
+  const status = btn.dataset.status;
+  // Two-tap confirm (Mark-paid pattern): first tap arms, second sends.
+  if (btn.dataset.confirm && !btn.dataset.armed) {
+    btn.dataset.armed = "1";
+    const orig = btn.textContent;
+    btn.textContent = "Tap again to confirm";
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = orig; } }, 3000);
+    return;
+  }
+  const t = MY_TRIPS.find(x => x.row === Number(btn.dataset.row));
+  if (!t) return;
+  const msg = document.getElementById("tripMsg");
+  btn.disabled = true;
+  msg.textContent = "Updating…"; msg.style.color = "#b8b8b8";
+  const time = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  try {
+    const res = await TowerSync.tripStatus(t.row, status, time);
+    msg.textContent = "✓ " + t.passenger + " — " + res.written + ".";
+    msg.style.color = "#7fc97f";
+    // Announce it in the event chat when one exists and I'm in it —
+    // the coordinator sees the status without anyone typing it.
+    try {
+      const user = window.TowerAuth && window.TowerAuth.user;
+      const chat = P_CHATS.find(c => String(c.event || "").trim().toLowerCase() === String(t.event || "").trim().toLowerCase());
+      if (chat && user && user.email && window.TessaMsg) {
+        let text = "🚗 " + (MY_NAME || user.email) + " · " + t.passenger + " (" + t.flight + "): " + status + " " + time;
+        if (status === "POB" && res.clientText === "queued") text += " · Client text queued";
+        await TessaMsg.post(chat.id, user.email, MY_NAME || user.email, text);
+      }
+    } catch (e) { /* the sheet stamp already landed — chat is a bonus */ }
+    await loadMyTrips();
+  } catch (e) {
+    msg.textContent = "Could not update: " + e.message;
+    msg.style.color = "var(--red)";
+    btn.disabled = false;
+  }
 }
