@@ -141,6 +141,27 @@
   </div>
 
   <div class="panel">
+    <h2>💬 Messages <span id="msgCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">One send, two deliveries: every message lands in the staffer's portal inbox; staff without the app also get it by email. Shift alerts (new shift, changed time/address) go out on their own when you save a shift.</p>
+    <div class="controls">
+      <label>Send to
+        <select id="msgAudience">
+          <option value="all">All staff</option>
+          <option value="event">One event's crew</option>
+          <option value="person">One person</option>
+        </select>
+      </label>
+      <label id="msgEventWrap" style="display:none">Event <select id="msgEvent"></select></label>
+      <label id="msgPersonWrap" style="display:none">Person <select id="msgPerson"></select></label>
+    </div>
+    <label style="display:grid;gap:4px;font-size:.85rem;color:var(--mut);margin-bottom:8px">Subject <input id="msgTitle" placeholder="e.g. Tomorrow's call time moved to 7 AM"></label>
+    <label style="display:grid;gap:4px;font-size:.85rem;color:var(--mut)">Message <textarea id="msgBody" rows="4" placeholder="Write it once — Tessa delivers it."></textarea></label>
+    <div class="row" style="margin-top:10px"><button id="msgSend" type="button">Send Message</button><span id="msgStatus" style="color:#7fc97f"></span></div>
+    <h3 style="margin:16px 0 6px;color:var(--gold-light);font-size:.95rem">Sent — tap one to see who has read it</h3>
+    <div id="sentList" style="display:grid;gap:6px"><p style="color:#b8b8b8">Loading…</p></div>
+  </div>
+
+  <div class="panel">
     <h2>💵 Payroll by Person (all shifts in sheet)</h2>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Staff</th><th>Shifts</th><th>Hours</th><th>Paid</th><th>Owed</th></tr></thead>
@@ -150,10 +171,12 @@
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=212"></script>
-<script src="tower.js?v=213"></script>
+<script src="sync.js?v=214"></script>
+<script src="messaging.js?v=1"></script>
+<script src="tower.js?v=215"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

@@ -143,13 +143,41 @@ function editShift(id){
 }
 function resetForm(){ document.getElementById("shiftForm").reset(); document.getElementById("shiftForm").shiftId.value=""; }
 
-async function geocodeSite(addr){
+function distKm_(aLat, aLng, bLat, bLng){
+  const R = 6371, t = Math.PI / 180;
+  const dLat = (bLat - aLat) * t, dLng = (bLng - aLng) * t;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * t) * Math.cos(bLat * t) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/* Geocoding is restricted to the city on the shift (Bismark's rule,
+ * Nov 30 2026): the city is appended to the search when the typed
+ * address doesn't already name it, results are US-only, and a match
+ * that lands more than 60 km from that city's center is REJECTED —
+ * the shift then saves with no location pin and the boss sees a
+ * warning, instead of a silent wrong pin. (The failure this kills:
+ * "Pier 88" with city New York geocoded to the Philippines, and even
+ * US-only it could have picked a same-named pier in another state.) */
+async function geocodeSite(addr, city){
   try {
-    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=" + encodeURIComponent(addr));
+    const cityName = String(city || "").split(",")[0].trim();
+    let q = String(addr || "");
+    if (cityName && !q.toLowerCase().includes(cityName.toLowerCase())) q += ", " + cityName;
+    const base = "https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=";
+    const r = await fetch(base + encodeURIComponent(q));
     const j = await r.json();
-    if (j && j.length) return { lat: Number(j[0].lat), lng: Number(j[0].lon) };
-  } catch (e) {}
-  return { lat: 0, lng: 0 };
+    if (!j || !j.length) return { lat: 0, lng: 0 };
+    const hit = { lat: Number(j[0].lat), lng: Number(j[0].lon) };
+    if (cityName) {
+      const rc = await fetch(base + encodeURIComponent(cityName));
+      const jc = await rc.json();
+      if (jc && jc.length) {
+        const dKm = distKm_(hit.lat, hit.lng, Number(jc[0].lat), Number(jc[0].lon));
+        if (dKm > 60) return { lat: 0, lng: 0, rejected: true, found: j[0].display_name, city: cityName };
+      }
+    }
+    return hit;
+  } catch (e) { return { lat: 0, lng: 0 }; }
 }
 
 async function onSave(e){
@@ -183,15 +211,17 @@ async function saveShiftFromForm(f, d){
     const today = new Date(); today.setHours(0,0,0,0);
     if (d > today) { document.getElementById("saveMsg").textContent = "Not saved: this shift is in the future but has a Paid date (" + shift.paidDate + "). Clear the Paid date so it saves as Scheduled."; return; }
   }
+  let geoNote = "";
   if (shift.siteAddress && (!shift.siteLat || f.dataset.siteAddr !== shift.siteAddress)) {
-    const g = await geocodeSite(shift.siteAddress);
+    const g = await geocodeSite(shift.siteAddress, shift.city);
     shift.siteLat = g.lat; shift.siteLng = g.lng;
+    if (g.rejected) geoNote = " ⚠ Address saved, but no location pin: the match found (" + g.found + ") is not in " + g.city + ". Edit the shift and add the city/zip to the address to place the pin.";
   }
   try {
     const saved = await TowerSync.saveShift(shift);
     const i = SHIFTS.findIndex(s => s.shiftId === saved.shiftId);
     if (i >= 0) SHIFTS[i] = saved; else SHIFTS.push(saved);
-    document.getElementById("saveMsg").textContent = "Saved " + saved.first + " " + saved.last + " — " + saved.event + " — " + money(shiftDaily(saved)) + (SYNC.mode==="live" ? " (verified in Master Hours)" : " (demo only — not in the real sheet yet)");
+    document.getElementById("saveMsg").textContent = "Saved " + saved.first + " " + saved.last + " — " + saved.event + " — " + money(shiftDaily(saved)) + (SYNC.mode==="live" ? " (verified in Master Hours)" : " (demo only — not in the real sheet yet)") + geoNote;
     resetForm(); render();
   } catch(err){ document.getElementById("saveMsg").textContent = "Save failed: " + err.message; }
 }
