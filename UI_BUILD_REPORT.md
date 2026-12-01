@@ -483,3 +483,5 @@ Client pushed with this release; endpoint V23 code is in the repo but deploys AF
 - Packet email render-and-diff (node, two cases): only the two intended lines differ from the approved body.
 - Greps: no remaining caller of TowerSync.submitDocument (sync.js definition only); no dangling references to the removed portal form ids (docForm/docFile/docSubmit/docMsg/docType); all version stamps bumped, no stale ?v=221/225/217 references remain; .vapid-private.local NOT in the paths file.
 - NOT done (parent's steps): endpoint V23 deploy (after V22), the Gmail OAuth grant (run testGmailAccess from the editor at deploy), a live email-reply filing test.
+
+**V23 addendum (Dec 1, 2026, Bismark approved):** the packet email's license line changed for consistency with reply-by-email returns — "please upload a copy of it as well" → "please attach a copy to your reply as well." This is the third and final wording change to the approved packet email; it rides the V23 endpoint deploy.

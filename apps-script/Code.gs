@@ -624,7 +624,7 @@ function packetEmail_(first, email, tempPw, items) {
     signin +
     "Attached is your onboarding packet. Please complete these documents and reply to this email with each completed document attached:\n" +
     lines.join("\n") + "\n\n" +
-    "If your role requires a tour guide license or another professional license, please upload a copy of it as well. A driver's license is not required.\n\n" +
+    "If your role requires a tour guide license or another professional license, please attach a copy to your reply as well. A driver's license is not required.\n\n" +
     "Each document is reviewed by us, and once approved it's filed to your staff record automatically. If an item needs another look, we'll let you know by email — just reply again with the corrected document.\n\n" +
     "— Travel Event Staffing";
   return { subject: "Welcome to Travel Event Staffing — your onboarding packet", body: body };
