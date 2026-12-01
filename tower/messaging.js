@@ -13,8 +13,26 @@ window.TessaMsg = (() => {
   function when(doc){ const t = doc && doc.createdAt; return (t && t.toDate) ? t.toDate() : new Date(); }
 
   async function hasApp(email){
-    try { const d = await init().collection("devices").doc(email).get(); return d.exists && !!d.data().subscription; }
+    try { const d = await init().collection("devices").doc(String(email).toLowerCase()).get(); return d.exists && !!d.data().subscription; }
     catch (e) { return false; }
+  }
+
+  /* The push SEND leg: a small Cloud Function (functions/sendPush in
+   * the repo) does the Web Push encryption Apps Script can't. Called
+   * fire-and-forget with the sender's ID token; the function itself
+   * verifies the caller is the admin before sending anything. */
+  const PUSH_URL = "https://us-east1-command-tower-72fbf.cloudfunctions.net/sendPush";
+  async function callPush_(title, body, emails){
+    try {
+      const u = window.TowerAuth && window.TowerAuth.user;
+      if (!u || !emails.length) return;
+      const tok = await u.getIdToken();
+      await fetch(PUSH_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok },
+        body: JSON.stringify({ title, body, emails, url: "portal/" })
+      });
+    } catch (e) { console.warn("push call", e); }
   }
 
   /* send({recipients:[{email,name}], kind, title, body, event, shiftId,
@@ -38,8 +56,12 @@ window.TessaMsg = (() => {
       });
     });
     await batch.commit();
-    // Email leg: only the staff with no app subscription.
     const flags = await Promise.all(recips.map(r => hasApp(r.email)));
+    // Push leg: staff WITH an app subscription get the banner too
+    // (fire-and-forget — the inbox doc above is the record either way).
+    const pushTos = recips.filter((r, i) => flags[i]).map(r => r.email);
+    if (pushTos.length) callPush_(opts.title || "Travel Event Staffing", opts.body || "", pushTos);
+    // Email leg: only the staff with no app subscription.
     const emailTos = recips.filter((r, i) => !flags[i]).map(r => r.email);
     let emailed = 0;
     if (emailTos.length && window.TowerSync && TowerSync.sendMail) {
@@ -47,7 +69,7 @@ window.TessaMsg = (() => {
         (opts.body || "") + "\n\n— Travel Event Staffing");
       emailed = (res && res.sent) || 0;
     }
-    return { sentId: sentRef.id, inboxed: recips.length, emailed };
+    return { sentId: sentRef.id, inboxed: recips.length, emailed, pushed: pushTos.length };
   }
 
   function watchInbox(email, cb){
@@ -129,7 +151,7 @@ window.TessaMsg = (() => {
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8_(VAPID_PUBLIC) });
-    await init().collection("devices").doc(email).set({ subscription: sub.toJSON(), updatedAt: ts() }, { merge: true });
+    await init().collection("devices").doc(String(email).toLowerCase()).set({ subscription: sub.toJSON(), updatedAt: ts() }, { merge: true });
     return sub;
   }
 
