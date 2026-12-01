@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tessa — Travel Event Staffing</title>
+<style>
+  :root { --gold:#d6a03c; --gold-light:#f7d57b; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; height:100%; background:#000; }
+  body {
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color:#fff; text-align:center; padding:2rem;
+  }
+  img.seal { width:160px; height:160px; border-radius:24px; }
+  h1 { font-size:1.4rem; font-weight:600; margin:1.25rem 0 .25rem; letter-spacing:.02em; }
+  h1 .gold { color: var(--gold); }
+  p { color:#bbb; font-size:.95rem; margin:.25rem 0 0; }
+  .pulse { margin-top:2rem; width:34px; height:34px; border-radius:50%;
+    border:3px solid rgba(214,160,60,.25); border-top-color: var(--gold);
+    animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+  <img class="seal" src="logo-black.svg" alt="Travel Event Staffing seal">
+  <h1><span class="gold">Tessa</span> — Travel Event Staffing</h1>
+  <p>Connecting to your staff portal…</p>
+  <div class="pulse" aria-hidden="true"></div>
+  <p style="margin-top:2rem;font-size:.8rem;color:#777;">If this screen stays, check your connection and reopen the app.</p>
+</body>
+</html>
