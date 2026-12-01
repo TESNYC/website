@@ -40,7 +40,12 @@ the device is offline at launch.
 - `.github/workflows/app-build.yml` — on any push touching `app/**`:
   Android **debug** build on Ubuntu (Gradle 9.8.2, JDK 21, uploads the APK as
   a workflow artifact) and an iOS **unsigned compile check** on macOS
-  (`CODE_SIGNING_ALLOWED=NO`). No secrets required yet.
+  (`CODE_SIGNING_ALLOWED=NO`). No secrets required yet. **Status: the file
+  is written locally but is NOT in the repo yet** — the GitHub integration
+  used for this repo's pushes lacks the `workflows` permission and rejects
+  any change under `.github/workflows/` (403 "Resource not accessible by
+  integration"). It needs one push from a normal git client (or the
+  integration granted the workflows permission) before CI can run.
 
 ### A note on binaries in this repo
 
