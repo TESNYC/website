@@ -112,7 +112,8 @@
     <p style="color:#b8b8b8;margin-bottom:12px">Upload your onboarding paperwork here — W-9, photo ID, guide license, certifications. Each file goes straight to Bismark and stays with your staff record.</p>
     <form class="shift" id="docForm">
       <label>Document type <select name="docType" id="docType">
-        <option>W-9</option><option>Photo ID</option><option>Guide License</option>
+        <option>W-9</option><option>Direct Deposit Form</option><option>Liability Waiver</option><option>Code of Conduct</option>
+        <option>Tour Guide License</option><option>Photo ID</option><option>Guide License</option>
         <option>Certification</option><option>Insurance</option><option>Signed Agreement</option><option>Other</option>
       </select></label>
       <label>Note (optional) <input name="note" id="docNote" placeholder="e.g. NYC guide license, expires 2027"></label>
@@ -132,10 +133,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true;</script>
-<script src="../tower/sync.js?v=219"></script>
+<script src="../tower/sync.js?v=220"></script>
 <script src="../tower/auth.js?v=210"></script>
-<script src="../tower/messaging.js?v=3"></script>
-<script src="portal.js?v=215"></script>
+<script src="../tower/messaging.js?v=4"></script>
+<script src="portal.js?v=216"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

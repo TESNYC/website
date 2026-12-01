@@ -385,3 +385,46 @@ tower.js `?v=223`, sync.js `?v=219` (tower/index, owed, preview, trackers, porta
 - `node --check` PASS: Code.gs (via .js copy), tower.js, sync.js, board.js, trackers.js, portal.js, functions/pobBot/index.js.
 - Greps: "p-boards" absent from tower/index.html + tower.js (and all tower HTML/JS); "api.weather.gov" in loadWeather; "botScrub" in Code.gs + pobBot; "deleteRow" in the markInvoicePaid branch; "boardView_" + pre-auth `board` in doGet; "checkNewStaffOnboarding_"/"createOnboardingTrigger" in Code.gs; "boards" absent from firestore.rules; all version stamps bumped.
 - NOT done (parent's steps): GitHub push, endpoint redeploy (V20), pobBot redeploy (+ BOT_KEY env var), firestore.rules publish, pre-stamping Staff Logins col J, running createOnboardingTrigger() once in the editor.
+
+## RELEASE v0.41.1 / endpoint V21 — Onboarding packet: Bismark's real forms + approved email (Dec 1, 2026)
+
+Built locally only — NOT pushed, NOT deployed. The packet stops being a generic checklist: the welcome email now carries Bismark's own four blank forms as attachments (masters in Drive, TESSA FILES > Onboarding Packet, folder 15otAf2UxnNwn4vJ32utEWEll9LNTnAC2), and the email wording is the text Bismark approved verbatim on Dec 1, 2026.
+
+### apps-script/Code.gs (endpoint V21)
+- `DEFAULT_PACKET_ITEMS` = ["W-9", "Direct Deposit Form", "Liability Waiver", "Code of Conduct"] (was W-9 / Photo ID / Guide License).
+- New `PACKET_MASTERS` (item → Drive file id): W-9 `19RSxroUEW8Im93mJxusVcNd7I40pDK8f`, Direct Deposit Form `1tcFidtiTptTe0xRqVAM3ugXCryDDtdaR`, Liability Waiver `1mWuK32RXihob9el1LupIzVcWSGhIQ_Nr`, Code of Conduct `1uc4hDPxhJDyImNIgcocvr7AUqJb2cEB2`.
+- New `PACKET_ITEM_LINES`: the four standard items render with Bismark's exact suffixes ("W-9 — complete and sign", "Direct Deposit Form — complete", "Liability Waiver — read and sign", "Code of Conduct — read and sign"); any other packet item renders as a plain "- <item>" line after the four, in the order given.
+- New `packetEmail_(first, email, tempPw, items)` → {subject, body}. Subject: "Welcome to Travel Event Staffing — your onboarding packet". With tempPw null (the Tower variant) the "Sign in with:" block is replaced by "Sign in to your staff portal with the email and password Bismark gave you." Full body construction (rendered and eyeballed against the approved text):
+
+```js
+var body = (first ? "Hi " + first + "," : "Hello,") + "\n\n" +
+  "Welcome to Travel Event Staffing — we're glad to have you on the team.\n\n" +
+  "Your staff portal is where your schedule, hours, and pay live:\n" +
+  "https://tesnyc.github.io/website/portal/\n\n" +
+  signin +   // tempPw: "Sign in with:\nEmail: <email>\nTemporary password: <tempPw>\nYou'll be asked to set your own password the first time you sign in.\n\n"
+             // null:   "Sign in to your staff portal with the email and password Bismark gave you.\n\n"
+  "Attached is your onboarding packet. Please complete these documents and upload each one back in the portal under \"My Documents\":\n" +
+  lines.join("\n") + "\n\n" +
+  "If your role requires a tour guide license or another professional license, please upload a copy of it as well. A driver's license is not required.\n\n" +
+  "Each document is reviewed by us, and once approved it's filed to your staff record automatically. If an item needs another look, you'll see it marked in the portal — just upload it again.\n\n" +
+  "— Travel Event Staffing";
+```
+
+- New `sendPacketEmail_(email, first, tempPw, items)`: attaches the PACKET_MASTERS blobs for the items in the packet and sends via `MailApp.sendEmail({to, subject, body, attachments, name: "Travel Event Staffing"})`; plain send when nothing attaches.
+- `checkNewStaffOnboarding_`: its inline body-building + MailApp call replaced by `sendPacketEmail_(email, first, tempPw, DEFAULT_PACKET_ITEMS)` — the automatic email now includes the four forms and the temp password. Everything else in the function unchanged. (The section header comment was updated to match.)
+- New ADMIN doPost action `packetMail` {email, first, items}: admin-checked like sendMail, validates email + ≥1 item, sends via sendPacketEmail_ with tempPw = null, returns {ok:true}. Sits right after `sendPacket` (whose comment was refreshed: forms via packetMail, note via TessaMsg).
+- `DOC_TYPES` now exactly: W-9, Direct Deposit Form, Liability Waiver, Code of Conduct, Tour Guide License, Photo ID, Guide License, Certification, Insurance, Signed Agreement, Other (submitDocument no longer coerces the new packet types to "Other", so packet items resolve by name in the packets view).
+
+### Client (v0.41.1)
+- `tower/sync.js`: new `TowerSync.packetMail(email, first, items)` (via `_post`, same style as sendPacket).
+- `tower/messaging.js`: `TessaMsg.send(opts, sendOpts)` — new optional second parameter; `sendOpts.skipEmailLeg` skips ONLY the sendMail leg (sent doc, inbox writes, and push are unchanged). Default behavior identical when absent. JUDGMENT CALL: the brief described the signature as send(title, body, recipients, opts), but the live signature is a single options object used by three callers (packets, shift alerts, broadcasts); a second optional parameter is the minimal, non-breaking adaptation.
+- `tower/index.html` (Onboarding Packets panel): checkboxes are now W-9 ✓, Direct Deposit Form ✓, Liability Waiver ✓, Code of Conduct ✓, Tour Guide License, Photo ID, Certification, Insurance, Other — in that order. ("Guide License" and "Signed Agreement" came off the Tower list per the brief; both remain valid portal/endpoint doc types.)
+- `tower/tower.js` pktSend handler: sendPacket records the packet (a failure there still stops everything, as before). Then, each reported separately in pktMsg: (a) `TowerSync.packetMail(...)` — the attachment email; (b) `TessaMsg.send(..., {skipEmailLeg:true})` with the short inbox note ("Hi <First> — your onboarding packet was sent to your email with the forms attached. Please complete them and upload each one here in the portal under My Documents: <items>. Each item is reviewed by Bismark; once approved it's filed automatically."). pktMsg reads "Packet for <name> — packet opened ✓ · email sent ✓ · portal note ✓." (failures named inline, message turns red if any leg failed).
+- `portal/index.html`: the doc-type <select> now offers, in order: W-9, Direct Deposit Form, Liability Waiver, Code of Conduct, Tour Guide License, Photo ID, Guide License, Certification, Insurance, Signed Agreement, Other (hard-coded options, updated in the HTML; portal.js reads the select value as before).
+- Stamps: tower.js ?v=224, sync.js ?v=220, messaging.js ?v=4, portal.js ?v=216 — updated in tower/index.html, tower/owed.html, tower/preview.html, tower/trackers.html, portal/index.html (old-stamp sweep across all HTML/JS is clean).
+
+### Verification (local only)
+- `node --check` PASS: Code.gs (via .js copy), tower/sync.js, tower/messaging.js, tower/tower.js.
+- Greps: "Direct Deposit Form" in Code.gs (×5), tower/index.html, portal/index.html; "packetMail" in Code.gs (action + helper comment), sync.js, tower.js; "skipEmailLeg" in messaging.js + tower.js; all four Drive file ids present in Code.gs (×1 each); stamps bumped.
+- Render test: packetEmail_ was executed in Node for three cases — (1) automatic variant with temp password + the four standard items, (2) packetMail variant (tempPw null) with an extra "Tour Guide License" item, (3) empty first name → "Hello,". Output matches Bismark's approved text byte-for-byte in wording and layout, extras render plain after the four, and the null-password sign-in line swaps in correctly.
+- NOT done (parent's steps): GitHub push, endpoint redeploy (V21), and a live test send. NOTE for the live test: the automatic path fires from the 5-minute onboarding trigger for any new Staff Logins row without a col J stamp; the Tower path can be exercised from the Onboarding Packets panel once V21 is deployed (packetMail is a V21 action — the live V20 endpoint will reject it as an unknown action until then).

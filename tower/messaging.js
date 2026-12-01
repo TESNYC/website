@@ -36,8 +36,11 @@ window.TessaMsg = (() => {
   }
 
   /* send({recipients:[{email,name}], kind, title, body, event, shiftId,
-   *       chatId, audienceLabel}) → {sentId, inboxed, emailed} */
-  async function send(opts){
+   *       chatId, audienceLabel}, sendOpts?) → {sentId, inboxed, emailed}
+   * sendOpts.skipEmailLeg: write the inbox docs (and push) but skip the
+   * sendMail leg — for sends whose email already went another way
+   * (the onboarding packet's attachment email, via the endpoint). */
+  async function send(opts, sendOpts){
     const recips = (opts.recipients || []).filter(r => r && r.email);
     if (!recips.length) throw new Error("no recipients with an email on file");
     const d = init();
@@ -61,8 +64,9 @@ window.TessaMsg = (() => {
     // (fire-and-forget — the inbox doc above is the record either way).
     const pushTos = recips.filter((r, i) => flags[i]).map(r => r.email);
     if (pushTos.length) callPush_(opts.title || "Travel Event Staffing", opts.body || "", pushTos);
-    // Email leg: only the staff with no app subscription.
-    const emailTos = recips.filter((r, i) => !flags[i]).map(r => r.email);
+    // Email leg: only the staff with no app subscription — and only
+    // when the caller hasn't already covered email another way.
+    const emailTos = (sendOpts && sendOpts.skipEmailLeg) ? [] : recips.filter((r, i) => !flags[i]).map(r => r.email);
     let emailed = 0;
     if (emailTos.length && window.TowerSync && TowerSync.sendMail) {
       const res = await TowerSync.sendMail(emailTos, opts.title || "Travel Event Staffing",

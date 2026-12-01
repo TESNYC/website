@@ -426,7 +426,7 @@ function receiptsFolder_(eDate) {
  * status — they were filed directly under the old flow and read
  * back as "Approved". */
 
-var DOC_TYPES = ["W-9", "Photo ID", "Guide License", "Certification", "Insurance", "Signed Agreement", "Other"];
+var DOC_TYPES = ["W-9", "Direct Deposit Form", "Liability Waiver", "Code of Conduct", "Tour Guide License", "Photo ID", "Guide License", "Certification", "Insurance", "Signed Agreement", "Other"];
 
 function docLog_() {
   var ss = SpreadsheetApp.openById(SHEET_ID);
@@ -554,14 +554,76 @@ function readPackets_() {
  * createOnboardingTrigger) finds rows with an email and an empty
  * "Onboarded" stamp (Staff Logins col J) and, for each: generates a
  * temp password if none is on file, flags Must Reset, creates the
- * Firebase account, opens the standard packet (W-9, Photo ID, Guide
- * License), and emails the staffer their sign-in + checklist.
+ * Firebase account, opens the standard packet (Bismark's four forms:
+ * W-9, Direct Deposit Form, Liability Waiver, Code of Conduct), and
+ * emails the staffer their sign-in + the forms as attachments.
  * Column J is stamped ONLY when every step succeeded — a failure
  * leaves it empty so the next run retries that row.
  * NOTE for go-live: all pre-existing staff must have col J stamped
  * BEFORE the trigger is installed, or they would all be emailed. */
 
-var DEFAULT_PACKET_ITEMS = ["W-9", "Photo ID", "Guide License"];
+var DEFAULT_PACKET_ITEMS = ["W-9", "Direct Deposit Form", "Liability Waiver", "Code of Conduct"];
+
+/* The packet masters: Bismark's own blank forms, filed in Drive
+ * (TESSA FILES > Onboarding Packet). The packet email attaches the
+ * master for every item in the packet that has one. */
+var PACKET_MASTERS = [
+  { item: "W-9", id: "19RSxroUEW8Im93mJxusVcNd7I40pDK8f" },
+  { item: "Direct Deposit Form", id: "1tcFidtiTptTe0xRqVAM3ugXCryDDtdaR" },
+  { item: "Liability Waiver", id: "1mWuK32RXihob9el1LupIzVcWSGhIQ_Nr" },
+  { item: "Code of Conduct", id: "1uc4hDPxhJDyImNIgcocvr7AUqJb2cEB2" }
+];
+
+/* The four standard items carry Bismark's exact instruction suffixes
+ * in the email checklist; any other item in a packet renders plain. */
+var PACKET_ITEM_LINES = {
+  "W-9": "W-9 — complete and sign",
+  "Direct Deposit Form": "Direct Deposit Form — complete",
+  "Liability Waiver": "Liability Waiver — read and sign",
+  "Code of Conduct": "Code of Conduct — read and sign"
+};
+
+/* The packet email (wording approved by Bismark verbatim, Dec 1
+ * 2026). tempPw null = the Tower's packetMail variant: the person
+ * already has their login, so the "Sign in with" block is replaced
+ * by a pointer to the credentials Bismark gave them. */
+function packetEmail_(first, email, tempPw, items) {
+  items = (items && items.length) ? items : DEFAULT_PACKET_ITEMS;
+  var lines = [];
+  DEFAULT_PACKET_ITEMS.forEach(function (x) { if (items.indexOf(x) >= 0) lines.push("- " + PACKET_ITEM_LINES[x]); });
+  items.forEach(function (x) { if (!PACKET_ITEM_LINES[x]) lines.push("- " + x); });
+  var signin = tempPw
+    ? "Sign in with:\n" +
+      "Email: " + email + "\n" +
+      "Temporary password: " + tempPw + "\n" +
+      "You'll be asked to set your own password the first time you sign in.\n\n"
+    : "Sign in to your staff portal with the email and password Bismark gave you.\n\n";
+  var body = (first ? "Hi " + first + "," : "Hello,") + "\n\n" +
+    "Welcome to Travel Event Staffing — we're glad to have you on the team.\n\n" +
+    "Your staff portal is where your schedule, hours, and pay live:\n" +
+    "https://tesnyc.github.io/website/portal/\n\n" +
+    signin +
+    "Attached is your onboarding packet. Please complete these documents and upload each one back in the portal under \"My Documents\":\n" +
+    lines.join("\n") + "\n\n" +
+    "If your role requires a tour guide license or another professional license, please upload a copy of it as well. A driver's license is not required.\n\n" +
+    "Each document is reviewed by us, and once approved it's filed to your staff record automatically. If an item needs another look, you'll see it marked in the portal — just upload it again.\n\n" +
+    "— Travel Event Staffing";
+  return { subject: "Welcome to Travel Event Staffing — your onboarding packet", body: body };
+}
+
+function sendPacketEmail_(email, first, tempPw, items) {
+  var mail = packetEmail_(first, email, tempPw, items);
+  items = (items && items.length) ? items : DEFAULT_PACKET_ITEMS;
+  var blobs = [];
+  PACKET_MASTERS.forEach(function (m) {
+    if (items.indexOf(m.item) >= 0) blobs.push(DriveApp.getFileById(m.id).getBlob());
+  });
+  if (blobs.length) {
+    MailApp.sendEmail({ to: email, subject: mail.subject, body: mail.body, attachments: blobs, name: "Travel Event Staffing" });
+  } else {
+    MailApp.sendEmail(email, mail.subject, mail.body);
+  }
+}
 
 function genTempPassword_() {
   // 10 chars from an unambiguous alphabet (no 0/O/1/l/I lookalikes).
@@ -607,20 +669,8 @@ function checkNewStaffOnboarding_() {
       // 3. The standard packet.
       packetsSheet_().appendRow([new Date(), email, last, first, DEFAULT_PACKET_ITEMS.join(", "), "Open"]);
       SpreadsheetApp.flush();
-      // 4. The welcome email — sign-in + checklist.
-      var body = (first ? "Hi " + first + "," : "Hello,") + "\n\n" +
-        "Welcome to Travel Event Staffing — we're glad to have you on the team.\n\n" +
-        "Your staff portal is where your schedule, hours, and pay live:\n" +
-        "https://tesnyc.github.io/website/portal/\n\n" +
-        "Sign in with:\n" +
-        "Email: " + email + "\n" +
-        "Temporary password: " + tempPw + "\n" +
-        "You'll be asked to set your own password the first time you sign in.\n\n" +
-        "To complete your onboarding packet, please upload each of these in the portal under \"My Documents\":\n" +
-        DEFAULT_PACKET_ITEMS.map(function (x) { return "- " + x; }).join("\n") + "\n\n" +
-        "Each item is reviewed by us, and once it's approved it's filed to your staff record automatically. If an item needs another look, you'll see it marked in the portal — just upload it again.\n\n" +
-        "— Travel Event Staffing";
-      MailApp.sendEmail(email, "Welcome to Travel Event Staffing — your onboarding packet", body);
+      // 4. The welcome email — sign-in + the packet forms attached.
+      sendPacketEmail_(email, first, tempPw, DEFAULT_PACKET_ITEMS);
       // 5. Stamp Onboarded (col J) — only after everything above ran.
       sh.getRange(i + 1, 10).setValue(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm"));
       SpreadsheetApp.flush();
@@ -1181,9 +1231,9 @@ function doPost(e) {
     }
     if (body.action === "sendPacket") {
       // Tower: Bismark sends an onboarding packet (a checklist) to one
-      // staffer. The message itself goes out from the Tower client via
-      // TessaMsg (portal inbox + email leg); this action records the
-      // packet so its items can be tracked to Approved.
+      // staffer. The forms go out via packetMail (below) and a short
+      // note via TessaMsg; this action records the packet so its
+      // items can be tracked to Approved.
       var pkEmail = String(body.email || "").trim();
       var pkItems = Array.isArray(body.items) ? body.items.map(function (x) { return String(x).trim(); }).filter(Boolean) : [];
       if (!pkEmail) throw new Error("sendPacket needs an email");
@@ -1192,6 +1242,19 @@ function doPost(e) {
       pkSh.appendRow([new Date(), pkEmail, String(body.last || ""), String(body.first || ""), pkItems.join(", "), "Open"]);
       SpreadsheetApp.flush();
       return json_({ ok: true, row: pkSh.getLastRow() });
+    }
+    if (body.action === "packetMail") {
+      // Tower: the attachment email for a packet Bismark sends by
+      // hand (sendPacket above records it). Unlike the automatic
+      // onboarding email there is NO temp password here — the person
+      // already has their login. ADMIN ONLY — sends as Bismark.
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized", detail: "admin only" });
+      var pmEmail = String(body.email || "").trim();
+      var pmItems = Array.isArray(body.items) ? body.items.map(function (x) { return String(x).trim(); }).filter(Boolean) : [];
+      if (!pmEmail) throw new Error("packetMail needs an email");
+      if (!pmItems.length) throw new Error("packetMail needs at least one item");
+      sendPacketEmail_(pmEmail, String(body.first || ""), null, pmItems);
+      return json_({ ok: true });
     }
     if (body.action === "reviewDocument") {
       // Approval-first documents: approve moves the file out of the

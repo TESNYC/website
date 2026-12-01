@@ -356,19 +356,33 @@ if (pktSendBtn) pktSendBtn.addEventListener("click", async () => {
   pktSendBtn.disabled = true; msg.textContent = "Sending…"; msg.style.color = "#b8b8b8";
   try {
     await TowerSync.sendPacket({ email: person.email, last: person.last || "", first: person.first || "", items });
-    const body = `Hi ${person.first || "there"} — please send us the following to complete your onboarding:\n` +
-      items.map(i => "• " + i).join("\n") +
-      `\n\nUpload each one in your staff portal under My Documents:\nhttps://tesnyc.github.io/website/portal/\n\nEach item is reviewed by Bismark; once approved it's filed automatically. Thank you!`;
-    const r = await TessaMsg.send({ recipients: [{ email: person.email, name: person.name }], kind: "packet",
-      title: "Your onboarding packet — Travel Event Staffing", body, event: "", shiftId: "", audienceLabel: person.name });
-    msg.textContent = `✓ Packet sent to ${person.name} (${items.length} item${items.length > 1 ? "s" : ""}) — portal inbox${r && r.pushed ? " + push" : ""}${r && r.emailed ? " + email" : ""}.`;
-    msg.style.color = "#7fc97f";
-    document.getElementById("pktNewName").value = ""; document.getElementById("pktNewEmail").value = "";
-    loadPackets();
   } catch(e) {
     msg.textContent = "Could not send: " + e.message;
     msg.style.color = "var(--red)";
+    pktSendBtn.disabled = false;
+    return;
   }
+  // The packet is recorded. Two deliveries follow, each reported on
+  // its own: the forms go out as an email with attachments (endpoint
+  // packetMail), and a short note lands in the portal inbox — with
+  // TessaMsg's email leg skipped, so the staffer isn't emailed twice.
+  const outcomes = ["packet opened ✓"];
+  try {
+    await TowerSync.packetMail(person.email, person.first || "", items);
+    outcomes.push("email sent ✓");
+  } catch(e) { outcomes.push("email failed: " + e.message); }
+  try {
+    const note = `Hi ${person.first || "there"} — your onboarding packet was sent to your email with the forms attached. Please complete them and upload each one here in the portal under My Documents: ${items.join(", ")}. Each item is reviewed by Bismark; once approved it's filed automatically.`;
+    await TessaMsg.send({ recipients: [{ email: person.email, name: person.name }], kind: "packet",
+      title: "Your onboarding packet — Travel Event Staffing", body: note, event: "", shiftId: "", audienceLabel: person.name },
+      { skipEmailLeg: true });
+    outcomes.push("portal note ✓");
+  } catch(e) { outcomes.push("portal note failed: " + e.message); }
+  const failed = outcomes.some(o => o.indexOf("failed") >= 0);
+  msg.textContent = `Packet for ${person.name} — ` + outcomes.join(" · ") + ".";
+  msg.style.color = failed ? "var(--red)" : "#7fc97f";
+  document.getElementById("pktNewName").value = ""; document.getElementById("pktNewEmail").value = "";
+  loadPackets();
   pktSendBtn.disabled = false;
 });
 
