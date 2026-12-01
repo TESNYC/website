@@ -525,3 +525,38 @@ Endpoint-only release (no client files changed, no version stamps moved). The Tw
 - `node --check` PASS on the updated Code.gs.
 - Greps: `queueClientText_` has exactly two call sites, both passing the driver as the 5th argument; `TWILIO_AUTH_TOKEN` / `TWILIO_ACCOUNT_SID` appear only as Script Properties keys (no credential values anywhere in either pushed file — the literal Account SID string appears nowhere, per the scanner note above); the only SID constant in the file is the public Messaging Service SID; `.vapid-private.local` NOT in the paths file.
 - NOT done (parent's steps): the Apps Script deploy itself, the Script Properties token paste, `testTwilioConfig()` / `createSmsTrigger()` runs, and the first live POB text (needs a real event with trips + a Client Contacts row).
+
+## RELEASE v0.46.0 — Staff reply / emergency channel (Dec 1, 2026)
+
+Staff messaging was one-way: a staffer could read Bismark's messages but had no way to reply — no channel for an emergency or a can't-make-my-shift. v0.46.0 adds a private "office" thread per staffer on the existing Firestore chats machinery, plus an emergency path that emails Bismark immediately.
+
+### Design
+- **DM chat per staffer**: chatId `dm-<slug of the staffer's email>` (lowercase, non-alphanumerics → "-"). Chat doc mirrors event chats plus `kind:"dm"`, `event:"Office"`, `datesLabel:""`, members = [staffer, bismark@traveleventstaffing.com], memberNames for both. The doc is created LAZILY on the staffer's first send, so staff who never write never appear in the Tower's list.
+- **Rules verification — NO rules change needed.** The published firestore.rules already allow exactly this: `/chats/{id}` create permits a signed-in user whose email is in `request.resource.data.members`; posts create/read check membership via the parent doc; chat-doc update (the `updatedAt` bump in `post()`) permits members; the admin reads and posts everywhere. One nuance the client is built around: a posts read under a NOT-YET-CREATED chat doc is denied (the membership check `get()`s the parent), which would kill an onSnapshot listener — so the portal starts its DM posts watcher only once the chat doc exists (detected via the existing watchMyChats feed, or started immediately after `ensureDmChat` on send).
+
+### tower/messaging.js (?v=5)
+- New `dmChatIdFor(email)` (pure slug) and `ensureDmChat(meEmail, meName)` (get-or-create via set+merge with the fields above; `ADMIN_EMAIL` const). Both exported on TessaMsg. Nothing else changed.
+
+### Portal (portal/index.html + portal.js ?v=219)
+- New panel **"✉️ Message the Office"** (after Event Chats): the DM thread (same post rendering as event chats, own messages gold-edged), input + Send (Enter to send, posts as the staffer), a status line, and a red-bordered emergency block: **"🚨 Emergency — can't make my shift"** with an inline note field (no browser prompt()) and a red Send Emergency button. The note is required — an empty note just focuses the field with a hint. On send it (a) posts `"🚨 EMERGENCY — can't make my shift: <note>"` to the DM thread, and (b) calls `TowerSync.staffAlert(text)` for the immediate email. If the email leg fails (e.g. the endpoint hasn't been redeployed yet), the status line still confirms the thread post and says the email didn't go through — never a false "emailed" claim.
+- `initOfficeP(data.name)` runs from loadMine alongside initInbox; the panel shows even before the staffer has any shifts history with chats (it is gated on sign-in via loadMine's linked flow, same as the inbox).
+- The Event Chats list now filters out `kind:"dm"` — the office thread has its own panel and is not an "event chat". Trip-card chat announcements still search the full chat list by event name (a DM's event is "Office" and never matches a trip event).
+
+### Tower (tower/index.html + tower.js ?v=227)
+- The Event Chats panel gains **"📥 Office Messages"** below the shared thread view: Bismark's DM chats only, most recently updated first, labeled with the staffer's name (memberNames, email fallback). Opening one reuses `openChatThread_` — same thread view, replies post as "Bismark Navas" with the gold edge. Emergency posts carry their 🚨 prefix in the text, so they render visibly in the thread.
+- The event chat list now filters out `kind:"dm"` (previously a DM would have surfaced there as "Office — " once a staffer wrote). `window._myChatIds` still includes DM ids (harmless for the create-picker exclusion, which compares event chat ids).
+
+### Endpoint (apps-script/Code.gs) — action `staffAlert`
+- New doPost action, staff-authenticated with the existing token verification. Gate mirrors clockIn: an admin, or a Staff Logins record with Status "approved" — anything else gets `{error:"unauthorized"}`. The caller's name is resolved from their Staff Logins record (never from the body); the recipient is FIXED to `ADMIN_EMAILS[0]` — the action cannot be aimed anywhere else. Body `{text}`, capped at 1000 chars, empty text rejected. Sends via MailApp: subject `🚨 Staff emergency — <First Last>`, body with the staffer's name, email, the text, and a timestamp in the sheet's timezone. Returns `{ok:true}`.
+- Client: `TowerSync.staffAlert(text)` added to tower/sync.js (?v=223; stamp bumped in tower/index, owed, preview, trackers, portal).
+
+### Stamps
+- messaging.js ?v=5 (tower/index, portal), sync.js ?v=223 (all five referencing pages), portal.js ?v=219, tower.js ?v=227. sw.js UNCHANGED — the shell file list did not change (cache stays tes-app-v9). Public pages untouched (a parallel footer build owns them).
+
+### Deploy note
+- The client is live on push (GitHub Pages). The endpoint's `staffAlert` action needs an Apps Script redeploy via the compare-diff method — **bundle it with the pending V24 deploy** (repo HEAD's Code.gs already carries V24's Twilio sender; one deploy ships both). Until that deploy lands, the portal emergency flow still posts to the thread and its status line reports the email leg as not gone through.
+
+### Verification (local)
+- `node --check` PASS: Code.gs (via .js copy), messaging.js, sync.js, portal.js, tower.js.
+- Greps: no stale ?v=222/218/226 or messaging ?v=4 references remain on the touched pages; `staffAlert` present in Code.gs (handler + header doc), sync.js, portal.js; DM ids/elements (`officePanel`, `officePosts`, `officeEmBtn`, `dmList`) present in the HTML; `.vapid-private.local` NOT in the paths file.
+- NOT done (parent's steps): the Apps Script redeploy (bundled with V24), a live DM round-trip test (staffer sends → Tower lists + replies; emergency → email lands in Bismark's inbox).

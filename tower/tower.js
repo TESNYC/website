@@ -1061,10 +1061,14 @@ async function initChats(){
   if (chatListUnsub) chatListUnsub();
   chatListUnsub = TessaMsg.watchMyChats(me, chats => {
     window._myChatIds = chats.map(c => c.id);
-    list.innerHTML = chats.length ? chats.map((c, i) =>
+    // Office DMs (kind "dm", v0.46.0) get their own list below —
+    // the event list shows event chats only.
+    const events = chats.filter(c => c.kind !== "dm");
+    list.innerHTML = events.length ? events.map((c, i) =>
       `<button type="button" class="chat-open" data-i="${i}" style="text-align:left">${esc(c.event)} — ${esc(c.datesLabel || "")}</button>`).join("")
       : '<p style="color:#b8b8b8">No chats yet — create the first one when an event is coming up.</p>';
-    list.querySelectorAll(".chat-open").forEach(btn => btn.addEventListener("click", () => openExistingChat(chats[Number(btn.dataset.i)])));
+    list.querySelectorAll(".chat-open").forEach(btn => btn.addEventListener("click", () => openExistingChat(events[Number(btn.dataset.i)])));
+    renderDmList_(chats.filter(c => c.kind === "dm"), me);
     fillChatPicker_();
   });
 }
@@ -1097,6 +1101,27 @@ if (chatNewBtnEl) chatNewBtnEl.addEventListener("click", async () => {
 function openExistingChat(chat){
   const me = (window.TowerAuth && TowerAuth.user && TowerAuth.user.email) || "bismark@traveleventstaffing.com";
   openChatThread_(chat.id, chat.event + " — " + (chat.datesLabel || ""), chat.pinned, me);
+}
+/* Office Messages (v0.46.0): the staff DM threads, most recently
+ * updated first, labeled with the staffer's name. Opening one
+ * reuses the event-chat thread view — replies post as Bismark
+ * with the gold edge, same as event chats. */
+function dmWhen_(c){ const t = c && c.updatedAt; return (t && t.toDate) ? t.toDate() : new Date(0); }
+function renderDmList_(dms, me){
+  const el = document.getElementById("dmList");
+  if (!el) return;
+  const rows = dms.slice().sort((a, b) => dmWhen_(b) - dmWhen_(a));
+  const nameOf = c => {
+    const other = (c.members || []).find(e => e !== me) || "";
+    return (c.memberNames && c.memberNames[other]) || other || "Staffer";
+  };
+  el.innerHTML = rows.length ? rows.map((c, i) =>
+    `<button type="button" class="dm-open" data-i="${i}" style="text-align:left">📥 ${esc(nameOf(c))}</button>`).join("")
+    : '<p style="color:#b8b8b8">No office messages yet — when a staffer writes from their portal, their thread appears here.</p>';
+  el.querySelectorAll(".dm-open").forEach(btn => btn.addEventListener("click", () => {
+    const c = rows[Number(btn.dataset.i)];
+    openChatThread_(c.id, nameOf(c) + " — Office", null, me);
+  }));
 }
 function openChatThread_(chatId, title, pinned, me){
   openChatId = chatId;

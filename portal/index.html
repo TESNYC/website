@@ -61,6 +61,25 @@
     </div>
   </div>
 
+  <div class="panel" id="officePanel" style="display:none">
+    <h2>✉️ Message the Office</h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Questions, schedule changes, running late — message Bismark directly here. This thread is private between you and the office.</p>
+    <div id="officePosts" style="display:grid;gap:8px;max-height:420px;overflow:auto;margin-bottom:8px"></div>
+    <div style="display:flex;gap:8px">
+      <input id="officeInput" placeholder="Message the office…" style="flex:1">
+      <button type="button" id="officeSend">Send</button>
+    </div>
+    <p id="officeMsg" style="margin-top:8px"></p>
+    <div style="border:1px solid var(--red);border-radius:12px;padding:10px 12px;margin-top:12px">
+      <strong style="color:#e06c5c">🚨 Emergency — can't make my shift</strong>
+      <p style="color:#b8b8b8;margin:6px 0 8px">For a real emergency: your note posts here AND emails Bismark immediately.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="officeEmNote" placeholder="Short note — what happened, which shift…" style="flex:1;min-width:200px">
+        <button type="button" id="officeEmBtn" style="background:#8c2b1d;border-color:#8c2b1d;color:#fff">🚨 Send Emergency</button>
+      </div>
+    </div>
+  </div>
+
   <div class="panel" id="tripPanel" style="display:none">
     <h2>🚗 My Pickups</h2>
     <p style="color:#b8b8b8;margin-bottom:12px">Your airport pickups. Work each one with the buttons — every tap updates the coordination sheet and posts to your event chat. POB, No-show and Cancelled ask for a second tap, so a slip never sends anything by mistake.</p>
@@ -129,10 +148,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true;</script>
-<script src="../tower/sync.js?v=222"></script>
+<script src="../tower/sync.js?v=223"></script>
 <script src="../tower/auth.js?v=210"></script>
-<script src="../tower/messaging.js?v=4"></script>
-<script src="portal.js?v=218"></script>
+<script src="../tower/messaging.js?v=5"></script>
+<script src="portal.js?v=219"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

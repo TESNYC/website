@@ -21,6 +21,10 @@
  *        Approve does three things together: posts the amount to the
  *        shift's Expenses cell, marks the shift's row YELLOW (owed — even
  *        if the shift itself was already paid), so Who We Owe picks it up.
+ *   POST {action:"staffAlert", token, text} -> {ok:true}
+ *        Staff emergency alert (v0.46.0): any approved staffer; the
+ *        endpoint emails Bismark immediately (fixed recipient, name
+ *        from the Staff Logins record, text capped at 1000 chars).
  *   GET  ?action=myexpenses&token=...    -> the caller's submissions
  *   GET  ?action=pendingExpenses&token=  -> Pending submissions (admin)
  *        Sets today's Paid date and clears the yellow highlight on every
@@ -1394,6 +1398,31 @@ function doPost(e) {
       if (!text) return json_({ error: "empty body" });
       MailApp.sendEmail(tos.join(","), subj, text);
       return json_({ sent: tos.length, to: tos });
+    }
+    if (body.action === "staffAlert") {
+      // Staff emergency alert (v0.46.0): the portal's red "Emergency —
+      // can't make my shift" button. Any APPROVED staffer may call it
+      // (same gate as the time clock); the caller's name comes from
+      // their Staff Logins record, never from the request body, and
+      // the recipient is FIXED — Bismark's inbox — never taken from
+      // the request. The message also lives in the staffer's office
+      // DM thread (the portal posts it there itself); this action is
+      // only the immediate email leg. Text is capped at 1000 chars.
+      var recS = staffRecordFor_(email);
+      var isBossS = ADMIN_EMAILS.indexOf(email) >= 0;
+      if (!isBossS && (!recS || String(recS.status).toLowerCase() !== "approved")) {
+        return json_({ error: "unauthorized", detail: "account not approved" });
+      }
+      var sText = String(body.text || "").slice(0, 1000).trim();
+      if (!sText) return json_({ error: "empty text" });
+      var sName = recS ? ((recS.first + " " + recS.last).trim() || email) : email;
+      var sWhen = Utilities.formatDate(new Date(), sheetTz_(), "MMM d, yyyy 'at' h:mm a z");
+      MailApp.sendEmail(ADMIN_EMAILS[0],
+        "🚨 Staff emergency — " + sName,
+        sName + " (" + email + ") sent an emergency alert from the staff portal:\n\n" +
+        sText + "\n\nSent: " + sWhen +
+        "\n\nThe full thread is in the Command Tower → Event Chats → Office Messages.");
+      return json_({ ok: true });
     }
     if (body.action === "submitExpense") {
       // Staff submit against their OWN shifts only; name comes from the

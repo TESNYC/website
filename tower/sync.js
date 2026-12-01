@@ -173,6 +173,12 @@ const TowerSync = {
   async loadStaffView(last, first){ return this._get({action:"staffView", last, first}); },
   async loadStaffLogins(){ return this._get({action:"staffLogins"}); },
   async sendMail(to, subject, body){ return this._post({action:"sendMail", to, subject, body}); },
+  async staffAlert(text){
+    // Staff (v0.46.0): emergency alert — the endpoint emails Bismark
+    // immediately. The recipient is fixed server-side; the caller
+    // only supplies the note text.
+    return this._post({action:"staffAlert", text});
+  },
   async markTempPassword(email){ return this._post({action:"markTempPassword", email}); },
   async passwordResetDone(){ return this._post({action:"passwordResetDone"}); },
   async clockIn(payload){

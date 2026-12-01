@@ -42,6 +42,7 @@ async function loadMine() {
     setupExpenses(shifts);
     setupDocuments();
     initInbox();
+    initOfficeP(data.name);
     setupTrips(data.name);
     const owed = shifts.filter(isOwed);
     const owedSum = owed.reduce((a, s) => a + shiftDaily(s), 0);
@@ -411,9 +412,14 @@ function initChatsP(email){
   panel.style.display = "";
   TessaMsg.watchMyChats(email, chats => {
     P_CHATS = chats;
+    // Office DM (v0.46.0): once my DM chat doc exists, its posts
+    // watcher can start (the rules read membership off the doc).
+    if (officeStarted && officeChatId && chats.some(c => c.id === officeChatId)) startOfficePosts_();
     const el = document.getElementById("myChatList");
     if (!el) return;
-    el.innerHTML = chats.length ? chats.map(c =>
+    // The office DM (kind "dm") has its own panel below — not an event chat.
+    const events = chats.filter(c => c.kind !== "dm");
+    el.innerHTML = events.length ? events.map(c =>
       `<button type="button" class="p-chat-open" data-id="${c.id}" style="text-align:left">${escP(c.event || "Event")} — ${escP(c.datesLabel || "")} · ${(c.members || []).length} people</button>`).join("")
       : '<p style="color:#b8b8b8">No event chats yet — when you are scheduled on an event, its crew chat appears here.</p>';
     el.querySelectorAll(".p-chat-open").forEach(btn => btn.addEventListener("click", () => {
@@ -456,6 +462,92 @@ function openChatP(chat, email){
   };
   document.getElementById("pChatSend").onclick = send;
   document.getElementById("pChatInput").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); send(); } };
+}
+
+/* ---------- Message the Office — direct thread + emergency (v0.46.0) ----------
+ * One private thread per staffer with Bismark (Firestore chat
+ * kind "dm"), on the same machinery as the event chats. The chat
+ * doc is created lazily on the first send (TessaMsg.ensureDmChat).
+ * The posts watcher starts only once the doc exists — the rules
+ * check membership via the parent doc, so a read under a
+ * not-yet-created chat is denied and would kill the listener;
+ * startOfficePosts_ is therefore triggered from the chats watcher
+ * (initChatsP) the moment the DM appears in my chats, or at once
+ * if it already exists. Regular messages post to the thread only;
+ * the red emergency button ALSO calls the endpoint's staffAlert
+ * action so Bismark gets an email the moment it happens — and if
+ * that email leg fails (e.g. the endpoint hasn't been redeployed
+ * yet), the thread post still lands and the status line says so
+ * honestly. */
+let officeStarted = false, officeChatId = null, officeUnsub = null, officePostsStarted = false;
+function startOfficePosts_(){
+  if (officePostsStarted || !officeChatId) return;
+  officePostsStarted = true;
+  const user = window.TowerAuth && window.TowerAuth.user;
+  const email = user && user.email;
+  officeUnsub = TessaMsg.watchPosts(officeChatId, posts => {
+    const box = document.getElementById("officePosts");
+    if (!box) return;
+    box.innerHTML = posts.length ? posts.map(p =>
+      `<div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;${p.fromEmail === email ? "border-left:4px solid var(--gold)" : ""}">
+        <strong>${escP(p.fromName || p.fromEmail || "")}</strong> <span style="color:#b8b8b8">${TessaMsg.when(p).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+        <div style="white-space:pre-wrap;margin-top:2px">${escP(p.text || "")}</div>
+      </div>`).join("")
+      : '<p style="color:#b8b8b8">No messages yet — this is your private line to the office.</p>';
+    box.scrollTop = box.scrollHeight;
+  });
+}
+function initOfficeP(name){
+  if (officeStarted || !window.TessaMsg) return;
+  const user = window.TowerAuth && window.TowerAuth.user;
+  const email = user && user.email;
+  if (!email) return;
+  officeStarted = true;
+  const panel = document.getElementById("officePanel");
+  if (panel) panel.style.display = "";
+  officeChatId = TessaMsg.dmChatIdFor(email);
+  const myName = name || email;
+  const box0 = document.getElementById("officePosts");
+  if (box0) box0.innerHTML = '<p style="color:#b8b8b8">No messages yet — this is your private line to the office.</p>';
+  if (P_CHATS.some(c => c.id === officeChatId)) startOfficePosts_();
+  const status = (t, ok) => {
+    const m = document.getElementById("officeMsg");
+    if (m) { m.textContent = t; m.style.color = ok ? "#7fc97f" : "var(--red)"; }
+  };
+  const send = async () => {
+    const inp = document.getElementById("officeInput");
+    const text = inp.value.trim();
+    if (!text) return;
+    inp.value = "";
+    try {
+      await TessaMsg.ensureDmChat(email, myName);
+      startOfficePosts_();
+      await TessaMsg.post(officeChatId, email, myName, text);
+    } catch (e) { inp.value = text; status("Could not send: " + e.message, false); }
+  };
+  document.getElementById("officeSend").onclick = send;
+  document.getElementById("officeInput").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); send(); } };
+  document.getElementById("officeEmBtn").onclick = async () => {
+    const noteEl = document.getElementById("officeEmNote");
+    const note = noteEl.value.trim();
+    if (!note) { status("Add a short note first — what happened, and which shift — then tap Send Emergency again.", false); noteEl.focus(); return; }
+    const text = "🚨 EMERGENCY — can't make my shift: " + note;
+    const btn = document.getElementById("officeEmBtn");
+    btn.disabled = true;
+    try {
+      await TessaMsg.ensureDmChat(email, myName);
+      startOfficePosts_();
+      await TessaMsg.post(officeChatId, email, myName, text);
+      noteEl.value = "";
+      try {
+        await TowerSync.staffAlert(text);
+        status("✓ Emergency sent — Bismark has it here and by email.", true);
+      } catch (e) {
+        status("✓ Emergency posted here — the email alert didn't go through, but Bismark will see it in the Tower.", true);
+      }
+    } catch (e) { status("Could not send the emergency: " + e.message, false); }
+    btn.disabled = false;
+  };
 }
 
 /* ---------- Trip cards — airport pickups (V22) ----------

@@ -131,6 +131,31 @@ window.TessaMsg = (() => {
     await d.collection("chats").doc(chatId).update({ updatedAt: ts() });
   }
 
+  /* ---------- Direct office thread (v0.46.0) ----------
+   * One private thread per staffer with Bismark, on the same chats
+   * machinery as the event chats: kind "dm", event "Office". The
+   * existing firestore.rules already cover it — a signed-in user
+   * may create a chat they are a member of and post in it, and the
+   * admin reads everything. The chat doc is created lazily by
+   * ensureDmChat (first send), so staff who never write never
+   * appear in the Tower's Office Messages list. */
+  const ADMIN_EMAIL = "bismark@traveleventstaffing.com";
+  function dmChatIdFor(email){
+    return "dm-" + String(email || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+  async function ensureDmChat(meEmail, meName){
+    const email = String(meEmail || "").toLowerCase();
+    const id = dmChatIdFor(email);
+    const memberNames = {};
+    memberNames[email] = meName || email;
+    memberNames[ADMIN_EMAIL] = "Bismark Navas";
+    await init().collection("chats").doc(id).set({
+      kind: "dm", event: "Office", datesLabel: "",
+      members: [email, ADMIN_EMAIL], memberNames, updatedAt: ts()
+    }, { merge: true });
+    return id;
+  }
+
   /* ---------- Web push subscription (Step A.4) ----------
    * Staff opt in from the portal; the subscription lands in
    * devices/{email}, which is what hasApp() checks to route a
@@ -161,5 +186,6 @@ window.TessaMsg = (() => {
 
   return { init, send, hasApp, watchInbox, markRead, watchSent, seenBy,
            chatIdFor, ensureChat, watchMyChats, watchPosts, post, when,
+           dmChatIdFor, ensureDmChat,
            currentPush, enablePush };
 })();
