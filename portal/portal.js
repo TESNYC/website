@@ -42,6 +42,7 @@ async function loadMine() {
     setupExpenses(shifts);
     setupDocuments();
     initInbox();
+    initOffersP(data.name);
     initOfficeP(data.name);
     setupTrips(data.name);
     setupCalendar();
@@ -460,7 +461,9 @@ function initInbox(){
   TessaMsg.watchInbox(email, renderInbox);
   initChatsP(email);
 }
+let INBOX_ROWS = [];
 function renderInbox(rows){
+  INBOX_ROWS = rows;
   const el = document.getElementById("inboxList");
   if (!el) return;
   const unread = rows.filter(r => !r.read).length;
@@ -505,6 +508,85 @@ async function renderPushBox(email){
       box.innerHTML = '<p style="color:#b8b8b8">Could not turn on notifications here — messages will still arrive in this inbox and by email.</p>';
     }
   });
+}
+
+/* ---------- Job offers (Phase 3, Step C — v0.48.0) ----------
+ * Offers Bismark aimed at me (jobOffers where targets contains
+ * my email). Open + unanswered offers get a full card with Accept /
+ * Decline; once I answer, the card collapses to my answer and
+ * stays listed. My answer is my own doc in the offer's responses
+ * subcollection — the rules let me read/write only that doc, so
+ * the portal listens to it directly (TessaMsg.watchMyOfferResponse)
+ * rather than the collection. Answering also marks the matching
+ * inbox message (same offerId) read, so the Messages badge clears. */
+let offersStartedP = false, MY_OFFERS = [], MY_RESP = {}, MY_RESP_UNSUBS = {}, MY_NAME_P = "";
+function initOffersP(name){
+  if (offersStartedP || !window.TessaMsg) return;
+  const user = window.TowerAuth && window.TowerAuth.user;
+  const email = user && user.email;
+  if (!email) return;
+  offersStartedP = true;
+  MY_NAME_P = name || "";
+  const panel = document.getElementById("offerPanel");
+  if (panel) panel.style.display = "";
+  TessaMsg.watchOffersFor(email, offers => {
+    MY_OFFERS = offers;
+    offers.forEach(o => {
+      if (!MY_RESP_UNSUBS[o.id]) {
+        MY_RESP_UNSUBS[o.id] = TessaMsg.watchMyOfferResponse(o.id, email, r => { MY_RESP[o.id] = r; renderOffersP(); });
+      }
+    });
+    renderOffersP();
+  });
+}
+function renderOffersP(){
+  const el = document.getElementById("offerList");
+  if (!el) return;
+  const openNew = MY_OFFERS.filter(o => o.status !== "closed" && !MY_RESP[o.id]);
+  document.getElementById("offerBadge").textContent = openNew.length ? "(" + openNew.length + " new)" : "";
+  const cards = [];
+  MY_OFFERS.forEach(o => {
+    const mine = MY_RESP[o.id];
+    if (mine) {
+      const yes = mine.response === "accepted";
+      cards.push(`<div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:#b8b8b8">
+        ${yes ? '<span style="color:#7fc97f">You accepted ✓</span>' : '<span style="color:#e06c5c">You declined</span>'} — <strong style="color:#e8e8e8">${escP(o.event || "")}</strong> · ${escP(o.dateLabel || o.dateISO || "")} · ${escP(o.job || "")}</div>`);
+      return;
+    }
+    if (o.status === "closed") return;
+    const timeLine = (!o.startText || o.startText === "TBD") && (!o.endText || o.endText === "TBD") ? "Time TBD" : (o.startText || "TBD") + " – " + (o.endText || "TBD");
+    cards.push(`<div style="border:1px solid var(--gold-deep);border-radius:12px;padding:10px 12px">
+      <strong>${escP(o.event || "")}</strong>
+      <div style="color:#b8b8b8;margin-top:2px">${escP(o.dateLabel || o.dateISO || "")} · ${timeLine}</div>
+      <div style="color:#b8b8b8">${escP(o.job || "")}${o.city ? " · " + escP(o.city) : ""}${o.rate != null ? " · $" + escP(o.rate) + "/hr" : ""}</div>
+      ${o.address ? `<div style="margin-top:2px"><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address)}" target="_blank" rel="noopener" style="color:var(--gold)">📍 ${escP(o.address)}</a></div>` : ""}
+      ${o.notes ? `<div style="color:#b8b8b8;margin-top:2px">${escP(o.notes)}</div>` : ""}
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button type="button" class="offer-respond" data-offer="${o.id}" data-response="accepted">Accept</button>
+        <button type="button" class="ghost offer-respond" data-offer="${o.id}" data-response="declined">Decline</button>
+      </div>
+    </div>`);
+  });
+  el.innerHTML = cards.length ? cards.join("") : '<p style="color:#b8b8b8">No job offers right now — when Bismark posts an open job for you, it appears here.</p>';
+  el.querySelectorAll(".offer-respond").forEach(btn => btn.addEventListener("click", () => respondOfferP(btn)));
+}
+async function respondOfferP(btn){
+  const user = window.TowerAuth && window.TowerAuth.user;
+  const email = user && user.email;
+  if (!email) return;
+  const offerId = btn.dataset.offer, response = btn.dataset.response;
+  const msg = document.getElementById("offerMsg");
+  btn.disabled = true;
+  try {
+    await TessaMsg.respondToOffer(offerId, { email, name: MY_NAME_P || email }, response);
+    // Clear the matching offer message from my inbox badge.
+    const m = INBOX_ROWS.find(r => r.offerId === offerId && !r.read);
+    if (m) TessaMsg.markRead(m.id).catch(() => {});
+    if (msg) { msg.textContent = response === "accepted" ? "✓ You accepted — Bismark will confirm your shift." : "✓ You declined — thanks for answering."; msg.style.color = "#7fc97f"; }
+  } catch (e) {
+    if (msg) { msg.textContent = "Could not record your answer: " + e.message; msg.style.color = "var(--red)"; }
+    btn.disabled = false;
+  }
 }
 
 /* ---------- Event chats (Phase 3, Step B) ---------- */

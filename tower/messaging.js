@@ -55,6 +55,7 @@ window.TessaMsg = (() => {
         toEmail: r.email, toName: r.name || "", kind: opts.kind || "broadcast",
         title: opts.title || "", body: opts.body || "",
         event: opts.event || "", shiftId: opts.shiftId || "", chatId: opts.chatId || "",
+        offerId: opts.offerId || "",
         sentId: sentRef.id, read: false, readAt: null, createdAt: ts()
       });
     });
@@ -163,6 +164,61 @@ window.TessaMsg = (() => {
    * to home-screen-installed PWAs (16.4+) — the portal surfaces
    * that plainly. The private VAPID key is NOT in this repo; it
    * lives with the push sender when that leg is built. */
+  /* ---------- Job offers (Step C, v0.48.0) ----------
+   * Bismark posts an open job to targeted staff (jobOffers/{id});
+   * each target answers Accept/Decline in the portal, one response
+   * doc per staffer under jobOffers/{id}/responses/{email-lower}.
+   * The rules (firestore.rules, v0.48.0 block) keep offers visible
+   * only to their targets and responses writable only by their
+   * owner — these helpers assume that rules version is PUBLISHED;
+   * until it is, the legacy published rule still lets any signed-in
+   * user read jobOffers (see the v0.48.0 release notes). */
+  async function createOffer(data){
+    const ref = await init().collection("jobOffers").add(Object.assign({}, data, { createdAt: ts() }));
+    return ref.id;
+  }
+  function watchAllOffers(cb){
+    return init().collection("jobOffers").limit(50)
+      .onSnapshot(snap => {
+        const rows = snap.docs.map(x => Object.assign({ id: x.id }, x.data()));
+        rows.sort((a, b) => when(b) - when(a));
+        cb(rows);
+      }, err => console.warn("offers watch", err));
+  }
+  function watchOffersFor(email, cb){
+    return init().collection("jobOffers").where("targets", "array-contains", email).limit(50)
+      .onSnapshot(snap => {
+        const rows = snap.docs.map(x => Object.assign({ id: x.id }, x.data()));
+        rows.sort((a, b) => when(b) - when(a));
+        cb(rows);
+      }, err => console.warn("my offers watch", err));
+  }
+  function watchOfferResponses(offerId, cb){
+    return init().collection("jobOffers").doc(offerId).collection("responses")
+      .onSnapshot(snap => cb(snap.docs.map(x => Object.assign({ id: x.id }, x.data()))),
+        err => console.warn("offer responses watch", err));
+  }
+  /* A staffer may read only their OWN response doc (the rules deny
+   * a list read of the subcollection), so the portal listens to the
+   * single doc instead of the collection. */
+  function watchMyOfferResponse(offerId, email, cb){
+    return init().collection("jobOffers").doc(offerId).collection("responses")
+      .doc(String(email).toLowerCase())
+      .onSnapshot(doc => cb(doc.exists ? Object.assign({ id: doc.id }, doc.data()) : null),
+        err => console.warn("my offer response watch", err));
+  }
+  async function respondToOffer(offerId, me, response){
+    const email = String(me.email || "").toLowerCase();
+    await init().collection("jobOffers").doc(offerId).collection("responses").doc(email)
+      .set({ email: me.email, name: me.name || "", response, at: ts() });
+  }
+  async function closeOffer(offerId){
+    await init().collection("jobOffers").doc(offerId).update({ status: "closed" });
+  }
+  async function setOfferAssigned(offerId, assigned){
+    await init().collection("jobOffers").doc(offerId).update({ assigned: assigned || [] });
+  }
+
   const VAPID_PUBLIC = "BJMRR9R39EYkS049jLGCsx4IBueOF7eYACskLYQL0HJe5fUE-h02CrUDkHM6diPTPkDEjusIDyPOhdTRmOO-kyI";
   function urlB64ToUint8_(s){
     const pad = "=".repeat((4 - (s.length % 4)) % 4);
@@ -187,5 +243,7 @@ window.TessaMsg = (() => {
   return { init, send, hasApp, watchInbox, markRead, watchSent, seenBy,
            chatIdFor, ensureChat, watchMyChats, watchPosts, post, when,
            dmChatIdFor, ensureDmChat,
+           createOffer, watchAllOffers, watchOffersFor, watchOfferResponses,
+           watchMyOfferResponse, respondToOffer, closeOffer, setOfferAssigned,
            currentPush, enablePush };
 })();

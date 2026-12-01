@@ -49,6 +49,7 @@ window.towerOnAuth = function(user){
   if (SYNC.mode === "live" && user && !msgLoaded) { msgLoaded = true; initMessaging(); }
   if (SYNC.mode === "live" && user && !chatLoaded) { chatLoaded = true; initChats(); }
   if (SYNC.mode === "live" && user && !puLoaded) { puLoaded = true; loadPickups(); }
+  if (SYNC.mode === "live" && user && !offersLoaded) { offersLoaded = true; initOffers(); }
   if (SYNC.mode === "live" && !user) {
     dataLoaded = false; SHIFTS = []; render();
     const n = document.getElementById("authNotice");
@@ -1154,6 +1155,199 @@ async function openEventChat(g, byName){
   const pinned = { address: g.addr, dates: g.datesLabel, starts: window.TZHelp.range(g.first, false) };
   openChatId = await TessaMsg.ensureChat({ event: g.event, datesLabel: g.datesLabel, members, memberNames, pinned });
   openChatThread_(openChatId, g.event + " — " + g.datesLabel, pinned, me);
+}
+
+/* ---------- Job Offers (Phase 3, Step C — v0.48.0) ----------
+ * Bismark posts an open job to targeted staff; they Accept or
+ * Decline in the portal (jobOffers/{id}/responses/{email}); the
+ * answers land here live. Assign turns an acceptance into a real
+ * shift through the normal saveShift path — green/scheduled like
+ * any new shift — and fires the usual "You've been scheduled"
+ * alert. The offer doc's `assigned` array tracks who has been
+ * assigned so nobody gets the same shift twice. */
+let offersLoaded = false, OFFERS = [], OFFER_RESP = {}, OFFER_UNSUBS = {}, OFFER_OPEN = new Set(), OFFER_MSG = {};
+const OFFER_CITY_TZ = { "Los Angeles": "America/Los_Angeles", "San Francisco": "America/Los_Angeles", "Puerto Rico": "America/Puerto_Rico" };
+async function initOffers(){
+  const panel = document.getElementById("p-offers");
+  if (!panel || !window.TessaMsg) return;
+  const dir = await staffDirectory().catch(() => []);
+  document.getElementById("offPerson").innerHTML = dir.map(r => `<option value="${esc(r.email)}">${esc(r.name)}</option>`).join("");
+  const zones = [...new Set(dir.flatMap(r => String(r.zone || "").split(",").map(z => z.trim()).filter(Boolean)))].sort();
+  document.getElementById("offZone").innerHTML = zones.length ? zones.map(z => `<option>${esc(z)}</option>`).join("") : '<option value="">(no zones set yet)</option>';
+  const aud = document.getElementById("offAudience");
+  aud.addEventListener("change", () => {
+    document.getElementById("offZoneWrap").style.display = aud.value === "zone" ? "" : "none";
+    document.getElementById("offPersonWrap").style.display = aud.value === "person" ? "" : "none";
+  });
+  document.getElementById("offSend").addEventListener("click", sendOffer);
+  document.getElementById("offersList").addEventListener("click", onOfferListClick);
+  TessaMsg.watchAllOffers(rows => {
+    OFFERS = rows;
+    OFFERS.forEach(o => {
+      if (!OFFER_UNSUBS[o.id]) OFFER_UNSUBS[o.id] = TessaMsg.watchOfferResponses(o.id, resp => { OFFER_RESP[o.id] = resp; renderOffers(); });
+    });
+    renderOffers();
+  });
+}
+async function sendOffer(){
+  const status = document.getElementById("offStatus");
+  const event = document.getElementById("offEvent").value.trim();
+  const dateISO = document.getElementById("offDate").value;
+  const job = document.getElementById("offJob").value.trim();
+  if (!event || !dateISO || !job) { status.textContent = "Add an event, a date, and a job first."; status.style.color = "#e06c5c"; return; }
+  const dir = await staffDirectory();
+  const mode = document.getElementById("offAudience").value;
+  let recips = [], label = "", zoneVal = "";
+  if (mode === "all") { recips = dir; label = "All staff"; }
+  else if (mode === "zone") {
+    zoneVal = document.getElementById("offZone").value;
+    recips = zoneVal ? dir.filter(r => String(r.zone || "").split(",").map(x => x.trim().toLowerCase()).includes(zoneVal.toLowerCase())) : [];
+    label = zoneVal + " zone";
+  }
+  else { const em = document.getElementById("offPerson").value; recips = dir.filter(r => r.email === em); label = recips.length ? recips[0].name : ""; }
+  if (!recips.length) { status.textContent = "No recipients found for that audience."; status.style.color = "#e06c5c"; return; }
+  const city = document.getElementById("offCity").value;
+  const startText = document.getElementById("offStart").value.trim() || "TBD";
+  const endText = document.getElementById("offEnd").value.trim() || "TBD";
+  const rateRaw = document.getElementById("offRate").value;
+  const rate = rateRaw === "" ? null : Number(rateRaw);
+  const spots = Math.max(1, parseInt(document.getElementById("offSpots").value, 10) || 1);
+  const address = document.getElementById("offAddress").value.trim();
+  const notes = document.getElementById("offNotes").value.trim();
+  const d = new Date(dateISO + "T12:00:00");
+  const dateLabel = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+  const targetNames = {};
+  recips.forEach(r => { targetNames[r.email] = r.name; });
+  const data = { event, dateISO, dateLabel, startText, endText, job, city,
+    zone: mode === "zone" ? zoneVal : city, rate, spots, address, notes,
+    targets: recips.map(r => r.email), targetNames, audienceLabel: label,
+    status: "open", assigned: [], createdBy: "bismark@traveleventstaffing.com" };
+  const btn = document.getElementById("offSend");
+  btn.disabled = true; status.textContent = "Sending…"; status.style.color = "#b8b8b8";
+  try {
+    const offerId = await TessaMsg.createOffer(data);
+    const timeLine = (startText === "TBD" && endText === "TBD") ? "Time TBD" : startText + " – " + endText;
+    let body = event + "\n" + dateLabel + " · " + timeLine + "\nJob: " + job + (city ? " · " + city : "");
+    if (rate != null) body += "\nRate: $" + rate + "/hr";
+    if (address) body += "\n📍 " + address;
+    if (notes) body += "\n" + notes;
+    body += "\n\nOpen your portal to Accept or Decline.";
+    const res = await TessaMsg.send({ recipients: recips, kind: "offer", title: "New job offer — " + event, body, event, offerId, audienceLabel: label });
+    status.textContent = "Offer sent to " + res.inboxed + " inboxes" + (res.emailed ? " + " + res.emailed + " emails" : "") + ".";
+    status.style.color = "#7fc97f";
+    ["offEvent", "offJob", "offStart", "offEnd", "offRate", "offAddress", "offNotes"].forEach(id => { document.getElementById(id).value = ""; });
+    document.getElementById("offSpots").value = "1";
+  } catch (e) { status.textContent = "Offer failed: " + e.message; status.style.color = "#e06c5c"; }
+  btn.disabled = false;
+}
+function renderOffers(){
+  const el = document.getElementById("offersList");
+  if (!el) return;
+  const open = OFFERS.filter(o => o.status !== "closed").length;
+  document.getElementById("offCount").textContent = OFFERS.length ? "(" + open + " open)" : "";
+  el.innerHTML = OFFERS.length ? OFFERS.map(o => {
+    const resp = OFFER_RESP[o.id] || [];
+    const acc = resp.filter(r => r.response === "accepted");
+    const dec = resp.filter(r => r.response === "declined");
+    const answered = new Set(resp.map(r => String(r.email || "").toLowerCase()));
+    const waiting = (o.targets || []).filter(em => !answered.has(String(em).toLowerCase()));
+    const assigned = new Set((o.assigned || []).map(e => String(e).toLowerCase()));
+    const nameOf = em => (o.targetNames && o.targetNames[em]) || em;
+    let html = `<div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px">
+      <div class="offer-head" data-id="${o.id}" style="cursor:pointer">
+        <strong>${esc(o.event || "")}</strong> <span style="color:#b8b8b8">${esc(o.dateLabel || o.dateISO || "")} · ${esc(o.job || "")}${o.city ? " · " + esc(o.city) : ""} → ${esc(o.audienceLabel || "")} · ${o.spots || 1} spot${(o.spots || 1) === 1 ? "" : "s"} · ${o.status === "closed" ? "closed" : "open"}</span>
+        <div style="color:#b8b8b8;margin-top:4px">✓ ${acc.length} accepted · ✗ ${dec.length} declined · … ${waiting.length} waiting</div>
+      </div>`;
+    if (OFFER_OPEN.has(o.id)) {
+      html += '<div style="margin-top:8px;display:grid;gap:6px">';
+      if (acc.length) html += acc.map(r => {
+        const em = String(r.email || "").toLowerCase();
+        return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="color:#7fc97f">✓ Accepted</span> <strong>${esc(r.name || nameOf(r.email))}</strong>` +
+          (assigned.has(em) ? '<span style="color:#7fc97f">— Assigned ✓</span>'
+            : `<button type="button" class="small offer-assign" data-offer="${o.id}" data-email="${esc(r.email)}">Assign</button>`) + "</div>";
+      }).join("");
+      if (dec.length) html += dec.map(r => `<div><span style="color:#e06c5c">✗ Declined</span> <strong>${esc(r.name || nameOf(r.email))}</strong></div>`).join("");
+      if (waiting.length) html += `<div style="color:#b8b8b8">Waiting on: ${waiting.map(nameOf).map(esc).join(", ")}</div>`;
+      if (OFFER_MSG[o.id]) html += `<div style="color:${OFFER_MSG[o.id].indexOf("✓") === 0 ? "#7fc97f" : "#e06c5c"}">${esc(OFFER_MSG[o.id])}</div>`;
+      if (o.status !== "closed") html += `<div><button type="button" class="small ghost offer-close" data-offer="${o.id}">Close offer</button></div>`;
+      html += "</div>";
+    }
+    return html + "</div>";
+  }).join("") : '<p style="color:#b8b8b8">No offers yet — post the first one above.</p>';
+}
+async function onOfferListClick(ev){
+  const head = ev.target.closest(".offer-head");
+  if (head) {
+    const id = head.dataset.id;
+    if (OFFER_OPEN.has(id)) OFFER_OPEN.delete(id); else OFFER_OPEN.add(id);
+    renderOffers();
+    return;
+  }
+  const assignBtn = ev.target.closest(".offer-assign");
+  if (assignBtn) { assignFromOffer_(assignBtn); return; }
+  const closeBtn = ev.target.closest(".offer-close");
+  if (closeBtn) {
+    // Two-tap, same as Mark paid / expense review: first tap arms.
+    if (!closeBtn.dataset.armed) {
+      closeBtn.dataset.armed = "1";
+      const orig = closeBtn.textContent;
+      closeBtn.textContent = "Tap again to close";
+      setTimeout(() => { if (closeBtn.isConnected) { delete closeBtn.dataset.armed; closeBtn.textContent = orig; } }, 6000);
+      return;
+    }
+    closeBtn.disabled = true;
+    try { await TessaMsg.closeOffer(closeBtn.dataset.offer); }
+    catch (e) { closeBtn.disabled = false; delete closeBtn.dataset.armed; closeBtn.textContent = "Close offer"; }
+  }
+}
+function offerParseMins_(str){
+  const m = String(str || "").trim().match(/^(\d{1,2}):(\d{2})\s*([AP]M)?$/i);
+  if (!m) return null;
+  let h = Number(m[1]) % 12;
+  if (m[3] && m[3].toUpperCase() === "PM") h += 12;
+  return h * 60 + Number(m[2]);
+}
+async function assignFromOffer_(btn){
+  const offer = OFFERS.find(o => o.id === btn.dataset.offer);
+  if (!offer) return;
+  const email = btn.dataset.email;
+  btn.disabled = true; btn.textContent = "Assigning…";
+  try {
+    const dir = await staffDirectory();
+    const rec = dir.find(r => r.email.toLowerCase() === String(email).toLowerCase());
+    const resp = (OFFER_RESP[offer.id] || []).find(r => String(r.email || "").toLowerCase() === String(email).toLowerCase());
+    const first = rec ? rec.first : ((resp && resp.name) || (offer.targetNames || {})[email] || email).split(" ")[0];
+    const last = rec ? rec.last : (((resp && resp.name) || (offer.targetNames || {})[email] || "").split(" ").slice(1).join(" "));
+    const d = new Date(offer.dateISO + "T12:00:00");
+    const start = offer.startText === "TBD" ? "" : (offer.startText || "");
+    const end = offer.endText === "TBD" ? "" : (offer.endText || "");
+    const sm = offerParseMins_(start), em = offerParseMins_(end);
+    let hours = 0;
+    if (sm != null && em != null) { let diff = em - sm; if (diff <= 0) diff += 24 * 60; hours = Math.round((diff / 60) * 100) / 100; }
+    const shift = { shiftId: "TES-" + Date.now(), last, first,
+      month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(),
+      event: offer.event || "", job: offer.job || "", city: offer.city || "",
+      start, end, hours, rate: offer.rate || 0, expenses: 0, balanceToMin: 0,
+      paidDate: "", owed: false, tz: OFFER_CITY_TZ[offer.city] || "America/New_York",
+      siteAddress: offer.address || "", siteRadius: 500, siteLat: 0, siteLng: 0 };
+    if (shift.siteAddress) {
+      const g = await geocodeSite(shift.siteAddress, shift.city);
+      shift.siteLat = g.lat; shift.siteLng = g.lng;
+    }
+    const saved = await TowerSync.saveShift(shift);
+    const i = SHIFTS.findIndex(s => s.shiftId === saved.shiftId);
+    if (i >= 0) SHIFTS[i] = saved; else SHIFTS.push(saved);
+    notifyShiftChange(null, saved);
+    const assigned = (offer.assigned || []).slice();
+    if (!assigned.map(e => String(e).toLowerCase()).includes(String(email).toLowerCase())) assigned.push(email);
+    await TessaMsg.setOfferAssigned(offer.id, assigned);
+    OFFER_MSG[offer.id] = "✓ Assigned " + first + " " + last + " — shift created for " + money(shiftDaily(saved)) + ".";
+    render();
+  } catch (e) {
+    OFFER_MSG[offer.id] = "Assign failed: " + e.message;
+    btn.disabled = false; btn.textContent = "Assign";
+  }
+  renderOffers();
 }
 
 /* ---------- Airport Pickups — send the greeters their lists (V22) ----------

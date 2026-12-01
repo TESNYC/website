@@ -47,6 +47,13 @@
     <div id="inboxList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
   </div>
 
+  <div class="panel" id="offerPanel" style="display:none">
+    <h2>📣 Job Offers <span id="offerBadge" style="color:var(--gold-light);font-size:.85rem"></span></h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Open jobs Bismark has sent you. Tap Accept if you can work it — he'll confirm your shift from here.</p>
+    <div id="offerList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
+    <p id="offerMsg" style="margin-top:8px"></p>
+  </div>
+
   <div class="panel" id="chatPanel" style="display:none">
     <h2>💬 Event Chats</h2>
     <div id="myChatList" style="display:grid;gap:8px;margin-bottom:10px"><p style="color:#b8b8b8">Loading…</p></div>
@@ -163,8 +170,8 @@
 <script>window.TOWER_ALLOW_SIGNUP = true;</script>
 <script src="../tower/sync.js?v=224"></script>
 <script src="../tower/auth.js?v=210"></script>
-<script src="../tower/messaging.js?v=5"></script>
-<script src="portal.js?v=220"></script>
+<script src="../tower/messaging.js?v=6"></script>
+<script src="portal.js?v=221"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

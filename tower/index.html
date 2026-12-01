@@ -251,6 +251,47 @@
     <div id="dmList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
   </div>
 
+  <div class="panel" id="p-offers">
+    <h2>📣 Job Offers <span id="offCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Post an open job to targeted staff — they Accept or Decline in their portal, answers land here live, and one tap on <strong>Assign</strong> turns an acceptance into a real (green) shift on the schedule. Offers also arrive as a portal message, with push/email by the usual routing.</p>
+    <div class="controls">
+      <label>Event <input type="text" id="offEvent" placeholder="e.g. UFC 335"></label>
+      <label>Date <input type="date" id="offDate"></label>
+      <label>Job <input type="text" id="offJob" placeholder="e.g. Greeter"></label>
+      <label>City <select id="offCity">
+        <option value="">Select a city…</option>
+        <option>New York City</option><option>Boston</option><option>Philadelphia</option>
+        <option>Hartford</option><option>Orlando</option><option>Port Canaveral</option>
+        <option>Los Angeles</option><option>San Francisco</option><option>Puerto Rico</option>
+      </select></label>
+    </div>
+    <div class="controls">
+      <label>Start <input type="text" id="offStart" placeholder="10:00 AM — or blank if TBD"></label>
+      <label>End <input type="text" id="offEnd" placeholder="3:00 PM — or blank if TBD"></label>
+      <label>Rate ($/hr) <input type="number" id="offRate" step="0.01" min="0" placeholder="optional"></label>
+      <label>Spots <input type="number" id="offSpots" step="1" min="1" value="1"></label>
+    </div>
+    <div class="controls">
+      <label style="flex:1;min-width:220px">Address <input type="text" id="offAddress" placeholder="optional — shown on the offer card"></label>
+      <label style="flex:1;min-width:220px">Notes <input type="text" id="offNotes" placeholder="optional — parking, uniform, contact…"></label>
+    </div>
+    <div class="controls">
+      <label>Send to
+        <select id="offAudience">
+          <option value="zone">One zone</option>
+          <option value="person">One person</option>
+          <option value="all">All staff</option>
+        </select>
+      </label>
+      <label id="offZoneWrap">Zone <select id="offZone"></select></label>
+      <label id="offPersonWrap" style="display:none">Person <select id="offPerson"></select></label>
+      <button type="button" id="offSend">Create + Send Offer</button>
+      <span id="offStatus" style="color:#7fc97f"></span>
+    </div>
+    <h3 style="margin:16px 0 6px;color:var(--gold-light);font-size:.95rem">Offers — tap one to see who answered</h3>
+    <div id="offersList" style="display:grid;gap:6px"><p style="color:#b8b8b8">Loading…</p></div>
+  </div>
+
   <div class="panel" id="p-pickups">
     <h2>✈️ Airport Pickups <span id="puCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Airport greets: each greeter's pickup list goes out from the Coordination sheet as one message (portal inbox + push, email if no app). They work the trips from their portal cards — every tap stamps the sheet and posts to the event chat. Reassign a row on the sheet and it counts as unsent again.</p>
@@ -273,8 +314,8 @@
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
 <script src="sync.js?v=224"></script>
-<script src="messaging.js?v=5"></script>
-<script src="tower.js?v=227"></script>
+<script src="messaging.js?v=6"></script>
+<script src="tower.js?v=228"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

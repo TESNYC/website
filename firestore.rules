@@ -26,9 +26,23 @@ service cloud.firestore {
     match /availability/{uid} {
       allow read, write: if isOwner(uid) || isAdmin();
     }
+    // Job offers (Phase 3, Step C — v0.48.0): Bismark posts an open
+    // job to targeted staff. A target reads ONLY offers aimed at
+    // them (the legacy rule let any signed-in user read every
+    // offer); answers live in the responses subcollection, one doc
+    // per staffer keyed by their lowercased email, writable only by
+    // that staffer and only while they are a target of the offer.
     match /jobOffers/{offerId} {
-      allow read: if request.auth != null;
-      allow write: if isAdmin();
+      allow read: if isAdmin() || (signedIn() && myEmail() in resource.data.targets);
+      allow create, update, delete: if isAdmin();
+      match /responses/{emailLower} {
+        allow read: if isAdmin() || (signedIn() && emailLower == myEmail());
+        allow create, update: if isAdmin() || (signedIn()
+          && emailLower == myEmail()
+          && request.resource.data.email == myEmail()
+          && myEmail() in get(/databases/$(database)/documents/jobOffers/$(offerId)).data.targets);
+        allow delete: if isAdmin();
+      }
     }
     match /claims/{claimId} {
       allow read: if isAdmin() || isOwner(resource.data.staffUid);
