@@ -103,6 +103,14 @@ async function setupCalendar() {
     document.getElementById("calAdd").href =
       "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(feed);
     document.getElementById("calApple").href = feed.replace(/^https?:\/\//i, "webcal://");
+    // v0.54.0 (Bismark): one neutral "Connect calendar" button —
+    // no platform is the default; tapping it offers both calendars
+    // side by side, equal weight.
+    const cc = document.getElementById("calConnect");
+    if (cc) cc.addEventListener("click", () => {
+      const ch = document.getElementById("calChoices");
+      if (ch) ch.style.display = ch.style.display === "none" ? "flex" : "none";
+    });
   } catch (e) { /* endpoint not redeployed yet — panel stays hidden */ }
 }
 
@@ -576,7 +584,28 @@ async function respondOfferP(btn){
     // Clear the matching offer message from my inbox badge.
     const m = INBOX_ROWS.find(r => r.offerId === offerId && !r.read);
     if (m) TessaMsg.markRead(m.id).catch(() => {});
-    if (msg) { msg.textContent = response === "accepted" ? "✓ You accepted — Bismark will confirm your shift." : "✓ You declined — thanks for answering."; msg.style.color = "#7fc97f"; }
+    let onSchedule = false;
+    if (response === "accepted" && window.TowerSync && TowerSync.offerShift) {
+      // v0.54.0 (BUG-006 — Bismark's rule): accepting puts the shift
+      // on the schedule NOW — the endpoint writes the Master Hours
+      // row (green), which feeds My Shifts, this calendar feed, and
+      // Bismark's Who's Working + calendar. The Shift ID goes on my
+      // response doc so the Tower shows "On the schedule" and never
+      // double-creates it.
+      const o = MY_OFFERS.find(x => x.id === offerId);
+      if (o) {
+        try {
+          const r = await TowerSync.offerShift({ offerId, event: o.event || "", dateISO: o.dateISO || "",
+            startText: o.startText || "", endText: o.endText || "", job: o.job || "", city: o.city || "",
+            address: o.address || "", rate: o.rate != null ? o.rate : "" });
+          if (r && r.shiftId) {
+            onSchedule = true;
+            await TessaMsg.respondToOffer(offerId, { email, name: MY_NAME_P || email }, response, { shiftId: r.shiftId });
+          }
+        } catch (e2) { console.warn("offerShift", e2); }
+      }
+    }
+    if (msg) { msg.textContent = response === "accepted" ? (onSchedule ? "✓ You accepted — you're on the schedule. It will appear in My Shifts and your calendar." : "✓ You accepted — Bismark will confirm your shift.") : "✓ You declined — thanks for answering."; msg.style.color = "#7fc97f"; }
   } catch (e) {
     if (msg) { msg.textContent = "Could not record your answer: " + e.message; msg.style.color = "var(--red)"; }
     btn.disabled = false;

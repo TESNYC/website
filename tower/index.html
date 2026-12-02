@@ -45,6 +45,13 @@
       <button class="small ghost" id="crewModeDay" onclick="setCrewMode('day')">Single Day</button>
       <button class="small" id="crewMode5" onclick="setCrewMode('5day')">Next 5 Days</button>
     </div>
+    <div id="bossCalWrap" style="display:none;margin-bottom:10px">
+      <button type="button" class="small ghost" id="bossCalConnect">📅 Connect calendar — all staff shifts</button>
+      <span id="bossCalChoices" style="display:none;margin-left:8px">
+        <a id="bossCalGoogle" href="#" target="_blank" rel="noopener"><button type="button" class="small">Google Calendar</button></a>
+        <a id="bossCalApple" href="#"><button type="button" class="small">Apple Calendar</button></a>
+      </span>
+    </div>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Staff</th><th>Event</th><th>Job</th><th>Time</th><th class="hide-m">City</th><th>Hours</th><th>Total</th><th>Status</th><th></th></tr></thead>
       <tbody id="crewBody"><tr><td colspan="9">Loading…</td></tr></tbody>
@@ -151,10 +158,15 @@
 
   <div class="panel" id="p-documents">
     <h2>📋 Onboarding Packets <span id="docCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">Onboard a new staffer below. They reply to the welcome email with each completed document attached; you approve it here, and it's filed to their Staff Documents folder automatically.</p>
+    <p style="color:#b8b8b8;margin-bottom:10px">Onboard a new staffer below. They reply to the welcome email with each completed document attached; you approve it here, and it's filed automatically under TESSA FILES → Onboarding, in their city's folder. Rejected documents are deleted.</p>
     <div class="controls">
       <label>Full name <input type="text" id="pktNewName" placeholder="First Last"></label>
       <label>Email <input type="email" id="pktNewEmail" placeholder="name@example.com"></label>
+      <label>Work location <select id="pktZone">
+        <option value="">— pick a city —</option>
+        <option>NYC</option><option>Boston</option><option>LA</option><option>SF</option><option>DC</option><option>Philadelphia</option><option>Orlando</option><option>Miami</option><option>Hartford</option><option>Port Canaveral</option><option>Puerto Rico</option>
+      </select></label>
+      <label style="align-self:end;padding-bottom:6px"><input type="checkbox" id="pktCore"> Core staff</label>
       <button type="button" id="pktSend">Send onboarding packet</button>
       <span id="pktMsg" style="color:#b8b8b8"></span>
     </div>
@@ -241,7 +253,8 @@
 
   <div class="panel" id="p-offers">
     <h2>📣 Job Offers <span id="offCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">Post an open job to targeted staff — they Accept or Decline in their portal, answers land here live, and one tap on <strong>Assign</strong> turns an acceptance into a real (green) shift on the schedule. Offers also arrive as a portal message, with push/email by the usual routing.</p>
+    <p style="color:#b8b8b8;margin-bottom:10px">Post an open job to targeted staff — they Accept or Decline in their portal, answers land here live, and the moment someone accepts, their shift is created automatically (green) on the schedule and you're alerted. <strong>Assign</strong> remains as a backup for offers accepted before that automation. Offers also arrive as a portal message, with push/email by the usual routing.</p>
+    <div id="bossAlerts" style="display:none;border:1px solid var(--gold-deep);border-radius:10px;padding:10px;margin-bottom:10px"></div>
     <div class="controls">
       <label>Event <input type="text" id="offEvent" placeholder="e.g. UFC 335"></label>
       <label>Date <input type="date" id="offDate"></label>
@@ -272,7 +285,7 @@
         </select>
       </label>
       <label id="offZoneWrap">Zone <select id="offZone"></select></label>
-      <label id="offPersonWrap" style="display:none">Person <select id="offPerson"></select></label>
+      <label id="offPersonWrap" style="display:none">Person <input type="text" id="offPerson" list="offPersonList" placeholder="Type a name — or scroll the list" autocomplete="off"><datalist id="offPersonList"></datalist></label>
       <label id="offCoreWrap" style="align-self:end;padding-bottom:6px"><input type="checkbox" id="offCoreFirst" checked> Core staff first</label>
       <button type="button" id="offSend">Create + Send Offer</button>
       <span id="offStatus" style="color:#7fc97f"></span>
@@ -302,9 +315,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=228"></script>
-<script src="messaging.js?v=8"></script>
-<script src="tower.js?v=232"></script>
+<script src="sync.js?v=229"></script>
+<script src="messaging.js?v=9"></script>
+<script src="tower.js?v=233"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

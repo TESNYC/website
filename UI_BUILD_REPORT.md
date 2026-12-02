@@ -807,3 +807,35 @@ Root causes from test 3 (verified against live mail + sheets): (a) a staffer's s
 - packetEmail_ rendered in Node with the real PACKET_ITEM_LINES/DEFAULT_PACKET_ITEMS: tempPw body matches Bismark's text exactly; null-tempPw variant identical after its sign-in line; no sign-off present.
 - Grep proof: no `top:12px` remains in sync.js; `sync.js?v=228` on all five loader pages; `portal.js?v=222` in portal/index.html; `-label:TessaFiled` gone from the intake search.
 - NOT done (parent's steps): the **endpoint deploy sitting** for the Code.gs fixes (Fix 2 + Fix 4 go live only then). Fixes 1 and 3 are client-only and live as soon as Pages serves this commit.
+
+## v0.54.0 — Test-4 findings round (Dec 1, 2026, late evening)
+
+Built from Bismark's test-4 run. Endpoint changes deploy as Version 28 in the usual sitting; client changes are live on Pages with this commit.
+
+### 1 — Rejected documents are deleted from Drive (Code.gs reviewDocument)
+Test 4 resurfaced the test-3 error document (at-a-glance.pdf): the Gmail thread restore during cleanup put the old replies back in the mailbox and the then-live V26 intake re-filed them under the new test. Bismark's rule, now coded: a REJECTED document is deleted from Drive (setTrashed) at rejection — it was sent in error and must not stay in Drive or resurface in View docs. The log row keeps Status "Rejected" (portal still shows the staffer "Needs redo"). Approve path unchanged except the destination (next item).
+
+### 2 — Approved documents file under Onboarding, by city (Code.gs approvedDocsFolder_)
+New destination: TESSA FILES > Onboarding > <city> > "Last, First" — the city is the staffer's first Zone tag from Staff Logins (col H); no zone on file → "Unassigned" so nothing is lost. Replaces the old TESSA FILES > Staff Documents > person folder for approvals. The _Pending holding area is unchanged.
+
+### 3 — "Connect calendar", one neutral button (portal + Tower)
+Portal: the gold "Add to my calendar" (Google) button + demoted "Using an iPhone or Mac?" text link are replaced by ONE "Connect calendar" button that reveals Google Calendar and Apple Calendar as equal buttons side by side. Tower: the Who's Working panel gains the same pattern for the boss — "Connect calendar — all staff shifts". Endpoint: mycal now mints a boss token (Tower Settings "bossCalToken") for the admin and calfeed returns EVERY staffer's shifts for it (buildIcs_ titles boss-feed events with the staffer's name). Staff feeds untouched.
+
+### 4 — Onboarding form: work location + Core from day one (Tower + Code.gs onboardStaff)
+The Tower packet form gains a Work location select (the zone tags: NYC, Boston, LA, SF, DC, Philadelphia, Orlando, Miami, Hartford, Port Canaveral, Puerto Rico) and a Core staff checkbox. onboardStaff writes Zone (col H) and Core (col L = "Yes") when the row is created (and on the unstamped-retry path).
+
+### 5 — Job Offers person picker is type-to-search (Tower)
+The "One person" audience picker is now a text input with a datalist (same pattern as the shift form's name fields): type to narrow, or scroll the full list. sendOffer resolves the typed name (or a pasted email) to the directory record.
+
+### 6 — Boss alert on acceptance (Tower + messaging.js)
+When a watched offer gains a NEW "accepted" response, the Tower (a) pushes to Bismark's own devices via the existing sendPush function (TessaMsg.alertBoss — url tower/, no email, no Slack needed) and (b) pins a gold alert line at the top of the Job Offers panel. First snapshot per offer is the baseline — old answers never re-alert.
+
+### 7 — BUG-006: accepting an offer creates the shift (Code.gs offerShift + portal)
+Root cause of "the Dec 5 job is nowhere": acceptance only wrote a Firestore response; the Master Hours row waited on a manual Tower Assign tap Bismark never knew he owed. Now the portal's Accept calls the new endpoint action offerShift, which writes the row through the extracted saveShiftBody_ engine (same columns/formulas/colors as the Tower form), painted GREEN, under the deterministic Shift ID "TES-OFFER-<offerId>-<email slug>" — repeats update, never duplicate. The ID is stored on the response doc; the Tower shows "On the schedule ✓" and its Assign fallback now uses the same deterministic ID. Result: the shift appears in Master Hours, Who's Working (incl. Next 5 Days), the staffer's portal schedule, their calendar feed, and the boss calendar feed. Declines write nothing.
+
+### Stamps
+sync.js ?v=228 → **?v=229**, messaging.js ?v=8 → **?v=9**, portal.js ?v=222 → **?v=223**, tower.js ?v=232 → **?v=233**, service worker cache tes-app-v9 → **tes-app-v10**.
+
+### Verification (local)
+- `node --check` PASS: apps-script/Code.gs (via .js copy), tower/sync.js, tower/messaging.js, tower/tower.js, portal/portal.js.
+- Endpoint behavior (offerShift math, reviewDocument moves, boss feed) verifies live after the V28 deploy sitting + the test-5 run.

@@ -105,8 +105,11 @@
   <div class="panel" id="calPanel" style="display:none">
     <h2>📅 Your Calendar</h2>
     <p style="color:#b8b8b8;margin-bottom:12px">Tap, accept, done — your shifts stay up to date automatically.</p>
-    <a id="calAdd" href="#" target="_blank" rel="noopener"><button type="button">Add to my calendar</button></a>
-    <p style="margin-top:12px"><a id="calApple" href="#" style="color:var(--gold)">Using an iPhone or Mac? Tap here</a></p>
+    <button type="button" id="calConnect">Connect calendar</button>
+    <div id="calChoices" style="display:none;margin-top:12px;gap:8px;flex-wrap:wrap">
+      <a id="calAdd" href="#" target="_blank" rel="noopener"><button type="button">Google Calendar</button></a>
+      <a id="calApple" href="#"><button type="button">Apple Calendar</button></a>
+    </div>
     <p style="color:#b8b8b8;margin-top:10px">Anyone with your personal calendar link can see your shifts — keep it private.</p>
   </div>
 
@@ -163,10 +166,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true;</script>
-<script src="../tower/sync.js?v=228"></script>
+<script src="../tower/sync.js?v=229"></script>
 <script src="../tower/auth.js?v=210"></script>
-<script src="../tower/messaging.js?v=8"></script>
-<script src="portal.js?v=222"></script>
+<script src="../tower/messaging.js?v=9"></script>
+<script src="portal.js?v=223"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

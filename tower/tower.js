@@ -53,6 +53,7 @@ window.towerOnAuth = function(user){
   if (SYNC.mode === "live" && user && !chatLoaded) { chatLoaded = true; initChats(); }
   if (SYNC.mode === "live" && user && !puLoaded) { puLoaded = true; loadPickups(); }
   if (SYNC.mode === "live" && user && !offersLoaded) { offersLoaded = true; initOffers(); }
+  if (SYNC.mode === "live" && user && !bossCalLoaded) { bossCalLoaded = true; setupBossCal_(); }
   if (SYNC.mode === "live" && !user) {
     dataLoaded = false; SHIFTS = []; render();
     const n = document.getElementById("authNotice");
@@ -298,8 +299,9 @@ document.getElementById("expBody").addEventListener("click", async ev => {
  * that email with it attached (V23 — no portal uploads). The
  * endpoint's intake files replies into the Drive _Pending folder;
  * documents wait there until approved here — approval files them
- * into the person's Staff Documents folder automatically
- * (endpoint reviewDocument). */
+ * under TESSA FILES > Onboarding > <their city> automatically,
+ * and rejection DELETES the file from Drive (endpoint
+ * reviewDocument, V28). */
 let docLoaded = false;
 
 /* The 11 document types, mirroring DOC_TYPES in Code.gs — the
@@ -368,7 +370,11 @@ if (pktSendBtn) pktSendBtn.addEventListener("click", async () => {
     // ONE endpoint action does everything (v0.51.0): Staff Logins
     // row, portal account + temp password, and the welcome email
     // with the portal link, the sign-in, and the 4 forms attached.
-    await TowerSync.onboardStaff({ email, last, first });
+    // v0.54.0: work location (Zone) + Core flag ride along from
+    // the start — no second trip to the sheet to set them.
+    const zone = document.getElementById("pktZone").value;
+    const core = document.getElementById("pktCore").checked;
+    await TowerSync.onboardStaff({ email, last, first, zone, core });
   } catch(e) {
     // The endpoint answers {ok:false, error:...} for the two
     // non-success outcomes; _post surfaces them as thrown errors.
@@ -391,6 +397,7 @@ if (pktSendBtn) pktSendBtn.addEventListener("click", async () => {
   msg.textContent = `Onboarded ${name} — login created, welcome email sent with portal link, sign-in, and the 4 forms.`;
   msg.style.color = "#7fc97f";
   document.getElementById("pktNewName").value = ""; document.getElementById("pktNewEmail").value = "";
+  document.getElementById("pktZone").value = ""; document.getElementById("pktCore").checked = false;
   loadPackets();
   pktSendBtn.disabled = false;
 });
@@ -1200,9 +1207,14 @@ async function openEventChat(g, byName){
 /* ---------- Job Offers (Phase 3, Step C — v0.48.0) ----------
  * Bismark posts an open job to targeted staff; they Accept or
  * Decline in the portal (jobOffers/{id}/responses/{email}); the
- * answers land here live. Assign turns an acceptance into a real
- * shift through the normal saveShift path — green/scheduled like
- * any new shift — and fires the usual "You've been scheduled"
+ * answers land here live. v0.54.0 (Bismark's rule): acceptance
+ * itself creates the shift — the portal calls the endpoint's
+ * offerShift action, which writes the green Master Hours row under
+ * a deterministic Shift ID; the response doc carries that ID and
+ * this panel shows "On the schedule ✓". Assign remains as the
+ * manual path for offers accepted before the automation (it uses
+ * the same deterministic Shift ID, so it can never duplicate the
+ * auto-created row) and fires the usual "You've been scheduled"
  * alert. The offer doc's `assigned` array tracks who has been
  * assigned so nobody gets the same shift twice.
  * v0.49.0 adds core-first rounds: with "Core staff first" on, a
@@ -1211,13 +1223,57 @@ async function openEventChat(g, byName){
  * everyone else" on the offer widens it to the full audience
  * (tier 2). The portal needs no change — its offers watcher keys
  * on `targets`, so non-core staff never see a tier-1 offer. */
-let offersLoaded = false, OFFERS = [], OFFER_RESP = {}, OFFER_UNSUBS = {}, OFFER_OPEN = new Set(), OFFER_MSG = {};
+let offersLoaded = false, bossCalLoaded = false, OFFERS = [], OFFER_RESP = {}, OFFER_UNSUBS = {}, OFFER_OPEN = new Set(), OFFER_MSG = {};
+
+/* Boss calendar (v0.54.0): Bismark's own "Connect calendar" — the
+ * endpoint's mycal hands the admin a boss feed carrying EVERY
+ * staffer's shifts, so an accepted job shows on his calendar too.
+ * Same neutral pattern as the portal: one Connect button, then
+ * Google and Apple side by side. */
+async function setupBossCal_(){
+  const wrap = document.getElementById("bossCalWrap");
+  if (!wrap || !window.TowerSync || !TowerSync.mycal) return;
+  try {
+    const res = await TowerSync.mycal();
+    if (!res || !res.ok || !res.boss || !res.feedUrl) return;
+    const feed = String(res.feedUrl);
+    document.getElementById("bossCalGoogle").href = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(feed);
+    document.getElementById("bossCalApple").href = feed.replace(/^https?:\/\//i, "webcal://");
+    wrap.style.display = "";
+    document.getElementById("bossCalConnect").addEventListener("click", () => {
+      const ch = document.getElementById("bossCalChoices");
+      if (ch) ch.style.display = ch.style.display === "none" ? "" : "none";
+    });
+  } catch (e) { /* endpoint not redeployed yet — block stays hidden */ }
+}
+
+/* Boss acceptance alert (v0.54.0): a NEW "accepted" response on a
+ * watched offer fires a push to Bismark's own devices (via
+ * TessaMsg.alertBoss — no email, no Slack) and pins a gold line at
+ * the top of this panel. The first snapshot of each offer is the
+ * baseline, so old answers never re-alert. */
+function bossAlertAccept_(offer, resp){
+  const who = resp.name || resp.email || "A staffer";
+  const what = (offer.event || "") + " · " + (offer.dateLabel || offer.dateISO || "") + " · " + (offer.job || "");
+  if (window.TessaMsg && TessaMsg.alertBoss) TessaMsg.alertBoss("Job accepted — " + (offer.event || "TES"), who + " accepted: " + what).catch(() => {});
+  const box = document.getElementById("bossAlerts");
+  if (box) {
+    box.style.display = "";
+    const line = document.createElement("div");
+    line.innerHTML = "🔔 <strong>" + esc(who) + "</strong> accepted <strong>" + esc(offer.event || "") + "</strong> · " + esc(offer.dateLabel || offer.dateISO || "") + " · " + esc(offer.job || "") + ' <span style="color:#7fc97f">— shift is on the schedule ✓</span>';
+    box.prepend(line);
+  }
+}
 const OFFER_CITY_TZ = { "Los Angeles": "America/Los_Angeles", "San Francisco": "America/Los_Angeles", "Puerto Rico": "America/Puerto_Rico" };
 async function initOffers(){
   const panel = document.getElementById("p-offers");
   if (!panel || !window.TessaMsg) return;
   const dir = await staffDirectory().catch(() => []);
-  document.getElementById("offPerson").innerHTML = dir.map(r => `<option value="${esc(r.email)}">${esc(r.name)}</option>`).join("");
+  // v0.54.0 (Bismark): the person picker is type-to-search like
+  // the shift form's name fields — type to narrow, or scroll the
+  // full list. The datalist carries names; sendOffer resolves the
+  // typed name (or a pasted email) back to the directory record.
+  document.getElementById("offPersonList").innerHTML = dir.map(r => `<option value="${esc(r.name)}">${esc(r.email)}</option>`).join("");
   const zones = [...new Set(dir.flatMap(r => String(r.zone || "").split(",").map(z => z.trim()).filter(Boolean)))].sort();
   document.getElementById("offZone").innerHTML = zones.length ? zones.map(z => `<option>${esc(z)}</option>`).join("") : '<option value="">(no zones set yet)</option>';
   const aud = document.getElementById("offAudience");
@@ -1235,7 +1291,18 @@ async function initOffers(){
   TessaMsg.watchAllOffers(rows => {
     OFFERS = rows;
     OFFERS.forEach(o => {
-      if (!OFFER_UNSUBS[o.id]) OFFER_UNSUBS[o.id] = TessaMsg.watchOfferResponses(o.id, resp => { OFFER_RESP[o.id] = resp; renderOffers(); });
+      if (!OFFER_UNSUBS[o.id]) OFFER_UNSUBS[o.id] = TessaMsg.watchOfferResponses(o.id, resp => {
+        const before = OFFER_RESP[o.id];
+        OFFER_RESP[o.id] = resp;
+        if (before) {
+          const known = new Set(before.map(r => String(r.email || "").toLowerCase() + ":" + r.response));
+          resp.forEach(r => {
+            const key = String(r.email || "").toLowerCase() + ":" + r.response;
+            if (!known.has(key) && r.response === "accepted") bossAlertAccept_(o, r);
+          });
+        }
+        renderOffers();
+      });
     });
     renderOffers();
   });
@@ -1267,7 +1334,7 @@ async function sendOffer(){
     audience = zoneVal ? dir.filter(r => String(r.zone || "").split(",").map(x => x.trim().toLowerCase()).includes(zoneVal.toLowerCase())) : [];
     label = zoneVal + " zone";
   }
-  else { const em = document.getElementById("offPerson").value; audience = dir.filter(r => r.email === em); label = audience.length ? audience[0].name : ""; }
+  else { const typed = document.getElementById("offPerson").value.trim().toLowerCase(); audience = dir.filter(r => r.name.toLowerCase() === typed || r.email.toLowerCase() === typed); label = audience.length ? audience[0].name : ""; }
   if (!audience.length) { status.textContent = "No recipients found for that audience."; status.style.color = "#e06c5c"; return; }
   /* Core-first (v0.49.0): with the toggle on, a group offer goes
    * to the audience's core staff only (tier 1); Bismark can blast
@@ -1341,7 +1408,8 @@ function renderOffers(){
         const em = String(r.email || "").toLowerCase();
         return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="color:#7fc97f">✓ Accepted</span> <strong>${esc(r.name || nameOf(r.email))}</strong>` +
           (assigned.has(em) ? '<span style="color:#7fc97f">— Assigned ✓</span>'
-            : `<button type="button" class="small offer-assign" data-offer="${o.id}" data-email="${esc(r.email)}">Assign</button>`) + "</div>";
+            : (r.shiftId ? '<span style="color:#7fc97f">— On the schedule ✓</span>'
+            : `<button type="button" class="small offer-assign" data-offer="${o.id}" data-email="${esc(r.email)}">Assign</button>`)) + "</div>";
       }).join("");
       if (dec.length) html += dec.map(r => `<div><span style="color:#e06c5c">✗ Declined</span> <strong>${esc(r.name || nameOf(r.email))}</strong></div>`).join("");
       if (waiting.length) html += `<div style="color:#b8b8b8">Waiting on: ${waiting.map(nameOf).map(esc).join(", ")}</div>`;
@@ -1455,7 +1523,10 @@ async function assignFromOffer_(btn){
     const sm = offerParseMins_(start), em = offerParseMins_(end);
     let hours = 0;
     if (sm != null && em != null) { let diff = em - sm; if (diff <= 0) diff += 24 * 60; hours = Math.round((diff / 60) * 100) / 100; }
-    const shift = { shiftId: "TES-" + Date.now(), last, first,
+    // v0.54.0: the SAME deterministic Shift ID the endpoint's
+    // offerShift action uses, so Assign after an auto-created
+    // shift updates that row instead of creating a duplicate.
+    const shift = { shiftId: "TES-OFFER-" + offer.id + "-" + String(email).toLowerCase().split("@")[0].replace(/[^a-z0-9]+/gi, "-"), last, first,
       month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(),
       event: offer.event || "", job: offer.job || "", city: offer.city || "",
       start, end, hours, rate: offer.rate || 0, expenses: 0, balanceToMin: 0,

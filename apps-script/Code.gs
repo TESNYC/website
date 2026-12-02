@@ -237,7 +237,7 @@ function staffRecordFor_(email) {
   var vals = sh.getDataRange().getValues();
   for (var i = 1; i < vals.length; i++) {
     if (String(vals[i][0] || "").toLowerCase() === email) {
-      return { last: String(vals[i][1] || ""), first: String(vals[i][2] || ""), role: String(vals[i][3] || "staff"), status: String(vals[i][4] || ""), mustReset: String(vals[i][5] || "") };
+      return { last: String(vals[i][1] || ""), first: String(vals[i][2] || ""), role: String(vals[i][3] || "staff"), status: String(vals[i][4] || ""), mustReset: String(vals[i][5] || ""), zone: String(vals[i][7] || ""), core: String(vals[i][11] || "") };
     }
   }
   return null;
@@ -427,9 +427,13 @@ function receiptsFolder_(eDate) {
  * APPROVAL-FIRST (Dec 1 2026): an upload lands in Drive under
  * TESSA FILES > Staff Documents > "_Pending" > "Last, First" and is
  * logged with Status "Pending". Only when Bismark approves it in the
- * Tower (reviewDocument) does the file move into the person's real
- * folder, TESSA FILES > Staff Documents > "Last, First". Rejected
- * files stay in _Pending and the staffer sees "Needs redo".
+ * Tower (reviewDocument) does the file move into the person's
+ * onboarding folder, TESSA FILES > Onboarding > <their city> >
+ * "Last, First" (V28 — Bismark's rule: approved paperwork lives
+ * under Onboarding, sorted by the staffer's city/zone). REJECTED
+ * files are DELETED from Drive (V28 — Bismark: a rejected document
+ * was sent in error and should not stay in Drive); the log row
+ * keeps Status "Rejected" and the staffer sees "Needs redo".
  * Files are named YYYY-MM-DD_Last-First_DocType.ext (the UPLOAD
  * date — these are not tied to a shift, unlike receipts). The log
  * tab carries Status (col I) and the Drive FileId (col J) so the
@@ -533,6 +537,22 @@ function staffDocsPendingFolder_(last, first) {
     return it.hasNext() ? it.next() : parent.createFolder(name);
   }
   return child_(child_(child_(tessaRoot_(), "Staff Documents"), "_Pending"), docPersonName_(last, first));
+}
+
+function approvedDocsFolder_(last, first, email) {
+  // V28: approved onboarding paperwork files under TESSA FILES >
+  // Onboarding > <city> > "Last, First" — the city is the staffer's
+  // first Zone tag from Staff Logins (set at onboarding); staff with
+  // no zone on file land in "Unassigned" so nothing is ever lost.
+  function child_(parent, name) {
+    var it = parent.getFoldersByName(name);
+    return it.hasNext() ? it.next() : parent.createFolder(name);
+  }
+  var city = "";
+  var rec = email ? staffRecordFor_(String(email).toLowerCase()) : null;
+  if (rec && rec.zone) city = String(rec.zone).split(",")[0].trim();
+  if (!city) city = "Unassigned";
+  return child_(child_(child_(tessaRoot_(), "Onboarding"), city), docPersonName_(last, first));
 }
 
 /* ---------- Onboarding packets ----------
@@ -1504,7 +1524,7 @@ function buildIcs_(who, shifts) {
     lines.push("BEGIN:VEVENT");
     lines.push("UID:" + (s.shiftId || ("tes-" + s.year + icsP2_(mi + 1) + icsP2_(s.day))) + "@traveleventstaffing.com");
     lines.push("DTSTAMP:" + stamp);
-    lines.push("SUMMARY:" + icsEscape_((s.event || "") + " — " + (s.job || "")));
+    lines.push("SUMMARY:" + icsEscape_((s.event || "") + " — " + (s.job || "") + (who.boss ? " — " + (s.first + " " + s.last).trim() : "")));
     var sm = parseTimeMins_(s.start), em = parseTimeMins_(s.end);
     if (sm != null && em != null) {
       var tz = validTz_(s.tz) ? String(s.tz) : "America/New_York";
@@ -1529,6 +1549,25 @@ function buildIcs_(who, shifts) {
 }
 
 function calFeed_(k) {
+  // V28: the boss feed (token minted by mycal for the admin, held in
+  // Tower Settings) returns every staffer's shifts in the window,
+  // each event titled with the staffer's name.
+  var bossTok = "";
+  try { bossTok = readSetting_("bossCalToken"); } catch (eB) { bossTok = ""; }
+  if (k && bossTok && String(k) === String(bossTok)) {
+    var allB = readShiftsCached_("2026");
+    var tB = new Date(); tB.setHours(0, 0, 0, 0);
+    var loB = new Date(tB.getTime() - 30 * 86400000);
+    var hiB = new Date(tB.getTime()); hiB.setMonth(hiB.getMonth() + 12);
+    allB = allB.filter(function (s) {
+      var mi = MONTHS.indexOf(s.month);
+      if (mi < 0) return false;
+      var d = new Date(s.year, mi, s.day);
+      return d >= loB && d <= hiB;
+    });
+    allB.sort(function (a, b) { return new Date(a.year, MONTHS.indexOf(a.month), a.day) - new Date(b.year, MONTHS.indexOf(b.month), b.day); });
+    return ContentService.createTextOutput(buildIcs_({ first: "All", last: "Staff", boss: true }, allB)).setMimeType(ContentService.MimeType.ICAL);
+  }
   var who = staffByCalToken_(k);
   if (!who) {
     return ContentService.createTextOutput("Calendar feed not found.").setMimeType(ContentService.MimeType.TEXT);
@@ -1622,7 +1661,17 @@ function doGet(e) {
       // Personal calendar feed (V25): the caller's subscribe link.
       // Approved staff only (the same gate as myshifts); the token
       // is generated + stored in Staff Logins col K on first ask.
-      if (ADMIN_EMAILS.indexOf(email) >= 0) return json_({ ok: false, admin: true });
+      if (ADMIN_EMAILS.indexOf(email) >= 0) {
+        // V28: the boss feed — Bismark's own subscribe link carries a
+        // Settings-held token and returns EVERY staffer's shifts, so
+        // a job a staffer accepts lands on his calendar too.
+        var bTok = readSetting_("bossCalToken");
+        if (!bTok) {
+          bTok = "boss-" + Utilities.getUuid().replace(/-/g, "").slice(0, 24);
+          writeSetting_("bossCalToken", bTok);
+        }
+        return json_({ ok: true, boss: true, feedUrl: ScriptApp.getService().getUrl() + "?action=calfeed&k=" + encodeURIComponent(bTok) });
+      }
       var recCal = staffRecordFor_(email);
       if (!recCal) return json_({ ok: false, linked: false });
       if (String(recCal.status).toLowerCase() !== "approved") return json_({ ok: false, linked: true, approved: false });
@@ -2238,6 +2287,7 @@ function doPost(e) {
       var obEmail = String(body.email || "").trim();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(obEmail)) return json_({ ok: false, error: "That email doesn't look right." });
       var obLast = String(body.last || "").trim(), obFirst = String(body.first || "").trim();
+      var obZone = String(body.zone || "").trim();
       var ssOb = SpreadsheetApp.openById(SHEET_ID);
       var shOb = ssOb.getSheetByName("Staff Logins");
       if (!shOb) throw new Error("Staff Logins tab not found");
@@ -2261,6 +2311,12 @@ function doPost(e) {
         obRow = shOb.getLastRow();
         SpreadsheetApp.flush();
       }
+      // V28: the Tower's onboarding form now carries the staffer's
+      // work location (Zone, col H) and a Core flag (col L) from day
+      // one — write them whenever the form provided them.
+      if (obZone) shOb.getRange(obRow, 8).setValue(obZone);
+      if (body.core === true) shOb.getRange(obRow, 12).setValue("Yes");
+      else if (body.core === false) shOb.getRange(obRow, 12).setValue("");
       var obOk = onboardStaffRow_(shOb, obRow);
       // v0.52.1: a pre-existing login with a DIFFERENT password is
       // its own outcome — nothing was sent, and retrying will not
@@ -2270,9 +2326,11 @@ function doPost(e) {
     }
     if (body.action === "reviewDocument") {
       // Approval-first documents: approve moves the file out of the
-      // _Pending holding folder into the person's Staff Documents
-      // folder; reject leaves it in _Pending and the staffer sees
-      // "Needs redo" in the portal.
+      // _Pending holding folder into the person's Onboarding folder
+      // (TESSA FILES > Onboarding > <city> > name, V28); reject
+      // DELETES the file from Drive (V28 — Bismark: a rejected
+      // document was sent in error and should not stay in Drive)
+      // and the staffer sees "Needs redo" in the portal.
       var dcLog = docLog_();
       var dcRow = Number(body.row);
       if (!dcRow || dcRow < 2) throw new Error("Bad document row.");
@@ -2289,12 +2347,16 @@ function doPost(e) {
         if (dcType && DOC_TYPES.indexOf(dcType) >= 0 && dcType !== String(dcVals[4] || "")) {
           dcLog.getRange(dcRow, 5).setValue(dcType);
         }
-        DriveApp.getFileById(dcFileId).moveTo(staffDocsFolder_(String(dcVals[2] || ""), String(dcVals[3] || "")));
+        DriveApp.getFileById(dcFileId).moveTo(approvedDocsFolder_(String(dcVals[2] || ""), String(dcVals[3] || ""), String(dcVals[1] || "")));
         dcLog.getRange(dcRow, 9).setValue("Approved");
         SpreadsheetApp.flush();
         return json_({ ok: true, status: "Approved" });
       }
       if (dcDecision === "reject") {
+        // V28 (Bismark): a rejected document was sent in error —
+        // delete the file from Drive; it does not stay in _Pending.
+        var rjFileId = String(dcVals[9] || "");
+        if (rjFileId) { try { DriveApp.getFileById(rjFileId).setTrashed(true); } catch (eRj) {} }
         dcLog.getRange(dcRow, 9).setValue("Rejected");
         SpreadsheetApp.flush();
         return json_({ ok: true, status: "Rejected" });
@@ -2334,9 +2396,60 @@ function doPost(e) {
       var remaining = readShifts_(tab2).filter(function (x) { return x.owed && x.last.toLowerCase() === last && x.first.toLowerCase() === first; }).length;
       return json_({ marked: marked, paidDate: today, name: body.first + " " + body.last, remainingOwed: remaining });
     }
+    if (body.action === "offerShift") {
+      // V28 (BUG-006 — Bismark's rule): the moment a staffer ACCEPTS
+      // a job offer, the shift exists. The portal calls this right
+      // after recording the answer; the row lands in Master Hours
+      // painted green (scheduled), so it shows in Who's Working, the
+      // staffer's portal schedule, their calendar feed, and the boss
+      // calendar feed at once — no waiting on a Tower Assign tap.
+      // The deterministic Shift ID (offer + staffer) makes a repeat
+      // call update the same row instead of duplicating it. The
+      // staffer's name comes from their Staff Logins record, never
+      // from the request body.
+      var recO = staffRecordFor_(email);
+      var isBossO = ADMIN_EMAILS.indexOf(email) >= 0;
+      if (!isBossO && (!recO || String(recO.status).toLowerCase() !== "approved")) {
+        return json_({ error: "unauthorized", detail: "account not approved" });
+      }
+      var oId = String(body.offerId || "").trim();
+      if (!oId) throw new Error("offerShift needs the offer id");
+      var dParts = String(body.dateISO || "").split("-");
+      if (dParts.length !== 3) throw new Error("offerShift needs dateISO (yyyy-mm-dd)");
+      var oYear = Number(dParts[0]), oMonth = MONTHS[Number(dParts[1]) - 1], oDay = Number(dParts[2]);
+      if (!oMonth || !oDay || !oYear) throw new Error("offerShift: bad dateISO");
+      var oStart = String(body.startText || "") === "TBD" ? "" : String(body.startText || "");
+      var oEnd = String(body.endText || "") === "TBD" ? "" : String(body.endText || "");
+      var oSm = parseTimeMins_(oStart), oEm = parseTimeMins_(oEnd);
+      var oHours = 0;
+      if (oSm != null && oEm != null) { var oDiff = oEm - oSm; if (oDiff <= 0) oDiff += 24 * 60; oHours = Math.round((oDiff / 60) * 100) / 100; }
+      var oSlug = email.split("@")[0].replace(/[^a-z0-9]+/gi, "-");
+      var sO = { shiftId: "TES-OFFER-" + oId + "-" + oSlug,
+        last: isBossO ? String(body.last || "") : recO.last, first: isBossO ? String(body.first || "") : recO.first,
+        month: oMonth, day: oDay, year: oYear,
+        event: String(body.event || ""), job: String(body.job || ""),
+        start: oStart, end: oEnd, hours: oHours, rate: num_(body.rate),
+        expenses: 0, balanceToMin: 0, paidDate: "", owed: false,
+        tz: OFFER_TZ_[String(body.city || "")] || "America/New_York",
+        siteAddress: String(body.address || ""), siteLat: 0, siteLng: 0, siteRadius: 500 };
+      var savedO = saveShiftBody_(body.tab || "2026", sO);
+      return json_({ ok: true, shiftId: savedO.shiftId, row: savedO.row });
+    }
     if (body.action !== "saveShift") return json_({ error: "unknown action" });
-    var s = body.shift || {};
-    var tabName = body.tab || "2026";
+    return json_(saveShiftBody_(body.tab || "2026", body.shift || {}));
+  } catch (err) {
+    return json_({ error: String(err && err.message || err) });
+  }
+}
+
+/* Offer city → time zone, mirroring OFFER_CITY_TZ in tower.js. */
+var OFFER_TZ_ = { "Los Angeles": "America/Los_Angeles", "San Francisco": "America/Los_Angeles", "Puerto Rico": "America/Puerto_Rico" };
+
+/* The saveShift engine, extracted (V28) so the offerShift action
+ * writes rows through exactly the same path as the Tower form:
+ * same columns, same formula copying, same color rules. Returns the
+ * saved shift object (rowToShift_ shape, plus .row). */
+function saveShiftBody_(tabName, s) {
     var ss = SpreadsheetApp.openById(SHEET_ID);
     var sh = ss.getSheetByName(tabName);
     if (!sh) throw new Error("Tab not found: " + tabName);
@@ -2386,8 +2499,5 @@ function doPost(e) {
     var rowBg = sh.getRange(target, 1).getBackground();
     var saved = rowToShift_(rowVals, rowBg);
     saved.row = target;
-    return json_(saved);
-  } catch (err) {
-    return json_({ error: String(err && err.message || err) });
-  }
+    return saved;
 }

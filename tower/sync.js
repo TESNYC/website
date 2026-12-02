@@ -228,6 +228,14 @@ const TowerSync = {
     // — will retry automatically" (the 5-minute checker retries).
     return this._post(Object.assign({action:"onboardStaff"}, person));
   },
+  async offerShift(payload){
+    // Staff (V28, BUG-006): accepting a job offer creates the shift.
+    // {offerId, event, dateISO, startText, endText, job, city,
+    // address, rate} — the endpoint takes my name from my Staff
+    // Logins record and writes the Master Hours row (green) under a
+    // deterministic Shift ID, so a repeat call updates, never dupes.
+    return this._post(Object.assign({action:"offerShift"}, payload));
+  },
   async loadPackets(){ return this._get({action:"packets"}); },
   async reviewDocument(row, decision, docType){
     // docType (V23): the type Bismark confirmed in the approval

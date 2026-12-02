@@ -22,7 +22,7 @@ window.TessaMsg = (() => {
    * fire-and-forget with the sender's ID token; the function itself
    * verifies the caller is the admin before sending anything. */
   const PUSH_URL = "https://sendpush-114829483097.us-east1.run.app";
-  async function callPush_(title, body, emails){
+  async function callPush_(title, body, emails, url){
     try {
       const u = window.TowerAuth && window.TowerAuth.user;
       if (!u || !emails.length) return;
@@ -30,9 +30,18 @@ window.TessaMsg = (() => {
       await fetch(PUSH_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok },
-        body: JSON.stringify({ title, body, emails, url: "portal/" })
+        body: JSON.stringify({ title, body, emails, url: url || "portal/" })
       });
     } catch (e) { console.warn("push call", e); }
+  }
+
+  /* Boss alert (v0.54.0 — Bismark: "notifications should be
+   * automatic once a staff accepts a job — not an email alert").
+   * The Tower session (signed in as the admin) pushes to Bismark's
+   * own saved devices, landing on the Tower. No Slack, no email. */
+  const BOSS_EMAIL = "bismark@traveleventstaffing.com";
+  async function alertBoss(title, body){
+    return callPush_(title, body, [BOSS_EMAIL], "tower/");
   }
 
   /* send({recipients:[{email,name}], kind, title, body, event, shiftId,
@@ -214,10 +223,10 @@ window.TessaMsg = (() => {
       .onSnapshot(doc => cb(doc.exists ? Object.assign({ id: doc.id }, doc.data()) : null),
         err => console.warn("my offer response watch", err));
   }
-  async function respondToOffer(offerId, me, response){
+  async function respondToOffer(offerId, me, response, extra){
     const email = String(me.email || "").toLowerCase();
     await init().collection("jobOffers").doc(offerId).collection("responses").doc(email)
-      .set({ email: me.email, name: me.name || "", response, at: ts() });
+      .set(Object.assign({ email: me.email, name: me.name || "", response, at: ts() }, extra || {}));
   }
   async function closeOffer(offerId){
     await init().collection("jobOffers").doc(offerId).update({ status: "closed" });
@@ -260,5 +269,5 @@ window.TessaMsg = (() => {
            dmChatIdFor, ensureDmChat,
            createOffer, watchAllOffers, watchOffersFor, watchOfferResponses,
            watchMyOfferResponse, respondToOffer, closeOffer, setOfferAssigned, blastOffer,
-           currentPush, enablePush };
+           currentPush, enablePush, alertBoss };
 })();
