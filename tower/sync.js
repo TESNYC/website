@@ -288,12 +288,7 @@ const TowerSync = {
     // only supplies the note text.
     return this._post({action:"staffAlert", text});
   },
-  async bossPing(label, text){
-    // Staff (v0.64.0): after I post in a chat or my office DM, the
-    // endpoint texts Bismark once (throttled server-side). Fire and
-    // forget — a failed ping never blocks the message itself.
-    return this._post({action:"bossPing", label, text});
-  },
+
   async markTempPassword(email){ return this._post({action:"markTempPassword", email}); },
   async passwordResetDone(){ return this._post({action:"passwordResetDone"}); },
   async clockIn(payload){

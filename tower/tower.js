@@ -1250,13 +1250,32 @@ function renderDmList_(dms, me){
  * staffer's message is never buried inside a chat Bismark has to
  * go hunting for. A gold dot marks posts newer than his last look;
  * tapping a row marks everything seen and opens that thread. */
-let incomingStarted_ = false;
+let incomingStarted_ = false, feedPrimed_ = false;
+const notifiedIds_ = new Set();
 function initIncomingFeed_(me){
   if (incomingStarted_ || !window.TessaMsg || !TessaMsg.watchRecentPosts) return;
   incomingStarted_ = true;
   TessaMsg.watchRecentPosts(posts => {
     const box = document.getElementById("msgIncoming");
     if (!box) return;
+    /* Pop-up push for genuinely new arrivals (v0.64.1 — Bismark:
+     * a notification that pops up, NEVER a text message). The
+     * first snapshot only primes the set, so history never bursts;
+     * after that, any staff post from the last 3 minutes that we
+     * have not notified fires ONE push banner to his devices via
+     * the same alertBoss leg as job-acceptance alerts. */
+    const nowMs = Date.now();
+    if (notifiedIds_.size > 500) notifiedIds_.clear();
+    posts.forEach(p => {
+      if (!p.chatId || !p.fromEmail || p.fromEmail === me || notifiedIds_.has(p.id)) return;
+      notifiedIds_.add(p.id);
+      if (!feedPrimed_) return;
+      if (nowMs - TessaMsg.when(p).getTime() > 3 * 60 * 1000) return;
+      const c = (window._bossChats || {})[p.chatId] || {};
+      const label = c.kind === "dm" ? "Office" : (c.event || "Chat");
+      if (TessaMsg.alertBoss) TessaMsg.alertBoss("💬 " + (p.fromName || p.fromEmail) + " · " + label, String(p.text || "").slice(0, 120)).catch(() => {});
+    });
+    feedPrimed_ = true;
     const seen = Number(localStorage.getItem("tesBossMsgSeen") || 0);
     const latest = {};
     posts.forEach(p => {

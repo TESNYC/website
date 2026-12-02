@@ -2101,29 +2101,6 @@ function doPost(e) {
       sendBossSms_("🚨 Staff emergency — " + sName + ": " + sText);
       return json_({ ok: true });
     }
-    if (body.action === "bossPing") {
-      // Staff message alert (v0.64.0, from T10): when a staffer posts
-      // in an event chat or their office DM, Bismark gets ONE text —
-      // throttled to one per staffer + label per 10 minutes so a
-      // busy chat cannot flood him. The caller's name comes from
-      // their Staff Logins record, never from the request body; the
-      // messages themselves live in Firestore (Tower → Messages →
-      // Incoming) — this action is only the alert leg.
-      var recP = staffRecordFor_(email);
-      if (ADMIN_EMAILS.indexOf(email) >= 0) return json_({ ok: true, skipped: "boss" });
-      if (!recP || String(recP.status).toLowerCase() !== "approved") {
-        return json_({ error: "unauthorized", detail: "account not approved" });
-      }
-      var pLabel = String(body.label || "Chat").slice(0, 60);
-      var pText = String(body.text || "").slice(0, 140).trim();
-      var cKeyP = "bossping_" + email.replace(/\W/g, "") + "_" + pLabel.replace(/\W/g, "");
-      var cacheP = CacheService.getScriptCache();
-      if (cacheP.get(cKeyP)) return json_({ ok: true, throttled: true });
-      cacheP.put(cKeyP, "1", 600);
-      var pName = ((recP.first + " " + recP.last).trim() || email);
-      sendBossSms_("💬 " + pName + " · " + pLabel + ": " + pText);
-      return json_({ ok: true, sent: true });
-    }
     if (body.action === "submitExpense") {
       // Staff submit against their OWN shifts only; name comes from the
       // Staff Logins record, never from the request body.

@@ -472,20 +472,6 @@ function initInbox(){
   TessaMsg.watchInbox(email, renderInbox);
   initChatsP(email);
 }
-/* Boss alert (v0.64.0, T10): after I post in a chat or my office
- * DM, ping the endpoint so Bismark gets a text — he should never
- * have to go looking for a staff message. Fire and forget: a
- * failed ping never blocks or errors the message itself. */
-function pingBoss_(label, text){
-  try {
-    const p = TowerSync.bossPing(label || "Chat", String(text || "").slice(0, 140));
-    if (p && p.catch) p.catch(() => {});
-  } catch (e) {}
-}
-function chatLabel_(chatId){
-  const c = (typeof P_CHATS !== "undefined" ? P_CHATS : []).find(x => x.id === chatId);
-  return c ? (c.event || "Event chat") : "Event chat";
-}
 /* Documents-received card (v0.64.0, T10): the confirmation also
  * lives HERE in Messages, not only in email (which can land in
  * spam). Built from the same records as My Documents and re-added
@@ -769,7 +755,7 @@ function openChatP(chat, email){
     const text = inp.value.trim();
     if (!text || !pOpenChatId) return;
     inp.value = "";
-    try { await TessaMsg.post(pOpenChatId, email, myName, text); pingBoss_(chatLabel_(pOpenChatId), text); } catch (e) { inp.value = text; }
+    try { await TessaMsg.post(pOpenChatId, email, myName, text); } catch (e) { inp.value = text; }
   };
   document.getElementById("pChatSend").onclick = send;
   document.getElementById("pChatInput").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); send(); } };
@@ -845,7 +831,6 @@ function initOfficeP(name, upcoming){
       await TessaMsg.ensureDmChat(email, myName);
       startOfficePosts_();
       await TessaMsg.post(officeChatId, email, myName, text);
-      pingBoss_("Office message", text);
     } catch (e) { inp.value = text; status("Could not send: " + e.message, false); }
   };
   document.getElementById("officeSend").onclick = send;
