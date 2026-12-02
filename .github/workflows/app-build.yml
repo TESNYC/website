@@ -1,0 +1,114 @@
+# Tessa native app — build checks (Phase 5 scaffold).
+#
+# No secrets are required yet: Android builds a debug APK, iOS is an
+# UNSIGNED compile check. Signing, TestFlight and Play uploads arrive
+# once the Apple Developer / Google Play enrollments are active.
+name: App Build
+
+on:
+  push:
+    paths:
+      - "app/**"
+      - ".github/workflows/app-build.yml"
+  workflow_dispatch:
+
+jobs:
+  android-debug:
+    name: Android (debug build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # gradle-wrapper.jar is a binary and is not carried in this repo's
+      # push pipeline, so CI installs the same Gradle version directly
+      # and builds with it instead of ./gradlew.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.8.2
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch icon and splash sources
+        run: |
+          base=https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets%2F
+          curl -fsSL "$base/icon.png?alt=media" -o assets/icon.png
+          curl -fsSL "$base/splash.png?alt=media" -o assets/splash.png
+          curl -fsSL "$base/splash-dark.png?alt=media" -o assets/splash-dark.png
+
+      - name: Generate icons and splash from the seal
+        run: npm run assets
+
+      - name: Sync web assets into the Android project
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: app/android
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tessa-debug-apk
+          path: app/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+
+  ios-compile-check:
+    name: iOS (unsigned compile check)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch icon and splash sources
+        run: |
+          base=https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets%2F
+          curl -fsSL "$base/icon.png?alt=media" -o assets/icon.png
+          curl -fsSL "$base/splash.png?alt=media" -o assets/splash.png
+          curl -fsSL "$base/splash-dark.png?alt=media" -o assets/splash-dark.png
+
+      - name: Generate icons and splash from the seal
+        run: npm run assets
+
+      - name: Sync web assets into the iOS project
+        run: npx cap sync ios
+
+      # Unsigned on purpose: no signing identity exists until the Apple
+      # Developer enrollment is active. This proves the project compiles;
+      # TestFlight builds come after enrollment.
+      - name: Build (no signing)
+        working-directory: app/ios/App
+        run: >
+          xcodebuild
+          -project App.xcodeproj
+          -scheme App
+          -configuration Debug
+          -destination "generic/platform=iOS"
+          CODE_SIGNING_ALLOWED=NO
+          CODE_SIGNING_REQUIRED=NO
+          build
