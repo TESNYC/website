@@ -88,3 +88,11 @@ body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outl
   .mini-sum{color:#b8b8b8;font-size:.88rem;line-height:1.35}
   .mini-sum::after{content:"Tap to open →";display:block;margin-top:8px;color:var(--gold-light);font-size:.8rem;font-weight:700;letter-spacing:.03em}
 }
+
+/* v0.63.1 — card grid sizing (Bismark Dec 2): no full-width bars. The top
+ * row stays 4 across; every other tool card sits 2 across, same short
+ * size, rows stretching to equal height. Desktop only, like the minis. */
+@media(min-width:1024px){
+  #pageMain{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}
+  #pageMain>.stats,#pageMain>#p-working,#pageMain>#p-row1,#pageMain>#vaPanel{grid-column:1/-1}
+}
