@@ -249,15 +249,28 @@ window.TessaMsg = (() => {
     const raw = atob((s + pad).replace(/-/g, "+").replace(/_/g, "/"));
     return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
   }
+  function swReg_(){
+    /* Bounded service-worker lookup: navigator.serviceWorker.ready can
+     * wait forever when the registration failed, which used to leave the
+     * portal's notifications box blank (BUG-008). Race it against a
+     * 4-second timeout and fall back to any existing registration. */
+    const ready = navigator.serviceWorker.ready.catch(() => null);
+    const timed = new Promise(res => setTimeout(() => res(null), 4000));
+    return Promise.race([ready, timed])
+      .then(reg => reg || navigator.serviceWorker.getRegistration())
+      .catch(() => null);
+  }
   async function currentPush(){
     try {
       if (!("serviceWorker" in navigator) || !("PushManager" in window)) return null;
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await swReg_();
+      if (!reg) return null;
       return await reg.pushManager.getSubscription();
     } catch (e) { return null; }
   }
   async function enablePush(email){
-    const reg = await navigator.serviceWorker.ready;
+    let reg = await swReg_();
+    if (!reg) reg = await navigator.serviceWorker.register(new URL("../sw.js", window.location.href).href);
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8_(VAPID_PUBLIC) });
     await init().collection("devices").doc(String(email).toLowerCase()).set({ subscription: sub.toJSON(), updatedAt: ts() }, { merge: true });

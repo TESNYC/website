@@ -485,29 +485,39 @@ function renderInbox(rows){
   }));
 }
 async function renderPushBox(email){
+  /* BUG-008 (Dec 1, 2026): every state is a clear, bordered card — never
+   * faint gray text and never a blank box — and the box now sits at the
+   * top of the portal (not buried in Messages), because most staff are
+   * phone-only and log in straight to the app. */
   const box = document.getElementById("pushBox");
   if (!box) return;
+  const card = inner => '<div style="border:1px solid var(--gold);border-radius:10px;padding:12px 14px;background:rgba(247,213,123,.08)">' + inner + '</div>';
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = window.navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
   if (!("PushManager" in window)) {
-    if (isIOS && !standalone) box.innerHTML = '<p style="color:#b8b8b8">📲 To get notifications on this phone: tap the Share button, then "Add to Home Screen", and open Tessa from the home-screen icon. Then turn notifications on here.</p>';
+    if (isIOS && !standalone) {
+      box.innerHTML = card('<strong>📲 Get job alerts on this phone — one quick setup</strong><div style="margin-top:6px;color:#e8e8e8">1. Tap the <strong>Share</strong> button, then <strong>“Add to Home Screen.”</strong><br>2. Open <strong>Tessa</strong> from your home screen and tap <strong>Turn on notifications</strong>.<br><span style="color:#b8b8b8">That’s how you’ll hear about shifts and job offers the moment they’re sent.</span></div>');
+    } else if (!isIOS) {
+      box.innerHTML = card('<strong>📲 Notifications need Chrome or the app</strong><div style="margin-top:6px;color:#e8e8e8">This browser can’t receive notifications. Open Tessa in Chrome, or add it to your home screen — then turn notifications on here. Your messages still arrive in this inbox and by email.</div>');
+    }
     return;
   }
   if (("Notification" in window) && Notification.permission === "denied") {
-    box.innerHTML = '<p style="color:#b8b8b8">Notifications are off for this site — you can turn them on in your browser settings. Messages will still arrive in this inbox and by email.</p>';
+    box.innerHTML = card('<strong>🔕 Notifications are off for Tessa</strong><div style="margin-top:6px;color:#e8e8e8">They’re blocked in your browser settings. Allow notifications for this site there, then reload — job offers and shift changes will pop up as they’re sent. Messages still arrive in this inbox and by email.</div>');
     return;
   }
-  const sub = await TessaMsg.currentPush();
-  if (sub) { box.innerHTML = '<p style="color:#7fc97f">✓ Notifications are on for this device.</p>'; return; }
-  box.innerHTML = '<button type="button" id="pushBtn">🔔 Turn on notifications for this device</button>';
+  let sub = null;
+  try { sub = await TessaMsg.currentPush(); } catch (e) { sub = null; }
+  if (sub) { box.innerHTML = '<p style="color:#7fc97f;margin:0">✓ Notifications are on for this device.</p>'; return; }
+  box.innerHTML = card('<button type="button" id="pushBtn" style="font-size:1rem;padding:10px 16px;width:100%">🔔 Turn on notifications for this device</button><div style="margin-top:8px;color:#e8e8e8">Get shift changes and job offers the moment they’re sent — no need to keep checking.</div>');
   document.getElementById("pushBtn").addEventListener("click", async () => {
     try {
       const perm = await Notification.requestPermission();
-      if (perm !== "granted") { box.innerHTML = '<p style="color:#b8b8b8">No problem — messages will still arrive in this inbox and by email.</p>'; return; }
+      if (perm !== "granted") { box.innerHTML = '<p style="color:#b8b8b8;margin:0">No problem — messages will still arrive in this inbox and by email.</p>'; return; }
       await TessaMsg.enablePush(email);
-      box.innerHTML = '<p style="color:#7fc97f">✓ Notifications are on for this device.</p>';
+      box.innerHTML = '<p style="color:#7fc97f;margin:0">✓ Notifications are on for this device.</p>';
     } catch (e) {
-      box.innerHTML = '<p style="color:#b8b8b8">Could not turn on notifications here — messages will still arrive in this inbox and by email.</p>';
+      box.innerHTML = card('<strong>Couldn’t turn on notifications here</strong><div style="margin-top:6px;color:#e8e8e8">Try opening Tessa from your home-screen icon. Messages will still arrive in this inbox and by email.</div>');
     }
   });
 }
