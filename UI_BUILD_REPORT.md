@@ -771,3 +771,7 @@ Two fixes from Bismark's test-2 attempt (Dec 1 evening): he hit the Tower sign-i
 - Grep proof: zero `authGate` references remain in any tower/portal HTML or JS.
 - Code.gs read-through: the throw sits at step 2 of `onboardStaffRow_`, ahead of the Packets append (step 3), `sendPacketEmail_` (step 4), and the col J stamp (step 5); the dispatch check runs immediately after the `onboardStaffRow_` call and before the generic failure return.
 - NOT done (parent's step): the **endpoint deploy sitting** — Code.gs in this commit is prepared only; the live endpoint runs the previous version until the compare-diff deploy. Fix 1 (the notice boxes) is client-only and live as soon as Pages serves this commit.
+
+## v0.52.2–v0.52.4 — Social share image (Dec 1, 2026)
+- Problem (Bismark, Dec 1, 9:16 PM): link previews grabbed the small header mark (laurel + T only, from the old Webflow CDN files) and stretched it — the pages had no share image set.
+- Fix: every public page (8) now carries og:title / og:image / twitter:card tags. Share artwork = the full TES seal (TRAVEL EVENT / STAFFING ring) centered on black, 1200×630, built in Canva ("TES Website Share Image" design) from Bismark's own logo SVG; PNG hosted on Firebase Storage (og-share.png, token download URL) because the repo push path is text-only. An SVG twin (assets/og-share.svg) also lives in the repo.
