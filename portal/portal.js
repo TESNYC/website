@@ -484,6 +484,19 @@ function renderInbox(rows){
     if (opening && m && !m.read) TessaMsg.markRead(m.id).catch(() => {});
   }));
 }
+/* v0.57.0 (Bismark, T6): "make it a click" — where the browser
+ * offers a real install prompt (Android / Chrome), capture it so
+ * the card's button installs in ONE tap. iOS never fires this
+ * (Apple's rule) — iPhone staff keep the Add-to-Home-Screen
+ * steps until the native app, where install is the App Store. */
+let TESSA_INSTALL_PROMPT = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  TESSA_INSTALL_PROMPT = e;
+  const u = window.TowerAuth && window.TowerAuth.user;
+  if (u) renderPushBox(u.email);
+});
+
 async function renderPushBox(email){
   /* BUG-008 (Dec 1, 2026): every state is a clear, bordered card — never
    * faint gray text and never a blank box — and the box now sits at the
@@ -492,6 +505,16 @@ async function renderPushBox(email){
   const box = document.getElementById("pushBox");
   if (!box) return;
   const card = inner => '<div style="border:1px solid var(--gold);border-radius:10px;padding:12px 14px;background:rgba(247,213,123,.08)">' + inner + '</div>';
+  if (TESSA_INSTALL_PROMPT) {
+    box.innerHTML = card('<button type="button" id="pushInstallBtn" style="font-size:1rem;padding:10px 16px;width:100%">📲 Install the Tessa app</button>' +
+      '<div style="margin-top:8px;color:#e8e8e8">One tap puts Tessa on your home screen like an app. Then turn on notifications here so job offers reach you instantly.</div>');
+    document.getElementById("pushInstallBtn").addEventListener("click", async () => {
+      const pr = TESSA_INSTALL_PROMPT; TESSA_INSTALL_PROMPT = null;
+      try { pr.prompt(); await pr.userChoice; } catch (e) {}
+      renderPushBox(email);
+    });
+    return;
+  }
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = window.navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
   if (!("PushManager" in window)) {
@@ -594,7 +617,7 @@ async function respondOfferP(btn){
     // Clear the matching offer message from my inbox badge.
     const m = INBOX_ROWS.find(r => r.offerId === offerId && !r.read);
     if (m) TessaMsg.markRead(m.id).catch(() => {});
-    let onSchedule = false;
+    let onSchedule = false, shiftErr = "";
     if (response === "accepted" && window.TowerSync && TowerSync.offerShift) {
       // v0.54.0 (BUG-006 — Bismark's rule): accepting puts the shift
       // on the schedule NOW — the endpoint writes the Master Hours
@@ -612,10 +635,14 @@ async function respondOfferP(btn){
             onSchedule = true;
             await TessaMsg.respondToOffer(offerId, { email, name: MY_NAME_P || email }, response, { shiftId: r.shiftId });
           }
-        } catch (e2) { console.warn("offerShift", e2); }
+        } catch (e2) { console.warn("offerShift", e2); shiftErr = String(e2 && e2.message || e2).replace(/^Sync endpoint: /, ""); }
       }
     }
-    if (msg) { msg.textContent = response === "accepted" ? (onSchedule ? "✓ You accepted — you're on the schedule. It will appear in My Shifts and your calendar." : "✓ You accepted — Bismark will confirm your shift.") : "✓ You declined — thanks for answering."; msg.style.color = "#7fc97f"; }
+    if (msg) {
+      if (response === "accepted" && onSchedule) { msg.textContent = "✓ You accepted — you're on the schedule. It will appear in My Shifts and your calendar."; msg.style.color = "#7fc97f"; }
+      else if (response === "accepted") { msg.textContent = "✓ You accepted — but the schedule update didn't go through" + (shiftErr ? " (" + shiftErr + ")" : "") + ". Please message the Office so Bismark confirms it by hand."; msg.style.color = "#e8c05c"; }
+      else { msg.textContent = "✓ You declined — thanks for answering."; msg.style.color = "#7fc97f"; }
+    }
   } catch (e) {
     if (msg) { msg.textContent = "Could not record your answer: " + e.message; msg.style.color = "var(--red)"; }
     btn.disabled = false;

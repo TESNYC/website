@@ -839,3 +839,21 @@ sync.js ?v=228 → **?v=229**, messaging.js ?v=8 → **?v=9**, portal.js ?v=222 
 ### Verification (local)
 - `node --check` PASS: apps-script/Code.gs (via .js copy), tower/sync.js, tower/messaging.js, tower/tower.js, portal/portal.js.
 - Endpoint behavior (offerShift math, reviewDocument moves, boss feed) verifies live after the V28 deploy sitting + the test-5 run.
+
+## v0.55.0 — Dec 1, 2026 (endpoint Version 29)
+- BUG-007 fix: document-reply intake no longer calls Session.getEffectiveUser (died silently in trigger runs); owner is a constant.
+- "Documents received — Travel Event Staffing" acknowledgment email to the staffer when their documents file.
+- Dedicated 1-minute intake trigger (runIntakeNow_ / createIntakeTrigger); the 5-minute ride remains as backstop.
+
+## v0.56.0 — Dec 1, 2026 (portal.js v224, messaging.js v10; commit f9e4adb9)
+- BUG-008 fix: notifications opt-in is now a clear card at the TOP of the portal (was faint text buried in Messages); every state spelled out, including iPhone install steps for phone-only staff; service-worker lookup bounded (4s) so the box can never hang blank.
+
+## v0.57.0 (Dec 1, 2026, late) — T6 fixes + endpoint V30
+- **BUG-010 ROOT CAUSE FOUND + FIXED (endpoint V30):** the V28 `offerShift` action was placed AFTER doPost's admin gate (line ~2168) — every staff acceptance was rejected `{"error":"unauthorized","detail":"not an admin account"}` and the portal hid it. Proven by replaying Juan's exact accept call against the live endpoint. V30 moves `offerShift` into the staff section (it keeps its own approved-staffer check). The T6 execution log's single "Completed" doPost at 11:41:28 PM was that rejected call — Apps Script marks a caught error return as Completed.
+- **Boss SMS (V30):** new `sendBossSms_` helper (Twilio, Messaging Service) — text to Bismark's mobile on (a) job-offer acceptance, naming the staffer + event + date, fired server-side the moment the shift writes; (b) staff emergency alerts (in addition to the existing email). Number lives in the `BOSS_SMS_NUMBER` Script Property — never in this repo.
+- **BUG-009 (endpoint V30):** full-file Code.gs deploy (no diff) to end live-code drift — the live script returned mustReset:false while Staff Logins col F = "Yes" (proven by a REST sign-in as the test staffer). Post-deploy re-verification uses the same sign-in test.
+- **BUG-011 fixed:** sending an onboarding packet from the Tower now also posts a welcome message into the new staffer's portal inbox (inbox-only, skipEmailLeg — the packet email already covers email).
+- **BUG-012 fixed:** Job Offers person picker rebuilt as a custom bubble (tap to scroll, type to narrow) — NAMES ONLY with zone as small gray text; emails are never displayed (a pick stores the email in a hidden dataset field). Works on iOS.
+- **BUG-013 (partial, platform limit):** the portal notifications card now captures `beforeinstallprompt` — Android/Chrome staff get a real one-tap "Install the Tessa app" button. iOS Safari cannot fire that event (Apple), so iPhone keeps the Add-to-Home-Screen steps until the native app.
+- Portal: an offer-accept whose schedule write fails now SAYS so (amber message with the reason + "message the Office") instead of the silent "Bismark will confirm" fallback.
+- Stamps: portal.js?v=225, tower.js?v=234.

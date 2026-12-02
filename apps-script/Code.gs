@@ -1302,6 +1302,29 @@ function normalizePhoneE164_(raw) {
   return "";
 }
 
+
+/* Boss SMS (V30 — Bismark's T6 requirement): texts Bismark's mobile
+ * directly via Twilio, so offer acceptances and staff emergency alerts
+ * reach him even with the Tower closed. The number lives in the
+ * BOSS_SMS_NUMBER Script Property — never in this file (public repo).
+ * Best-effort: a failed text never fails the action that triggered it. */
+function sendBossSms_(text) {
+  try {
+    var num = PropertiesService.getScriptProperties().getProperty("BOSS_SMS_NUMBER");
+    if (!num) { Logger.log("sendBossSms_: BOSS_SMS_NUMBER not set — skipped."); return; }
+    var sid = twilioAccountSid_(), tok = twilioAuthToken_();
+    if (!sid || !tok) { Logger.log("sendBossSms_: Twilio creds missing — skipped."); return; }
+    var to = normalizePhoneE164_(num);
+    if (!to) { Logger.log("sendBossSms_: bad BOSS_SMS_NUMBER — skipped."); return; }
+    UrlFetchApp.fetch("https://api.twilio.com/2010-04-01/Accounts/" + sid + "/Messages.json", {
+      method: "post",
+      headers: { Authorization: "Basic " + Utilities.base64Encode(sid + ":" + tok) },
+      payload: { MessagingServiceSid: TWILIO_MESSAGING_SERVICE_SID, To: to, Body: String(text).slice(0, 900) },
+      muteHttpExceptions: true
+    });
+  } catch (e) { Logger.log("sendBossSms_: " + (e && e.message || e)); }
+}
+
 function sendQueuedClientTexts_() {
   var token = twilioAuthToken_();
   if (!token) {
@@ -1991,6 +2014,7 @@ function doPost(e) {
         sName + " (" + email + ") sent an emergency alert from the staff portal:\n\n" +
         sText + "\n\nSent: " + sWhen +
         "\n\nThe full thread is in the Command Tower → Event Chats → Office Messages.");
+      sendBossSms_("🚨 Staff emergency — " + sName + ": " + sText);
       return json_({ ok: true });
     }
     if (body.action === "submitExpense") {
@@ -2164,6 +2188,46 @@ function doPost(e) {
       var outTr = { ok: true, written: tWritten };
       if (tStatus === "POB") outTr.clientText = queueClientText_(tEvent, tName, tFlight, tTime, tDriver);
       return json_(outTr);
+    }
+    if (body.action === "offerShift") {
+      // V28 (BUG-006 — Bismark's rule): the moment a staffer ACCEPTS
+      // a job offer, the shift exists. The portal calls this right
+      // after recording the answer; the row lands in Master Hours
+      // painted green (scheduled), so it shows in Who's Working, the
+      // staffer's portal schedule, their calendar feed, and the boss
+      // calendar feed at once — no waiting on a Tower Assign tap.
+      // The deterministic Shift ID (offer + staffer) makes a repeat
+      // call update the same row instead of duplicating it. The
+      // staffer's name comes from their Staff Logins record, never
+      // from the request body.
+      var recO = staffRecordFor_(email);
+      var isBossO = ADMIN_EMAILS.indexOf(email) >= 0;
+      if (!isBossO && (!recO || String(recO.status).toLowerCase() !== "approved")) {
+        return json_({ error: "unauthorized", detail: "account not approved" });
+      }
+      var oId = String(body.offerId || "").trim();
+      if (!oId) throw new Error("offerShift needs the offer id");
+      var dParts = String(body.dateISO || "").split("-");
+      if (dParts.length !== 3) throw new Error("offerShift needs dateISO (yyyy-mm-dd)");
+      var oYear = Number(dParts[0]), oMonth = MONTHS[Number(dParts[1]) - 1], oDay = Number(dParts[2]);
+      if (!oMonth || !oDay || !oYear) throw new Error("offerShift: bad dateISO");
+      var oStart = String(body.startText || "") === "TBD" ? "" : String(body.startText || "");
+      var oEnd = String(body.endText || "") === "TBD" ? "" : String(body.endText || "");
+      var oSm = parseTimeMins_(oStart), oEm = parseTimeMins_(oEnd);
+      var oHours = 0;
+      if (oSm != null && oEm != null) { var oDiff = oEm - oSm; if (oDiff <= 0) oDiff += 24 * 60; oHours = Math.round((oDiff / 60) * 100) / 100; }
+      var oSlug = email.split("@")[0].replace(/[^a-z0-9]+/gi, "-");
+      var sO = { shiftId: "TES-OFFER-" + oId + "-" + oSlug,
+        last: isBossO ? String(body.last || "") : recO.last, first: isBossO ? String(body.first || "") : recO.first,
+        month: oMonth, day: oDay, year: oYear,
+        event: String(body.event || ""), job: String(body.job || ""),
+        start: oStart, end: oEnd, hours: oHours, rate: num_(body.rate),
+        expenses: 0, balanceToMin: 0, paidDate: "", owed: false,
+        tz: OFFER_TZ_[String(body.city || "")] || "America/New_York",
+        siteAddress: String(body.address || ""), siteLat: 0, siteLng: 0, siteRadius: 500 };
+      var savedO = saveShiftBody_(body.tab || "2026", sO);
+      sendBossSms_((recO ? ((recO.first + " " + recO.last).trim() || email) : email) + " accepted the job: " + sO.event + " \u2014 " + oMonth + " " + oDay + ", " + oYear + (sO.job ? " (" + sO.job + ")" : "") + ". The shift is on the schedule.");
+      return json_({ ok: true, shiftId: savedO.shiftId, row: savedO.row });
     }
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
     if (body.action === "reviewClock") {
@@ -2435,45 +2499,6 @@ function doPost(e) {
       bustShiftsCache_(tab2);
       var remaining = readShifts_(tab2).filter(function (x) { return x.owed && x.last.toLowerCase() === last && x.first.toLowerCase() === first; }).length;
       return json_({ marked: marked, paidDate: today, name: body.first + " " + body.last, remainingOwed: remaining });
-    }
-    if (body.action === "offerShift") {
-      // V28 (BUG-006 — Bismark's rule): the moment a staffer ACCEPTS
-      // a job offer, the shift exists. The portal calls this right
-      // after recording the answer; the row lands in Master Hours
-      // painted green (scheduled), so it shows in Who's Working, the
-      // staffer's portal schedule, their calendar feed, and the boss
-      // calendar feed at once — no waiting on a Tower Assign tap.
-      // The deterministic Shift ID (offer + staffer) makes a repeat
-      // call update the same row instead of duplicating it. The
-      // staffer's name comes from their Staff Logins record, never
-      // from the request body.
-      var recO = staffRecordFor_(email);
-      var isBossO = ADMIN_EMAILS.indexOf(email) >= 0;
-      if (!isBossO && (!recO || String(recO.status).toLowerCase() !== "approved")) {
-        return json_({ error: "unauthorized", detail: "account not approved" });
-      }
-      var oId = String(body.offerId || "").trim();
-      if (!oId) throw new Error("offerShift needs the offer id");
-      var dParts = String(body.dateISO || "").split("-");
-      if (dParts.length !== 3) throw new Error("offerShift needs dateISO (yyyy-mm-dd)");
-      var oYear = Number(dParts[0]), oMonth = MONTHS[Number(dParts[1]) - 1], oDay = Number(dParts[2]);
-      if (!oMonth || !oDay || !oYear) throw new Error("offerShift: bad dateISO");
-      var oStart = String(body.startText || "") === "TBD" ? "" : String(body.startText || "");
-      var oEnd = String(body.endText || "") === "TBD" ? "" : String(body.endText || "");
-      var oSm = parseTimeMins_(oStart), oEm = parseTimeMins_(oEnd);
-      var oHours = 0;
-      if (oSm != null && oEm != null) { var oDiff = oEm - oSm; if (oDiff <= 0) oDiff += 24 * 60; oHours = Math.round((oDiff / 60) * 100) / 100; }
-      var oSlug = email.split("@")[0].replace(/[^a-z0-9]+/gi, "-");
-      var sO = { shiftId: "TES-OFFER-" + oId + "-" + oSlug,
-        last: isBossO ? String(body.last || "") : recO.last, first: isBossO ? String(body.first || "") : recO.first,
-        month: oMonth, day: oDay, year: oYear,
-        event: String(body.event || ""), job: String(body.job || ""),
-        start: oStart, end: oEnd, hours: oHours, rate: num_(body.rate),
-        expenses: 0, balanceToMin: 0, paidDate: "", owed: false,
-        tz: OFFER_TZ_[String(body.city || "")] || "America/New_York",
-        siteAddress: String(body.address || ""), siteLat: 0, siteLng: 0, siteRadius: 500 };
-      var savedO = saveShiftBody_(body.tab || "2026", sO);
-      return json_({ ok: true, shiftId: savedO.shiftId, row: savedO.row });
     }
     if (body.action !== "saveShift") return json_({ error: "unknown action" });
     return json_(saveShiftBody_(body.tab || "2026", body.shift || {}));

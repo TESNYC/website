@@ -285,7 +285,7 @@
         </select>
       </label>
       <label id="offZoneWrap">Zone <select id="offZone"></select></label>
-      <label id="offPersonWrap" style="display:none">Person <input type="text" id="offPerson" list="offPersonList" placeholder="Type a name — or scroll the list" autocomplete="off"><datalist id="offPersonList"></datalist></label>
+      <label id="offPersonWrap" style="display:none;position:relative">Person <input type="text" id="offPerson" placeholder="Tap to pick — or type a name" autocomplete="off"><div id="offPersonDrop" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:30;max-height:240px;overflow-y:auto;background:var(--card);border:1px solid var(--gold-deep);border-radius:10px;margin-top:4px;box-shadow:0 10px 30px rgba(0,0,0,.55)"></div></label>
       <label id="offCoreWrap" style="align-self:end;padding-bottom:6px"><input type="checkbox" id="offCoreFirst" checked> Core staff first</label>
       <button type="button" id="offSend">Create + Send Offer</button>
       <span id="offStatus" style="color:#7fc97f"></span>
@@ -317,7 +317,7 @@
 <script src="auth.js?v=210"></script>
 <script src="sync.js?v=229"></script>
 <script src="messaging.js?v=10"></script>
-<script src="tower.js?v=233"></script>
+<script src="tower.js?v=234"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

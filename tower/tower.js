@@ -375,6 +375,20 @@ if (pktSendBtn) pktSendBtn.addEventListener("click", async () => {
     const zone = document.getElementById("pktZone").value;
     const core = document.getElementById("pktCore").checked;
     await TowerSync.onboardStaff({ email, last, first, zone, core });
+    // v0.57.0 (Bismark, T6): a new staffer's portal inbox must not be
+    // empty — the packet email exists, and now a welcome message
+    // waits in Messages too. Inbox-only (skipEmailLeg): the packet
+    // email already covered email. Best-effort — onboarding has
+    // succeeded by this point, so a messaging hiccup never fails
+    // this panel.
+    if (window.TessaMsg) {
+      try {
+        await TessaMsg.send({ recipients: [{ email, name }], kind: "welcome", audienceLabel: name,
+          title: "Welcome to Travel Event Staffing 👋",
+          body: "Hi " + first + " — welcome to the team!\n\nYour onboarding packet is in your email: sign in to the portal with the temporary password in that email, set your own password, then reply to the email with your completed forms attached.\n\nThis inbox is where job offers and messages from the office land. Turn on notifications at the top of your portal page so you never miss one." },
+          { skipEmailLeg: true });
+      } catch (e3) { console.warn("welcome inbox", e3); }
+    }
   } catch(e) {
     // The endpoint answers {ok:false, error:...} for the two
     // non-success outcomes; _post surfaces them as thrown errors.
@@ -1264,16 +1278,44 @@ function bossAlertAccept_(offer, resp){
     box.prepend(line);
   }
 }
+/* Job Offers person picker (v0.57.0) — see initOffers. */
+let OFF_DIR = [];
+function renderOffPersonDrop(){
+  const drop = document.getElementById("offPersonDrop");
+  const inp = document.getElementById("offPerson");
+  if (!drop || !inp) return;
+  const q = inp.value.trim().toLowerCase();
+  const matches = OFF_DIR.filter(r => r.name.toLowerCase().includes(q)).slice(0, 40);
+  drop.innerHTML = matches.length ? matches.map(r =>
+    `<div onmousedown="offPersonChoose('${r.email.replace(/'/g, "\\'")}','${r.name.replace(/'/g, "\\'")}')" style="padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line)">${esc(r.name)}${r.zone ? ` <span style="color:#b8b8b8;font-size:.85em">· ${esc(r.zone)}</span>` : ""}</div>`).join("")
+    : '<div style="padding:10px 12px;color:#b8b8b8">No one matches that name.</div>';
+}
+function offPersonChoose(email, name){
+  const inp = document.getElementById("offPerson");
+  if (inp) { inp.value = name; inp.dataset.email = email; }
+  const drop = document.getElementById("offPersonDrop");
+  if (drop) drop.style.display = "none";
+}
 const OFFER_CITY_TZ = { "Los Angeles": "America/Los_Angeles", "San Francisco": "America/Los_Angeles", "Puerto Rico": "America/Puerto_Rico" };
 async function initOffers(){
   const panel = document.getElementById("p-offers");
   if (!panel || !window.TessaMsg) return;
   const dir = await staffDirectory().catch(() => []);
-  // v0.54.0 (Bismark): the person picker is type-to-search like
-  // the shift form's name fields — type to narrow, or scroll the
-  // full list. The datalist carries names; sendOffer resolves the
-  // typed name (or a pasted email) back to the directory record.
-  document.getElementById("offPersonList").innerHTML = dir.map(r => `<option value="${esc(r.name)}">${esc(r.email)}</option>`).join("");
+  // v0.57.0 (Bismark, T6): the person picker is a custom bubble —
+  // the v0.54 datalist did nothing on iOS and its options showed
+  // emails. Same pattern as the View As picker: tap to scroll
+  // everyone, type to narrow, NAMES ONLY (zone as small gray text).
+  // A pick stores the email in the input's dataset — read by
+  // sendOffer, never displayed.
+  OFF_DIR = dir;
+  const pInp = document.getElementById("offPerson");
+  const pDrop = document.getElementById("offPersonDrop");
+  if (pInp && pDrop) {
+    const showPicker = () => { renderOffPersonDrop(); pDrop.style.display = ""; };
+    pInp.addEventListener("focus", showPicker);
+    pInp.addEventListener("input", () => { pInp.dataset.email = ""; showPicker(); });
+    pInp.addEventListener("blur", () => { setTimeout(() => { pDrop.style.display = "none"; }, 150); });
+  }
   const zones = [...new Set(dir.flatMap(r => String(r.zone || "").split(",").map(z => z.trim()).filter(Boolean)))].sort();
   document.getElementById("offZone").innerHTML = zones.length ? zones.map(z => `<option>${esc(z)}</option>`).join("") : '<option value="">(no zones set yet)</option>';
   const aud = document.getElementById("offAudience");
@@ -1334,7 +1376,7 @@ async function sendOffer(){
     audience = zoneVal ? dir.filter(r => String(r.zone || "").split(",").map(x => x.trim().toLowerCase()).includes(zoneVal.toLowerCase())) : [];
     label = zoneVal + " zone";
   }
-  else { const typed = document.getElementById("offPerson").value.trim().toLowerCase(); audience = dir.filter(r => r.name.toLowerCase() === typed || r.email.toLowerCase() === typed); label = audience.length ? audience[0].name : ""; }
+  else { const pEl = document.getElementById("offPerson"); const picked = (pEl.dataset.email || "").toLowerCase(); const typed = pEl.value.trim().toLowerCase(); audience = dir.filter(r => (picked && r.email.toLowerCase() === picked) || r.name.toLowerCase() === typed || r.email.toLowerCase() === typed); label = audience.length ? audience[0].name : ""; }
   if (!audience.length) { status.textContent = "No recipients found for that audience."; status.style.color = "#e06c5c"; return; }
   /* Core-first (v0.49.0): with the toggle on, a group offer goes
    * to the audience's core staff only (tier 1); Bismark can blast
