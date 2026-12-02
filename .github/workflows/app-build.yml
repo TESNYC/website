@@ -46,9 +46,9 @@ jobs:
       - name: Fetch icon and splash sources
         run: |
           base=https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets%2F
-          curl -fsSL "$base/icon.png?alt=media" -o assets/icon.png
-          curl -fsSL "$base/splash.png?alt=media" -o assets/splash.png
-          curl -fsSL "$base/splash-dark.png?alt=media" -o assets/splash-dark.png
+          curl -fsSL "$base""icon.png?alt=media" -o assets/icon.png
+          curl -fsSL "$base""splash.png?alt=media" -o assets/splash.png
+          curl -fsSL "$base""splash-dark.png?alt=media" -o assets/splash-dark.png
 
       - name: Generate icons and splash from the seal
         run: npm run assets
@@ -88,9 +88,9 @@ jobs:
       - name: Fetch icon and splash sources
         run: |
           base=https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets%2F
-          curl -fsSL "$base/icon.png?alt=media" -o assets/icon.png
-          curl -fsSL "$base/splash.png?alt=media" -o assets/splash.png
-          curl -fsSL "$base/splash-dark.png?alt=media" -o assets/splash-dark.png
+          curl -fsSL "$base""icon.png?alt=media" -o assets/icon.png
+          curl -fsSL "$base""splash.png?alt=media" -o assets/splash.png
+          curl -fsSL "$base""splash-dark.png?alt=media" -o assets/splash-dark.png
 
       - name: Generate icons and splash from the seal
         run: npm run assets
