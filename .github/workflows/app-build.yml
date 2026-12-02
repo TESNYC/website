@@ -116,7 +116,7 @@ jobs:
           path: keystore-dl
 
       - name: Place keystore
-        run: cp keystore-dl/upload-keystore.jks android/app/upload-keystore.jks
+        run: cp "${{ github.workspace }}/keystore-dl/upload-keystore.jks" android/app/upload-keystore.jks
 
       - name: Build signed release AAB
         working-directory: app/android
