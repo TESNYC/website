@@ -376,6 +376,11 @@ if (pktSendBtn) pktSendBtn.addEventListener("click", async () => {
     if (detail.indexOf("already-onboarded") >= 0) {
       msg.textContent = "Already onboarded — no packet sent.";
       msg.style.color = "#b8b8b8";
+    } else if (detail.indexOf("account-exists") >= 0) {
+      // v0.52.1: a login already exists for this email with a
+      // different password — the endpoint sent nothing.
+      msg.textContent = "That email already has a login with a different password — the packet was NOT sent. Use a different email, or ask Muse to clear the old login first.";
+      msg.style.color = "var(--red)";
     } else {
       msg.textContent = "Could not onboard: " + detail;
       msg.style.color = "var(--red)";

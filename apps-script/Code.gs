@@ -672,7 +672,15 @@ function genTempPassword_() {
  * (so the 5-minute checker retries the row), and returns false.
  * Called by the checker below and by the Tower's one-button
  * onboardStaff action (v0.51.0). */
+
+/* The specific failure of the most recent onboardStaffRow_ call in
+ * this execution ("" when it succeeded or failed generically). The
+ * onboardStaff dispatch reads it to surface the v0.52.1
+ * "account-exists" outcome distinctly; the checker ignores it. */
+var ONBOARD_ROW_ERROR_ = "";
+
 function onboardStaffRow_(sh, rowIndex) {
+  ONBOARD_ROW_ERROR_ = "";
   var r = sh.getRange(rowIndex, 1, 1, 12).getValues()[0];
   var email = String(r[0] || "").trim();
   if (!email) return false;
@@ -689,7 +697,12 @@ function onboardStaffRow_(sh, rowIndex) {
     SpreadsheetApp.flush();
     // 2. Firebase account (FIREBASE_API_KEY is the project's web
     // API key — the same one tower/firebase-config.js carries).
-    // EMAIL_EXISTS just means the account is already there.
+    // EMAIL_EXISTS means an account is already there — proceed ONLY
+    // if its password IS this row's temp password (a retry of our
+    // own onboarding). Any other password means a stale or foreign
+    // account (e.g. an old self-signup): the temp password we are
+    // about to email would not work, so stop here — before any
+    // packet row or email — with a distinct error (v0.52.1).
     var res = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + FIREBASE_API_KEY, {
       method: "post", contentType: "application/json",
       payload: JSON.stringify({ email: email, password: tempPw, returnSecureToken: false }),
@@ -697,7 +710,15 @@ function onboardStaffRow_(sh, rowIndex) {
     if (res.getResponseCode() !== 200) {
       var errMsg = "HTTP " + res.getResponseCode();
       try { errMsg = JSON.parse(res.getContentText()).error.message || errMsg; } catch (e) {}
-      if (errMsg !== "EMAIL_EXISTS") throw new Error("Firebase signUp failed: " + errMsg);
+      if (errMsg === "EMAIL_EXISTS") {
+        var siRes = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + FIREBASE_API_KEY, {
+          method: "post", contentType: "application/json",
+          payload: JSON.stringify({ email: email, password: tempPw, returnSecureToken: false }),
+          muteHttpExceptions: true });
+        if (siRes.getResponseCode() !== 200) throw new Error("ACCOUNT_EXISTS_OTHER_PASSWORD");
+      } else {
+        throw new Error("Firebase signUp failed: " + errMsg);
+      }
     }
     // 3. The standard packet — unless an Open packet for this email
     // already exists (a retry after a partial run must not stack a
@@ -718,6 +739,7 @@ function onboardStaffRow_(sh, rowIndex) {
     SpreadsheetApp.flush();
     return true;
   } catch (err) {
+    ONBOARD_ROW_ERROR_ = (err && err.message) || "";
     Logger.log("onboardStaffRow_ row " + rowIndex + " (" + email + "): " + (err && err.message || err));
     return false;
   }
@@ -2148,6 +2170,10 @@ function doPost(e) {
         SpreadsheetApp.flush();
       }
       var obOk = onboardStaffRow_(shOb, obRow);
+      // v0.52.1: a pre-existing login with a DIFFERENT password is
+      // its own outcome — nothing was sent, and retrying will not
+      // fix it, so the Tower must say so instead of "will retry".
+      if (!obOk && ONBOARD_ROW_ERROR_ === "ACCOUNT_EXISTS_OTHER_PASSWORD") return json_({ ok: false, error: "account-exists" });
       return json_(obOk ? { ok: true } : { ok: false, error: "onboarding failed — will retry automatically" });
     }
     if (body.action === "reviewDocument") {

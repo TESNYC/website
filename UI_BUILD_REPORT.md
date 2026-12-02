@@ -748,3 +748,26 @@ Bismark's request (Dec 1): when he clicks or runs any action on any back-end pag
 ### Verification (local)
 - `node --check` PASS: sync.js, messaging.js.
 - Functional test against the real sync.js (Node, stubbed DOM): fast call → badge never appears; slow call → badge appears after the delay with the logo resolved to `https://tesnyc.github.io/website/assets/logo-black.svg` and the "Working…" label, hides on completion; two overlapping calls → stays visible until the last finishes; a rejected call → badge hides and the error rethrows. All pass.
+
+## RELEASE v0.52.1 — Locked-page notice boxes removed + onboarding EMAIL_EXISTS flaw fixed (Dec 1, 2026)
+
+Two fixes from Bismark's test-2 attempt (Dec 1 evening): he hit the Tower sign-in from his personal Gmail's packet email, could not get in (that test account's login was created with a different password than the one the packet carried — see Fix 2), and flagged that the sign-in screen itself advertises the Command Tower to anyone who lands on it.
+
+### Fix 1 — the "Staff only / Admin only" notice boxes are gone
+- The static `#authGate` notice div is **deleted entirely** from `tower/index.html`, `tower/owed.html`, `tower/trackers.html`, and `tower/preview.html`. Nothing on the sign-in screen names or describes the Command Tower or the admin pages anymore.
+- Verified before deleting: **no JS references the element** (grep for `getElementById("authGate")` / `authGate` across tower/*.js and portal/*.js — zero hits). Sign-in behavior is unchanged: pages still load `<body class="locked">` and `body.locked #pageMain{display:none}` keeps all content hidden until an admin signs in; auth.js still toggles the class. (Two now-dead `#authGate` rules remain in tower.css — harmless, left untouched to keep this change surgical.)
+
+### Fix 2 — onboarding no longer emails a password that doesn't work (endpoint, apps-script/Code.gs — prepared in this commit, deployed separately)
+- **The flaw:** `onboardStaffRow_` tolerated `EMAIL_EXISTS` from `accounts:signUp` unconditionally. When a login already existed with a DIFFERENT password (e.g. a stale self-signup), the flow still appended the packet row, emailed a brand-new temp password that could never sign in, stamped Onboarded, and reported success.
+- **The fix:** on `EMAIL_EXISTS`, the routine now verifies with `accounts:signInWithPassword` using the same email + the row's temp password. Sign-in succeeds → the account's password matches the sheet → proceed exactly as before. Sign-in fails → `throw new Error("ACCOUNT_EXISTS_OTHER_PASSWORD")` at step 2, **before** the packet-row append, the welcome email, and the col J stamp — so nothing is sent and nothing is stamped; the existing catch logs it and returns false.
+- **Surfacing:** the routine records the failure in a new execution-scoped `ONBOARD_ROW_ERROR_` (reset at entry, set in the catch; the 5-minute checker ignores it). The `onboardStaff` dispatch maps that specific failure to `{ok:false, error:"account-exists"}`; all other failures keep the existing "onboarding failed — will retry automatically" response, and `already-onboarded` is untouched.
+- **Client (tower/tower.js, `pktSend` handler):** an `account-exists` response now shows, in red: "That email already has a login with a different password — the packet was NOT sent. Use a different email, or ask Muse to clear the old login first." The `already-onboarded` neutral note is unchanged.
+
+### Stamps
+- tower.js ?v=231 → **?v=232** (tower/index.html — the only page that loads tower.js). No other stamps changed; sw.js untouched.
+
+### Verification (local)
+- `node --check` PASS: tower.js, Code.gs (via a .js copy).
+- Grep proof: zero `authGate` references remain in any tower/portal HTML or JS.
+- Code.gs read-through: the throw sits at step 2 of `onboardStaffRow_`, ahead of the Packets append (step 3), `sendPacketEmail_` (step 4), and the col J stamp (step 5); the dispatch check runs immediately after the `onboardStaffRow_` call and before the generic failure return.
+- NOT done (parent's step): the **endpoint deploy sitting** — Code.gs in this commit is prepared only; the live endpoint runs the previous version until the compare-diff deploy. Fix 1 (the notice boxes) is client-only and live as soon as Pages serves this commit.
