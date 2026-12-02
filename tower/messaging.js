@@ -40,7 +40,14 @@ window.TessaMsg = (() => {
    * sendOpts.skipEmailLeg: write the inbox docs (and push) but skip the
    * sendMail leg — for sends whose email already went another way
    * (the onboarding packet's attachment email, via the endpoint). */
+  /* v0.52.0: sends run under the same spinning-seal "Working…"
+   * indicator as TowerSync calls (window.TessaBusy from sync.js,
+   * which every messaging page also loads). */
   async function send(opts, sendOpts){
+    if (window.TessaBusy) return window.TessaBusy.wrap(sendImpl(opts, sendOpts));
+    return sendImpl(opts, sendOpts);
+  }
+  async function sendImpl(opts, sendOpts){
     const recips = (opts.recipients || []).filter(r => r && r.email);
     if (!recips.length) throw new Error("no recipients with an email on file");
     const d = init();

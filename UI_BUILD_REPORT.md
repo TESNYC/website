@@ -731,3 +731,20 @@ Bismark's corrections after a live failure: the Tower's old packet send (pick a 
 - `node --check` PASS: tower.js, sync.js, Code.gs (via a .js copy). Grep proof: zero `pktPerson` / `pkt-item` references in tower.js + index.html; zero client `sendPacket`/`packetMail` references anywhere (tower + portal).
 - Code.gs read-through: Staff Logins mapping A Email | B Last | C First | D Role | E Status | F Must Reset | G Temp Password | H Zone | I Phone | J Onboarded | K Calendar Token | L Core respected in both the appended row and the routine's column reads/writes (F=6, G=7, J=10); col J is written only as the routine's final step, after the email send.
 - NOT done (parent's step): the **endpoint deploy sitting** — Code.gs in this commit is prepared only; the live endpoint still runs V24 until the compare-diff deploy. Until then the Tower button will surface the endpoint's "unknown action" failure honestly (no silent loss: no row is created client-side, and sheet-first onboarding via the 5-minute checker still works exactly as before).
+
+## RELEASE v0.52.0 — Spinning-seal "Working…" indicator on the back-end pages (Dec 1, 2026)
+
+Bismark's request (Dec 1): when he clicks or runs any action on any back-end page, nothing on screen moves while the page processes — he can't tell working from stuck. His fix, in his words: the logo at the top of the public site spins as you scroll — "can we do that with the logo?" So now the seal itself is the spinner.
+
+### What shipped
+- **`window.TessaBusy` (new, in `tower/sync.js`):** a small pill fixed at the top-center of the page — dark background, gold border, the seal (`assets/logo-black.svg`) spinning (CSS `@keyframes tessa-busy-spin`, 1.1s linear infinite) beside the text **"Working…"**. `pointer-events:none`, z-index 999999, fades in/out. **Reference-counted:** it shows only while at least one operation is in flight; a ~150 ms delay means fast calls never flicker it.
+- **Self-injecting:** the badge element and its `<style>` are created from within sync.js, so every page that loads sync.js gets the indicator with **no HTML or CSS file changes**. The logo URL is resolved relative to the sync.js script URL (`../assets/logo-black.svg` from `tower/`), so it is correct from the Tower, the portal, and every back-end page.
+- **Wiring:** the TowerSync methods are wrapped with `TessaBusy.wrap(...)` — the central `_post`/`_get` helpers (which nearly every method uses) plus the four methods with their own fetch (`loadShifts`, `loadMyShifts`, `saveShift`, `markPaid`). Saves, sends, clock punches, approvals, and loads all show it. `TessaMsg.send` in `tower/messaging.js` is wrapped with the same counter, so message sends show it too (its inner sendMail leg double-counts harmlessly — the pill hides when the last operation finishes).
+- **Scope: back-end pages only** (Tower, portal, Who We Owe, trackers, staff preview — whatever loads sync.js/messaging.js). The public marketing pages were **not touched** and stay identical to the live site. No endpoint (Code.gs) or rules changes.
+
+### Stamps
+- sync.js ?v=226 → **?v=227** (tower/index.html, owed.html, preview.html, trackers.html, portal/index.html). messaging.js ?v=7 → **?v=8** (tower/index.html, portal/index.html). sw.js UNCHANGED — the shell list is identical (sync.js/messaging.js were already in it), cache stays tes-app-v9.
+
+### Verification (local)
+- `node --check` PASS: sync.js, messaging.js.
+- Functional test against the real sync.js (Node, stubbed DOM): fast call → badge never appears; slow call → badge appears after the delay with the logo resolved to `https://tesnyc.github.io/website/assets/logo-black.svg` and the "Working…" label, hides on completion; two overlapping calls → stays visible until the last finishes; a rejected call → badge hides and the error rethrows. All pass.

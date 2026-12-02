@@ -27,6 +27,83 @@ const SYNC = {
   yearTab: "2026"
 };
 
+/* ---------- Global "working" indicator (v0.52.0) ----------
+ * Bismark's request (Dec 1, 2026): whenever any action is processing
+ * on the back-end pages, show that Tessa is working — not stuck.
+ * The site seal spins in a small pill at the top of the page, like
+ * the logo spin on the public homepage. Reference-counted: the pill
+ * shows only while at least one operation is in flight, and only
+ * after ~150 ms so fast calls never flicker. Element + styles are
+ * injected from here so every page that loads sync.js gets it with
+ * no HTML/CSS changes. window.TessaBusy = { show, hide, wrap }. */
+window.TessaBusy = window.TessaBusy || (() => {
+  let count = 0, timer = null, el = null;
+  function logoUrl(){
+    try {
+      let src = (document.currentScript && document.currentScript.src) || "";
+      if (!src || src.indexOf("sync.js") < 0) {
+        const tags = document.getElementsByTagName("script");
+        for (let i = 0; i < tags.length; i++) if (tags[i].src && tags[i].src.indexOf("sync.js") >= 0) { src = tags[i].src; break; }
+      }
+      if (src) return new URL("../assets/logo-black.svg", src).href;
+    } catch (e) { /* fall through to the relative path */ }
+    return "../assets/logo-black.svg";
+  }
+  function ensure(){
+    if (el && document.body && document.body.contains(el)) return el;
+    if (!document.getElementById("tessa-busy-style")) {
+      const st = document.createElement("style");
+      st.id = "tessa-busy-style";
+      st.textContent =
+        "#tessa-busy{position:fixed;top:12px;left:50%;transform:translateX(-50%) translateY(-6px);" +
+        "z-index:999999;pointer-events:none;display:flex;align-items:center;gap:8px;" +
+        "background:rgba(10,10,10,.93);border:1px solid #d6a03c;border-radius:999px;" +
+        "padding:6px 16px 6px 8px;color:#f7d57b;font:600 14px/1.2 system-ui,-apple-system,'Segoe UI',sans-serif;" +
+        "letter-spacing:.02em;box-shadow:0 4px 18px rgba(0,0,0,.45);opacity:0;transition:opacity .18s ease,transform .18s ease}" +
+        "#tessa-busy.tessa-busy-on{opacity:1;transform:translateX(-50%) translateY(0)}" +
+        "#tessa-busy img{width:26px;height:26px;display:block;animation:tessa-busy-spin 1.1s linear infinite}" +
+        "@keyframes tessa-busy-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}";
+      (document.head || document.documentElement).appendChild(st);
+    }
+    el = document.getElementById("tessa-busy");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "tessa-busy";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      const img = document.createElement("img");
+      img.src = logoUrl();
+      img.alt = "";
+      el.appendChild(img);
+      el.appendChild(document.createTextNode("Working\u2026"));
+    }
+    if (document.body) document.body.appendChild(el);
+    else document.addEventListener("DOMContentLoaded", () => { if (el && !el.isConnected) document.body.appendChild(el); });
+    return el;
+  }
+  function show(){
+    count++;
+    if (count === 1 && !timer) {
+      timer = setTimeout(() => { timer = null; if (count > 0) ensure().classList.add("tessa-busy-on"); }, 150);
+    }
+  }
+  function hide(){
+    count = Math.max(0, count - 1);
+    if (count === 0) {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (el) el.classList.remove("tessa-busy-on");
+    }
+  }
+  function wrap(p){
+    show();
+    return Promise.resolve(p).then(
+      v => { hide(); return v; },
+      e => { hide(); throw e; }
+    );
+  }
+  return { show, hide, wrap };
+})();
+
 /* OWED RULE (verified with Bismark 2026-11-29): in Master Hours, a shift is
    OWED when its whole row is highlighted pale yellow (sheet color
    rgb 1, 0.95, 0.8). The Paid date column alone does NOT decide it.
@@ -205,6 +282,17 @@ const TowerSync = {
     return this._post({action: approve ? "approveExpense" : "rejectExpense", row});
   }
 };
+
+/* v0.52.0: every TowerSync call runs under the busy indicator.
+ * _post/_get are the central helpers nearly all methods use; the
+ * four methods with their own fetch (loadShifts, loadMyShifts,
+ * saveShift, markPaid) are wrapped directly. The counter in
+ * TessaBusy keeps nested calls (a method calling _post) correct. */
+["loadShifts", "loadMyShifts", "saveShift", "markPaid", "_post", "_get"].forEach(name => {
+  const orig = TowerSync[name];
+  if (typeof orig !== "function") return;
+  TowerSync[name] = function (...args) { return window.TessaBusy.wrap(orig.apply(this, args)); };
+});
 
 /* ---------- Shift time zones ----------
  * A shift's Start/End in Master Hours are the EVENT's local time, and the
