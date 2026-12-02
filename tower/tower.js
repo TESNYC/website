@@ -1904,6 +1904,9 @@ function closePanelModal(){
     if (panel.id === "p-working" || panel.id === "vaPanel") return;
     panel.dataset.minied = "1";
     panel.classList.add("mini");
+    const SMALL_ = { "p-documents": 1, "p-shiftform": 1, "p-offers": 1 };
+    const h2txt = (panel.querySelector("h2") || {}).textContent || "";
+    panel.classList.add(SMALL_[panel.id] || /Weather/.test(h2txt) ? "sz-s" : "sz-l");
     const sum = document.createElement("div");
     sum.className = "mini-sum";
     const h2 = panel.querySelector("h2");

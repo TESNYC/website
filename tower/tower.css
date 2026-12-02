@@ -98,6 +98,11 @@ body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outl
    * boxes match. Cards keep a short, even height. */
   #pageMain{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));column-gap:18px}
   #pageMain>.stats,#pageMain>#p-working,#pageMain>#p-row1,#pageMain>#vaPanel{grid-column:1/-1}
-  #pageMain>.panel.mini{min-height:118px;height:100%}
-  .panel-row .panel.mini{min-height:118px;height:100%}
+  /* Two card sizes (Bismark Dec 2, circled photo): SMALL = Weather,
+   * Onboarding, Create/Edit, Job Offers. LARGE = every other box.
+   * Rows no longer force equal heights — each box keeps its own size. */
+  #pageMain,.panel-row{align-items:start}
+  .panel.mini{overflow:hidden}
+  .panel.mini.sz-s{height:132px}
+  .panel.mini.sz-l{height:186px}
 }
