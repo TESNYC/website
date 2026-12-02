@@ -152,25 +152,14 @@
 
   <div class="panel" id="p-documents">
     <h2>📋 Onboarding Packets <span id="docCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">Send a new hire their document checklist — they upload each item in their portal, you approve it here, and it's filed to their Staff Documents folder automatically.</p>
+    <p style="color:#b8b8b8;margin-bottom:10px">Onboard a new staffer below. They reply to the welcome email with each completed document attached; you approve it here, and it's filed to their Staff Documents folder automatically.</p>
     <div class="controls">
-      <label>Staff member <select id="pktPerson"></select></label>
-      <label>or new person — name <input type="text" id="pktNewName" placeholder="First Last"></label>
-      <label>email <input type="email" id="pktNewEmail" placeholder="name@example.com"></label>
-    </div>
-    <div class="controls">
-      <label><input type="checkbox" class="pkt-item" value="W-9" checked> W-9</label>
-      <label><input type="checkbox" class="pkt-item" value="Direct Deposit Form" checked> Direct Deposit Form</label>
-      <label><input type="checkbox" class="pkt-item" value="Liability Waiver" checked> Liability Waiver</label>
-      <label><input type="checkbox" class="pkt-item" value="Code of Conduct" checked> Code of Conduct</label>
-      <label><input type="checkbox" class="pkt-item" value="Tour Guide License"> Tour Guide License</label>
-      <label><input type="checkbox" class="pkt-item" value="Photo ID"> Photo ID</label>
-      <label><input type="checkbox" class="pkt-item" value="Certification"> Certification</label>
-      <label><input type="checkbox" class="pkt-item" value="Insurance"> Insurance</label>
-      <label><input type="checkbox" class="pkt-item" value="Other"> Other</label>
-      <button type="button" id="pktSend">Send packet</button>
+      <label>Full name <input type="text" id="pktNewName" placeholder="First Last"></label>
+      <label>Email <input type="email" id="pktNewEmail" placeholder="name@example.com"></label>
+      <button type="button" id="pktSend">Send onboarding packet</button>
       <span id="pktMsg" style="color:#b8b8b8"></span>
     </div>
+    <p style="color:#b8b8b8;margin-bottom:10px">New staff only — this creates their login and emails them the packet with their sign-in.</p>
     <div id="pktList"><p style="color:#b8b8b8">Loading…</p></div>
     <h3 style="margin:16px 0 8px">Documents to approve</h3>
     <div id="docQueue"><p style="color:#b8b8b8">Loading…</p></div>
@@ -314,9 +303,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=225"></script>
+<script src="sync.js?v=226"></script>
 <script src="messaging.js?v=7"></script>
-<script src="tower.js?v=230"></script>
+<script src="tower.js?v=231"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

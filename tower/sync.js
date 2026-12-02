@@ -139,14 +139,16 @@ const TowerSync = {
   },
   async loadMyDocuments(){ return this._get({action:"mydocuments"}); },
   async loadStaffDocuments(){ return this._get({action:"staffDocuments"}); },
-  async sendPacket(packet){
-    // Admin: {email, last, first, items[]} — records an onboarding packet.
-    return this._post(Object.assign({action:"sendPacket"}, packet));
-  },
-  async packetMail(email, first, items){
-    // Admin: emails the packet with the blank forms attached. No temp
-    // password in this variant — the person already has their login.
-    return this._post({action:"packetMail", email, first, items});
+  async onboardStaff(person){
+    // Admin (v0.51.0): {email, last, first} — ONE action onboards a
+    // NEW staffer end to end: the endpoint adds the Staff Logins row
+    // if missing, creates the portal account + temp password, and
+    // sends the welcome email with the portal link, the sign-in, and
+    // the 4 packet forms attached. Resolves {ok:true}; a person who
+    // is already onboarded comes back as a thrown "already-onboarded"
+    // error (via _post), and a partial failure as "onboarding failed
+    // — will retry automatically" (the 5-minute checker retries).
+    return this._post(Object.assign({action:"onboardStaff"}, person));
   },
   async loadPackets(){ return this._get({action:"packets"}); },
   async reviewDocument(row, decision, docType){

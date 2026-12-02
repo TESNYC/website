@@ -702,3 +702,32 @@ From Bismark's screenshot of the Tower's "⏰ Time Clock — To Review" panel: P
 ### Verification (local)
 - `node --check` PASS: tower.js, sync.js.
 - Functional test against the real files (Node, viewer zone set to America/New_York, then America/Chicago — identical output): TZHelp boss "8:30 AM – 4:30 PM PST", staff "8:30 AM – 4:30 PM"; punch IN "8:30 AM PST", OUT "4:30 PM PST"; date "Tue, Dec 1, 2026" via the shift join, via the raw GMT string, and via an ISO day string; missing shift → "11:30 AM EST" fallback; empty/bad stamps → "—".
+
+## RELEASE v0.51.0 — Onboarding rebuilt: one button creates the login and sends the full welcome packet (Dec 1, 2026)
+
+Bismark's corrections after a live failure: the Tower's old packet send (pick a person and/or tick documents) never created a Staff Logins row — so when a test person replied to the packet email with their documents, the Gmail intake matched the sender to nobody on the roster and nothing reached the Tower approval queue. The flow is now ONE action for a NEW person only.
+
+### The corrected flow (the rule going forward)
+- The Tower panel takes **full name + email** and one button, **"Send onboarding packet"**. No person picker (existing staff can't be re-sent a packet), no document checkboxes — the packet is fixed: **W-9, Direct Deposit Form, Liability Waiver, Code of Conduct**.
+- ONE endpoint action does everything: the Staff Logins row (added if missing), the Firebase portal account + temp password, and ONE welcome email carrying **all of it at once** — the portal link, their email/username, their temp password, and the 4 forms attached (the approved `packetEmail_` wording, unchanged, with the real temp password — never the null-password variant).
+- A person whose Staff Logins row is already stamped Onboarded (col J) gets **no second packet**: the endpoint returns `already-onboarded` and the Tower shows a neutral "Already onboarded — no packet sent."
+- A partial failure leaves col J blank, so the 5-minute checker retries the row automatically.
+
+### Endpoint (apps-script/Code.gs — prepared in this commit, deployed separately)
+- **Refactor:** the per-row routine inside `checkNewStaffOnboarding_` is extracted as `onboardStaffRow_(sh, rowIndex)` → true/false. The checker keeps its exact behavior (rows with an email + blank col J: temp password into G if blank, F="Yes" if blank, Firebase signUp tolerating EMAIL_EXISTS, Packets row, welcome email via `sendPacketEmail_` with the temp password, col J stamped only on full success). One addition inside the routine: the Packets append is skipped when an Open packet row already exists for that email (case-insensitive), so a retry can't stack duplicates.
+- **New admin action `onboardStaff`** {email, last, first} (dispatched in doPost behind the general admin gate, beside sendPacket/packetMail): validates a plausible email; finds the email in Staff Logins — stamped col J → `{ok:false, error:"already-onboarded"}`; blank col J → runs `onboardStaffRow_` on the row; not found → appends the row (A email, B last, C first, D "staff", E "approved", F "Yes", G–L blank) and runs the routine. Returns `{ok:true}` or `{ok:false, error:"onboarding failed — will retry automatically"}`.
+- **Gmail intake fallback:** `checkDocumentReplies_` now falls back to the new `packetRecordFor_(email)` when the reply sender matches NO Staff Logins row — if the sender appears on the Packets tab, attachments are filed under that row's Last/First into the same _Pending approval flow. (Repairs returns from pre-v0.51.0 Tower sends, which had a packet but no roster row.) Everything else in the intake is unchanged.
+- The existing `sendPacket` / `packetMail` endpoint actions are **kept** this pass; only the client stops calling them.
+
+### Client
+- **tower/index.html** (panel `p-documents`): the `#pktPerson` select and all nine `.pkt-item` checkboxes are gone. The form is now Full name (`#pktNewName`) + Email (`#pktNewEmail`) + one button `#pktSend` labeled "Send onboarding packet" + `#pktMsg`, plus the hint line: "New staff only — this creates their login and emails them the packet with their sign-in." The panel intro copy was updated to the corrected flow (reply-by-email returns).
+- **tower/tower.js**: the `pktSend` handler is rewritten — it builds {email, last, first} from the two inputs (first word = first name, remainder = last name; both required), calls `TowerSync.onboardStaff`, shows "Already onboarded — no packet sent." (neutral) for that outcome, the endpoint's retry message on failure, and on success "Onboarded <Name> — login created, welcome email sent with portal link, sign-in, and the 4 forms."; then clears the inputs and reloads the packets list. The old sendPacket → packetMail → TessaMsg inbox-note legs are deleted entirely. `loadPackets()` no longer populates a person picker (the `pktDir` block is gone); the packets list, approval queue, and approved list are unchanged.
+- **tower/sync.js**: new `onboardStaff(person)` posting `{action:"onboardStaff", email, last, first}`. The `sendPacket`/`packetMail` client methods are **removed** — a grep confirmed tower.js was their only caller and those calls are deleted above (the endpoint actions remain for now).
+
+### Stamps
+- tower.js ?v=230 → **?v=231** (tower/index.html). sync.js ?v=225 → **?v=226** (tower/index.html, owed.html, preview.html, trackers.html, portal/index.html). CSS untouched.
+
+### Verification (local)
+- `node --check` PASS: tower.js, sync.js, Code.gs (via a .js copy). Grep proof: zero `pktPerson` / `pkt-item` references in tower.js + index.html; zero client `sendPacket`/`packetMail` references anywhere (tower + portal).
+- Code.gs read-through: Staff Logins mapping A Email | B Last | C First | D Role | E Status | F Must Reset | G Temp Password | H Zone | I Phone | J Onboarded | K Calendar Token | L Core respected in both the appended row and the routine's column reads/writes (F=6, G=7, J=10); col J is written only as the routine's final step, after the email send.
+- NOT done (parent's step): the **endpoint deploy sitting** — Code.gs in this commit is prepared only; the live endpoint still runs V24 until the compare-diff deploy. Until then the Tower button will surface the endpoint's "unknown action" failure honestly (no silent loss: no row is created client-side, and sheet-first onboarding via the 5-minute checker still works exactly as before).

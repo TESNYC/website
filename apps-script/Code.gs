@@ -663,6 +663,66 @@ function genTempPassword_() {
   return pw;
 }
 
+/* Onboard ONE Staff Logins row (sh = the Staff Logins sheet,
+ * rowIndex = 1-based sheet row). The full routine: temp password
+ * (col G) + Must Reset (col F) if blank, the Firebase account, the
+ * standard packet row, the welcome email WITH the temp password,
+ * and — only when every step succeeded — the col J stamp. Returns
+ * true on full success; on any failure it logs, leaves col J blank
+ * (so the 5-minute checker retries the row), and returns false.
+ * Called by the checker below and by the Tower's one-button
+ * onboardStaff action (v0.51.0). */
+function onboardStaffRow_(sh, rowIndex) {
+  var r = sh.getRange(rowIndex, 1, 1, 12).getValues()[0];
+  var email = String(r[0] || "").trim();
+  if (!email) return false;
+  if (String(r[9] || "").trim()) return false; // already onboarded
+  try {
+    var last = String(r[1] || ""), first = String(r[2] || "");
+    // 1. Temp password (col G) + Must Reset (col F), if not set.
+    var tempPw = String(r[6] || "").trim();
+    if (!tempPw) {
+      tempPw = genTempPassword_();
+      sh.getRange(rowIndex, 7).setValue(tempPw);
+    }
+    if (!String(r[5] || "").trim()) sh.getRange(rowIndex, 6).setValue("Yes");
+    SpreadsheetApp.flush();
+    // 2. Firebase account (FIREBASE_API_KEY is the project's web
+    // API key — the same one tower/firebase-config.js carries).
+    // EMAIL_EXISTS just means the account is already there.
+    var res = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + FIREBASE_API_KEY, {
+      method: "post", contentType: "application/json",
+      payload: JSON.stringify({ email: email, password: tempPw, returnSecureToken: false }),
+      muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) {
+      var errMsg = "HTTP " + res.getResponseCode();
+      try { errMsg = JSON.parse(res.getContentText()).error.message || errMsg; } catch (e) {}
+      if (errMsg !== "EMAIL_EXISTS") throw new Error("Firebase signUp failed: " + errMsg);
+    }
+    // 3. The standard packet — unless an Open packet for this email
+    // already exists (a retry after a partial run must not stack a
+    // second packet row for the same person).
+    var pk = packetsSheet_();
+    var pkVals = pk.getDataRange().getValues();
+    var pkExists = false;
+    for (var j = 1; j < pkVals.length; j++) {
+      if (String(pkVals[j][1] || "").trim().toLowerCase() === email.toLowerCase() &&
+          String(pkVals[j][5] || "").trim() === "Open") { pkExists = true; break; }
+    }
+    if (!pkExists) pk.appendRow([new Date(), email, last, first, DEFAULT_PACKET_ITEMS.join(", "), "Open"]);
+    SpreadsheetApp.flush();
+    // 4. The welcome email — sign-in + the packet forms attached.
+    sendPacketEmail_(email, first, tempPw, DEFAULT_PACKET_ITEMS);
+    // 5. Stamp Onboarded (col J) — only after everything above ran.
+    sh.getRange(rowIndex, 10).setValue(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm"));
+    SpreadsheetApp.flush();
+    return true;
+  } catch (err) {
+    Logger.log("onboardStaffRow_ row " + rowIndex + " (" + email + "): " + (err && err.message || err));
+    return false;
+  }
+}
+
 function checkNewStaffOnboarding_() {
   var ss = SpreadsheetApp.openById(SHEET_ID);
   var sh = ss.getSheetByName("Staff Logins");
@@ -670,43 +730,10 @@ function checkNewStaffOnboarding_() {
   if (!sh.getRange(1, 10).getValue()) sh.getRange(1, 10).setValue("Onboarded");
   var vals = sh.getDataRange().getValues();
   for (var i = 1; i < vals.length; i++) {
-    var r = vals[i];
-    var email = String(r[0] || "").trim();
+    var email = String(vals[i][0] || "").trim();
     if (!email) continue;
-    if (String(r[9] || "").trim()) continue; // already onboarded
-    try {
-      var last = String(r[1] || ""), first = String(r[2] || "");
-      // 1. Temp password (col G) + Must Reset (col F), if not set.
-      var tempPw = String(r[6] || "").trim();
-      if (!tempPw) {
-        tempPw = genTempPassword_();
-        sh.getRange(i + 1, 7).setValue(tempPw);
-      }
-      if (!String(r[5] || "").trim()) sh.getRange(i + 1, 6).setValue("Yes");
-      SpreadsheetApp.flush();
-      // 2. Firebase account (FIREBASE_API_KEY is the project's web
-      // API key — the same one tower/firebase-config.js carries).
-      // EMAIL_EXISTS just means the account is already there.
-      var res = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + FIREBASE_API_KEY, {
-        method: "post", contentType: "application/json",
-        payload: JSON.stringify({ email: email, password: tempPw, returnSecureToken: false }),
-        muteHttpExceptions: true });
-      if (res.getResponseCode() !== 200) {
-        var errMsg = "HTTP " + res.getResponseCode();
-        try { errMsg = JSON.parse(res.getContentText()).error.message || errMsg; } catch (e) {}
-        if (errMsg !== "EMAIL_EXISTS") throw new Error("Firebase signUp failed: " + errMsg);
-      }
-      // 3. The standard packet.
-      packetsSheet_().appendRow([new Date(), email, last, first, DEFAULT_PACKET_ITEMS.join(", "), "Open"]);
-      SpreadsheetApp.flush();
-      // 4. The welcome email — sign-in + the packet forms attached.
-      sendPacketEmail_(email, first, tempPw, DEFAULT_PACKET_ITEMS);
-      // 5. Stamp Onboarded (col J) — only after everything above ran.
-      sh.getRange(i + 1, 10).setValue(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm"));
-      SpreadsheetApp.flush();
-    } catch (err) {
-      Logger.log("checkNewStaffOnboarding_ row " + (i + 1) + " (" + email + "): " + (err && err.message || err));
-    }
+    if (String(vals[i][9] || "").trim()) continue; // already onboarded
+    onboardStaffRow_(sh, i + 1);
   }
   // Keep the Coordination sheet's Greeter/Driver dropdowns in step
   // with the roster (V22). Isolated: a dropdown failure must never
@@ -741,7 +768,9 @@ function createOnboardingTrigger() {
  * TESSA FILES > Staff Documents > "_Pending" > "Last, First" and a
  * Staff Documents log row lands with Status "Pending", so Bismark
  * approves/rejects in the Tower exactly as before.
- * Only replies from a Staff Logins address are processed, and only
+ * Only replies from a Staff Logins address are processed (v0.51.0:
+ * or, failing that, an address on a Packets row — see
+ * packetRecordFor_), and only
  * threads whose attachments were actually filed get the
  * "TessaFiled" label (which is what keeps them out of later
  * searches) — anything else is left untouched. The document type
@@ -760,6 +789,24 @@ function guessDocType_(fileName) {
   return "Other";
 }
 
+/* Fallback for the intake (v0.51.0): a packet recipient with NO
+ * Staff Logins row — possible for Tower sends made before the
+ * one-button rebuild, which recorded the packet without adding the
+ * person to the roster, so their emailed documents matched nobody
+ * and never reached the approval queue. The Packets row carries the
+ * name the packet was sent under — enough to file the returns into
+ * the same pending flow. (New Tower sends always create the Staff
+ * Logins row first, via onboardStaff.) */
+function packetRecordFor_(email) {
+  var vals = packetsSheet_().getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) {
+    if (String(vals[i][1] || "").trim().toLowerCase() === String(email).toLowerCase()) {
+      return { last: String(vals[i][2] || ""), first: String(vals[i][3] || "") };
+    }
+  }
+  return null;
+}
+
 function checkDocumentReplies_() {
   var label = GmailApp.getUserLabelByName("TessaFiled") || GmailApp.createLabel("TessaFiled");
   var threads = GmailApp.search('subject:"Welcome to Travel Event Staffing" has:attachment -label:TessaFiled newer_than:60d', 0, 20);
@@ -774,6 +821,7 @@ function checkDocumentReplies_() {
       var sender = fromMatch ? fromMatch[0].toLowerCase() : "";
       if (!sender) continue;
       var rec = staffRecordFor_(sender);
+      if (!rec) rec = packetRecordFor_(sender); // packet sent, but no Staff Logins row (pre-v0.51.0)
       if (!rec) continue; // not a staffer — leave the thread untouched
       var atts = msg.getAttachments();
       var filedHere = 0;
@@ -2060,6 +2108,47 @@ function doPost(e) {
       if (!pmItems.length) throw new Error("packetMail needs at least one item");
       sendPacketEmail_(pmEmail, String(body.first || ""), null, pmItems);
       return json_({ ok: true });
+    }
+    if (body.action === "onboardStaff") {
+      // Tower (v0.51.0): Bismark's ONE onboarding button for a NEW
+      // person. The Tower sends only name + email; everything else
+      // happens here, in one action: the Staff Logins row (appended
+      // if the person isn't there yet), the portal account + temp
+      // password, and ONE welcome email carrying the portal link,
+      // their sign-in, and the 4 packet forms attached (the fixed
+      // packet — no item picking). A person whose row is already
+      // stamped Onboarded (col J) gets NO second packet: the action
+      // returns "already-onboarded" and the Tower shows a neutral
+      // note. A failure leaves col J blank, so the 5-minute checker
+      // retries the row automatically.
+      var obEmail = String(body.email || "").trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(obEmail)) return json_({ ok: false, error: "That email doesn't look right." });
+      var obLast = String(body.last || "").trim(), obFirst = String(body.first || "").trim();
+      var ssOb = SpreadsheetApp.openById(SHEET_ID);
+      var shOb = ssOb.getSheetByName("Staff Logins");
+      if (!shOb) throw new Error("Staff Logins tab not found");
+      if (!shOb.getRange(1, 10).getValue()) shOb.getRange(1, 10).setValue("Onboarded");
+      var obVals = shOb.getDataRange().getValues();
+      var obRow = 0, obStamped = false;
+      for (var oi = 1; oi < obVals.length; oi++) {
+        if (String(obVals[oi][0] || "").trim().toLowerCase() === obEmail.toLowerCase()) {
+          obRow = oi + 1;
+          obStamped = !!String(obVals[oi][9] || "").trim();
+          break;
+        }
+      }
+      if (obRow && obStamped) return json_({ ok: false, error: "already-onboarded" });
+      if (!obRow) {
+        // A Email | B Last | C First | D Role | E Status | F Must
+        // Reset | G Temp Password | H Zone | I Phone | J Onboarded
+        // | K Calendar Token | L Core — F starts "Yes"; G–L blank
+        // (the routine fills G; K is minted by mycal, L is Bismark's).
+        shOb.appendRow([obEmail, obLast, obFirst, "staff", "approved", "Yes", "", "", "", "", "", ""]);
+        obRow = shOb.getLastRow();
+        SpreadsheetApp.flush();
+      }
+      var obOk = onboardStaffRow_(shOb, obRow);
+      return json_(obOk ? { ok: true } : { ok: false, error: "onboarding failed — will retry automatically" });
     }
     if (body.action === "reviewDocument") {
       // Approval-first documents: approve moves the file out of the

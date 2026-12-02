@@ -288,14 +288,19 @@ document.getElementById("expBody").addEventListener("click", async ev => {
 
 
 /* ---------- Onboarding packets: approval-first documents ----------
- * Bismark sends a packet (person + checklist) from here; the staffer
- * gets the forms by email (+ a portal inbox note via TessaMsg) and
- * returns each item by REPLYING to that email with it attached
- * (V23 — no portal uploads). The endpoint's intake files replies
- * into the Drive _Pending folder; documents wait there until
- * approved here — approval files them into the person's Staff
- * Documents folder automatically (endpoint reviewDocument). */
-let docLoaded = false, pktDir = [];
+ * One button onboards a NEW staffer (v0.51.0): name + email in, and
+ * the endpoint's onboardStaff action does the rest in one step —
+ * the Staff Logins row, the portal account + temp password, and ONE
+ * welcome email carrying the portal link, their sign-in, and the 4
+ * packet forms (the packet is fixed: W-9, Direct Deposit Form,
+ * Liability Waiver, Code of Conduct). People already onboarded get
+ * no second packet. The staffer returns each item by REPLYING to
+ * that email with it attached (V23 — no portal uploads). The
+ * endpoint's intake files replies into the Drive _Pending folder;
+ * documents wait there until approved here — approval files them
+ * into the person's Staff Documents folder automatically
+ * (endpoint reviewDocument). */
+let docLoaded = false;
 
 /* The 11 document types, mirroring DOC_TYPES in Code.gs — the
  * approval queue's per-row select is built from this list. */
@@ -319,13 +324,6 @@ async function loadPackets(){
   const listEl = document.getElementById("pktList");
   if (!listEl) return;
   try {
-    pktDir = await staffDirectory();
-    const sel = document.getElementById("pktPerson");
-    if (sel && !sel.options.length) {
-      sel.innerHTML = pktDir.length
-        ? pktDir.map(p => `<option value="${esc(p.email)}">${esc(p.name)} — ${esc(p.email)}</option>`).join("")
-        : `<option value="">No staff in the directory yet</option>`;
-    }
     const [packets, docs] = await Promise.all([TowerSync.loadPackets(), TowerSync.loadStaffDocuments()]);
     listEl.innerHTML = packets.length ? packets.map(p =>
       `<div style="border:1px solid #333;border-radius:10px;padding:10px;margin-bottom:8px">
@@ -359,47 +357,34 @@ async function loadPackets(){
 const pktSendBtn = document.getElementById("pktSend");
 if (pktSendBtn) pktSendBtn.addEventListener("click", async () => {
   const msg = document.getElementById("pktMsg");
-  const newEmail = document.getElementById("pktNewEmail").value.trim();
-  const newName = document.getElementById("pktNewName").value.trim();
-  let person = null;
-  if (newEmail) {
-    const parts = newName.split(/\s+/).filter(Boolean);
-    person = { email: newEmail, first: parts[0] || "", last: parts.slice(1).join(" "), name: newName || newEmail };
-  } else {
-    const sel = document.getElementById("pktPerson");
-    person = pktDir.find(p => p.email === sel.value) || null;
-  }
-  const items = Array.from(document.querySelectorAll(".pkt-item:checked")).map(cb => cb.value);
-  if (!person || !person.email) { msg.textContent = "Pick a staff member, or enter a new person's name and email."; msg.style.color = "var(--red)"; return; }
-  if (!items.length) { msg.textContent = "Tick at least one document for the packet."; msg.style.color = "var(--red)"; return; }
-  pktSendBtn.disabled = true; msg.textContent = "Sending…"; msg.style.color = "#b8b8b8";
+  const name = document.getElementById("pktNewName").value.trim();
+  const email = document.getElementById("pktNewEmail").value.trim();
+  const parts = name.split(/\s+/).filter(Boolean);
+  const first = parts[0] || "";
+  const last = parts.slice(1).join(" ");
+  if (!name || !email) { msg.textContent = "Enter the new staffer's full name and email."; msg.style.color = "var(--red)"; return; }
+  pktSendBtn.disabled = true; msg.textContent = "Onboarding…"; msg.style.color = "#b8b8b8";
   try {
-    await TowerSync.sendPacket({ email: person.email, last: person.last || "", first: person.first || "", items });
+    // ONE endpoint action does everything (v0.51.0): Staff Logins
+    // row, portal account + temp password, and the welcome email
+    // with the portal link, the sign-in, and the 4 forms attached.
+    await TowerSync.onboardStaff({ email, last, first });
   } catch(e) {
-    msg.textContent = "Could not send: " + e.message;
-    msg.style.color = "var(--red)";
+    // The endpoint answers {ok:false, error:...} for the two
+    // non-success outcomes; _post surfaces them as thrown errors.
+    const detail = String(e.message || "").replace(/^Sync endpoint: /, "");
+    if (detail.indexOf("already-onboarded") >= 0) {
+      msg.textContent = "Already onboarded — no packet sent.";
+      msg.style.color = "#b8b8b8";
+    } else {
+      msg.textContent = "Could not onboard: " + detail;
+      msg.style.color = "var(--red)";
+    }
     pktSendBtn.disabled = false;
     return;
   }
-  // The packet is recorded. Two deliveries follow, each reported on
-  // its own: the forms go out as an email with attachments (endpoint
-  // packetMail), and a short note lands in the portal inbox — with
-  // TessaMsg's email leg skipped, so the staffer isn't emailed twice.
-  const outcomes = ["packet opened ✓"];
-  try {
-    await TowerSync.packetMail(person.email, person.first || "", items);
-    outcomes.push("email sent ✓");
-  } catch(e) { outcomes.push("email failed: " + e.message); }
-  try {
-    const note = `Hi ${person.first || "there"} — your onboarding packet was sent to your email with the forms attached. Please complete them and upload each one here in the portal under My Documents: ${items.join(", ")}. Each item is reviewed by Bismark; once approved it's filed automatically.`;
-    await TessaMsg.send({ recipients: [{ email: person.email, name: person.name }], kind: "packet",
-      title: "Your onboarding packet — Travel Event Staffing", body: note, event: "", shiftId: "", audienceLabel: person.name },
-      { skipEmailLeg: true });
-    outcomes.push("portal note ✓");
-  } catch(e) { outcomes.push("portal note failed: " + e.message); }
-  const failed = outcomes.some(o => o.indexOf("failed") >= 0);
-  msg.textContent = `Packet for ${person.name} — ` + outcomes.join(" · ") + ".";
-  msg.style.color = failed ? "var(--red)" : "#7fc97f";
+  msg.textContent = `Onboarded ${name} — login created, welcome email sent with portal link, sign-in, and the 4 forms.`;
+  msg.style.color = "#7fc97f";
   document.getElementById("pktNewName").value = ""; document.getElementById("pktNewEmail").value = "";
   loadPackets();
   pktSendBtn.disabled = false;
