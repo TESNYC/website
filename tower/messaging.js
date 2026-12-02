@@ -277,10 +277,28 @@ window.TessaMsg = (() => {
     return sub;
   }
 
+  /* ---------- Shift cancels (v0.60.0) ----------
+   * The portal's emergency button writes one record per reported
+   * cancel, naming the exact shift the staffer picked. The Tower
+   * watches the open ones and re-offers from them. Rules: staff
+   * create their own only; admin reads and closes. */
+  async function addCancel(data){
+    await init().collection("cancels").add(Object.assign({}, data, { createdAt: ts() }));
+  }
+  function watchCancels(cb){
+    return init().collection("cancels").orderBy("createdAt", "desc").limit(50)
+      .onSnapshot(snap => cb(snap.docs.map(x => Object.assign({ id: x.id }, x.data()))),
+        err => console.warn("cancels watch", err));
+  }
+  async function setCancelStatus(id, status){
+    await init().collection("cancels").doc(id).update({ status, handledAt: ts() });
+  }
+
   return { init, send, hasApp, watchInbox, markRead, watchSent, seenBy,
            chatIdFor, ensureChat, watchMyChats, watchPosts, post, when,
            dmChatIdFor, ensureDmChat,
            createOffer, watchAllOffers, watchOffersFor, watchOfferResponses,
            watchMyOfferResponse, respondToOffer, closeOffer, setOfferAssigned, blastOffer,
-           currentPush, enablePush, alertBoss };
+           currentPush, enablePush, alertBoss,
+           addCancel, watchCancels, setCancelStatus };
 })();

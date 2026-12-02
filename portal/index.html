@@ -80,9 +80,12 @@
     <p id="officeMsg" style="margin-top:8px"></p>
     <div style="border:1px solid var(--red);border-radius:12px;padding:10px 12px;margin-top:12px">
       <strong style="color:#e06c5c">🚨 Emergency — can't make my shift</strong>
-      <p style="color:#b8b8b8;margin:6px 0 8px">For a real emergency: your note posts here AND emails Bismark immediately.</p>
+      <p style="color:#b8b8b8;margin:6px 0 8px">For a real emergency: pick the shift you can't make, add a short note — it posts here AND emails and texts Bismark immediately.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <select id="officeEmShift" style="flex:1;min-width:220px"></select>
+      </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <input id="officeEmNote" placeholder="Short note — what happened, which shift…" style="flex:1;min-width:200px">
+        <input id="officeEmNote" placeholder="Short note — what happened…" style="flex:1;min-width:200px">
         <button type="button" id="officeEmBtn" style="background:#8c2b1d;border-color:#8c2b1d;color:#fff">🚨 Send Emergency</button>
       </div>
     </div>
@@ -169,8 +172,8 @@
 <script>window.TOWER_ALLOW_SIGNUP = true;</script>
 <script src="../tower/sync.js?v=229"></script>
 <script src="../tower/auth.js?v=210"></script>
-<script src="../tower/messaging.js?v=11"></script>
-<script src="portal.js?v=227"></script>
+<script src="../tower/messaging.js?v=12"></script>
+<script src="portal.js?v=228"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

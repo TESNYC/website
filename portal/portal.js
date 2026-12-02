@@ -43,7 +43,9 @@ async function loadMine() {
     setupDocuments();
     initInbox();
     initOffersP(data.name);
-    initOfficeP(data.name);
+    const startToday = new Date(); startToday.setHours(0, 0, 0, 0);
+    const upcoming = shifts.filter(s => shiftDate(s) >= startToday).sort((a, b) => shiftDate(a) - shiftDate(b));
+    initOfficeP(data.name, upcoming);
     setupTrips(data.name);
     setupCalendar();
     const owed = shifts.filter(isOwed);
@@ -764,8 +766,19 @@ function startOfficePosts_(){
     box.scrollTop = box.scrollHeight;
   });
 }
-function initOfficeP(name){
+function initOfficeP(name, upcoming){
   if (officeStarted || !window.TessaMsg) return;
+  /* v0.60.0 (Bismark, T9): the emergency button makes the staffer
+   * pick WHICH upcoming shift they can't make — no more guessing
+   * on the office side. The picked shift rides along in the alert
+   * text and in a Firestore `cancels` record the Tower works from. */
+  const emShifts = Array.isArray(upcoming) ? upcoming : [];
+  const emSel = document.getElementById("officeEmShift");
+  if (emSel) {
+    emSel.innerHTML = emShifts.length
+      ? emShifts.map((s, i) => `<option value="${i}">${escP(shiftDate(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }))} — ${escP(s.event || "")} · ${escP(s.start || "")} – ${escP(s.end || "")} · ${escP(s.job || "")}</option>`).join("")
+      : '<option value="">No upcoming shifts on your schedule</option>';
+  }
   const user = window.TowerAuth && window.TowerAuth.user;
   const email = user && user.email;
   if (!email) return;
@@ -797,8 +810,13 @@ function initOfficeP(name){
   document.getElementById("officeEmBtn").onclick = async () => {
     const noteEl = document.getElementById("officeEmNote");
     const note = noteEl.value.trim();
-    if (!note) { status("Add a short note first — what happened, and which shift — then tap Send Emergency again.", false); noteEl.focus(); return; }
-    const text = "🚨 EMERGENCY — can't make my shift: " + note;
+    const picked = emShifts.length ? emShifts[Number(emSel && emSel.value)] : null;
+    if (emShifts.length && !picked) { status("Pick which shift you can't make first — so the office knows exactly which one to cover.", false); if (emSel) emSel.focus(); return; }
+    if (!note) { status("Add a short note first — what happened — then tap Send Emergency again.", false); noteEl.focus(); return; }
+    const dPicked = picked ? shiftDate(picked) : null;
+    const shiftLine = picked ? (picked.event + " — " + dPicked.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }) + ", " + picked.start + " – " + picked.end + " (" + picked.job + ")") : "";
+    const text = picked ? "🚨 EMERGENCY — can't make my shift: " + shiftLine + "\nNote: " + note
+                        : "🚨 EMERGENCY — can't make my shift: " + note;
     const btn = document.getElementById("officeEmBtn");
     btn.disabled = true;
     try {
@@ -806,9 +824,19 @@ function initOfficeP(name){
       startOfficePosts_();
       await TessaMsg.post(officeChatId, email, myName, text);
       noteEl.value = "";
+      if (picked && TessaMsg.addCancel) {
+        try {
+          await TessaMsg.addCancel({ staffEmail: email, staffName: myName,
+            shiftId: picked.shiftId || "", event: picked.event || "",
+            dateISO: dPicked.getFullYear() + "-" + String(dPicked.getMonth() + 1).padStart(2, "0") + "-" + String(dPicked.getDate()).padStart(2, "0"),
+            dateLabel: dPicked.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }),
+            startText: picked.start || "", endText: picked.end || "", job: picked.job || "",
+            rate: Number(picked.rate) || null, address: picked.siteAddress || "", note, status: "open" });
+        } catch (e2) { console.warn("cancel record", e2); }
+      }
       try {
         await TowerSync.staffAlert(text);
-        status("✓ Emergency sent — Bismark has it here and by email.", true);
+        status("✓ Emergency sent — Bismark has it here, by email and by text.", true);
       } catch (e) {
         status("✓ Emergency posted here — the email alert didn't go through, but Bismark will see it in the Tower.", true);
       }

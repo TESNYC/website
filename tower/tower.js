@@ -53,6 +53,7 @@ window.towerOnAuth = function(user){
   if (SYNC.mode === "live" && user && !chatLoaded) { chatLoaded = true; initChats(); }
   if (SYNC.mode === "live" && user && !puLoaded) { puLoaded = true; loadPickups(); }
   if (SYNC.mode === "live" && user && !offersLoaded) { offersLoaded = true; initOffers(); }
+  if (SYNC.mode === "live" && user && !cancelsLoaded) { cancelsLoaded = true; initCancels(); }
   if (SYNC.mode === "live" && user && !bossCalLoaded) { bossCalLoaded = true; setupBossCal_(); }
   if (SYNC.mode === "live" && !user) {
     dataLoaded = false; SHIFTS = []; render();
@@ -384,8 +385,8 @@ if (pktSendBtn) pktSendBtn.addEventListener("click", async () => {
     if (window.TessaMsg) {
       try {
         await TessaMsg.send({ recipients: [{ email, name }], kind: "welcome", audienceLabel: name,
-          title: "Welcome to Travel Event Staffing 👋",
-          body: "Hi " + first + " — welcome to the team!\n\nYour onboarding packet is in your email: sign in to the portal with the temporary password in that email, set your own password, then reply to the email with your completed forms attached.\n\nThis inbox is where job offers and messages from the office land. Turn on notifications at the top of your portal page so you never miss one." },
+          title: "Welcome to Travel Event Staffing",
+          body: "Hi " + first + " — you're officially on the roster.\n\nEverything runs through this portal: your shifts, what you're owed, and messages from the office. Job offers land right here in Messages — when one comes in, tap Accept or Decline so we know right away.\n\nFirst step: your onboarding packet is waiting in your email. Sign in with the temporary password from that email, set your own password, then reply to the email with your completed forms attached.\n\nTurn on notifications at the top of this page so you never miss an offer." },
           { skipEmailLeg: true });
       } catch (e3) { console.warn("welcome inbox", e3); }
     }
@@ -1237,7 +1238,7 @@ async function openEventChat(g, byName){
  * everyone else" on the offer widens it to the full audience
  * (tier 2). The portal needs no change — its offers watcher keys
  * on `targets`, so non-core staff never see a tier-1 offer. */
-let offersLoaded = false, bossCalLoaded = false, OFFERS = [], OFFER_RESP = {}, OFFER_UNSUBS = {}, OFFER_OPEN = new Set(), OFFER_MSG = {};
+let offersLoaded = false, cancelsLoaded = false, bossCalLoaded = false, OFFERS = [], OFFER_RESP = {}, OFFER_UNSUBS = {}, OFFER_OPEN = new Set(), OFFER_MSG = {};
 
 /* Boss calendar (v0.54.0): Bismark's own "Connect calendar" — the
  * endpoint's mycal hands the admin a boss feed carrying EVERY
@@ -1296,7 +1297,7 @@ function offPersonChoose(email, name){
   const drop = document.getElementById("offPersonDrop");
   if (drop) drop.style.display = "none";
 }
-const OFFER_CITY_TZ = { "Los Angeles": "America/Los_Angeles", "San Francisco": "America/Los_Angeles", "Puerto Rico": "America/Puerto_Rico" };
+const OFFER_CITY_TZ = { "Los Angeles": "America/Los_Angeles", "San Francisco": "America/Los_Angeles" };
 async function initOffers(){
   const panel = document.getElementById("p-offers");
   if (!panel || !window.TessaMsg) return;
@@ -1352,13 +1353,28 @@ async function initOffers(){
 /* The staff-facing offer message text — built from the offer doc
  * fields so the initial send and a later core-first blast read
  * exactly the same. Plain local times, no time-zone labels. */
+/* Offer time parse (v0.60.0): "10am", "10:00 AM", "3pm" — minutes
+ * optional, the same tolerance the endpoint learned in BUG-014. */
+function offerMins_(t){
+  const m = String(t || "").trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([aApP])[mM]$/);
+  if (!m) return null;
+  let h = Number(m[1]) % 12;
+  if (m[3].toLowerCase() === "p") h += 12;
+  return h * 60 + Number(m[2] || 0);
+}
 function offerMessageBody_(o){
   const timeLine = (o.startText === "TBD" && o.endText === "TBD") ? "Time TBD" : o.startText + " – " + o.endText;
-  let body = o.event + "\n" + o.dateLabel + " · " + timeLine + "\nJob: " + o.job + (o.city ? " · " + o.city : "");
-  if (o.rate != null) body += "\nRate: $" + o.rate + "/hr";
+  const sm = offerMins_(o.startText), em = offerMins_(o.endText);
+  let hrs = null;
+  if (sm != null && em != null && em > sm) hrs = Math.round(((em - sm) / 60) * 100) / 100;
+  let body = "You have a new job offer from Travel Event Staffing.\n\n" + o.event + "\n" + o.dateLabel + " · " + timeLine + (hrs ? " (" + hrs + (hrs === 1 ? " hour" : " hours") + ")" : "") + "\nJob: " + o.job + (o.city ? " · " + o.city : "");
+  if (o.rate != null) {
+    body += "\nRate: $" + o.rate + "/hr";
+    if (hrs) body += " — $" + (Math.round(o.rate * hrs * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " for the shift";
+  }
   if (o.address) body += "\n📍 " + o.address;
   if (o.notes) body += "\n" + o.notes;
-  body += "\n\nOpen your portal to Accept or Decline.";
+  body += "\n\nHow it works:\n• Tap Accept in your portal and the shift goes straight onto your schedule.\n• Can't make it? Tap Decline so we can offer it to the next person.\n• Offers go to our core team first and spots are limited — the sooner you answer, the better.\n\nQuestions? Message the office right from your portal.";
   return body;
 }
 async function sendOffer(){
@@ -1592,6 +1608,52 @@ async function assignFromOffer_(btn){
     btn.disabled = false; btn.textContent = "Assign";
   }
   renderOffers();
+}
+
+/* ---------- Shift cancels (v0.60.0) ----------
+ * Portal emergency reports land in Firestore `cancels`, each one
+ * naming the exact shift the staffer picked. Open ones list in the
+ * Shift Cancels panel; Re-offer loads the shift into the offer
+ * composer (the audience stays Bismark's pick in the composer);
+ * Dismiss closes the item once it's handled. */
+let P_CANCELS = [];
+function initCancels(){
+  if (!window.TessaMsg || !TessaMsg.watchCancels) return;
+  TessaMsg.watchCancels(list => { P_CANCELS = list; renderCancels(); });
+}
+function renderCancels(){
+  const el = document.getElementById("cancelsList");
+  if (!el) return;
+  const open = P_CANCELS.filter(c => (c.status || "open") === "open");
+  const cnt = document.getElementById("canCount");
+  if (cnt) cnt.textContent = open.length ? "(" + open.length + " open)" : "";
+  el.innerHTML = open.length ? open.map(c =>
+    `<div style="border:1px solid var(--line);border-left:4px solid #e06c5c;border-radius:8px;padding:10px 12px">
+      <strong>${esc(c.staffName || c.staffEmail || "")}</strong> can't make: <strong>${esc(c.event || "")}</strong> — ${esc(c.dateLabel || "")}, ${esc(c.startText || "")} – ${esc(c.endText || "")} · ${esc(c.job || "")}
+      ${c.note ? `<div style="margin-top:2px">Note: ${esc(c.note)}</div>` : ""}
+      <div style="color:#b8b8b8;font-size:.85rem;margin-top:2px">Reported ${TessaMsg.when(c).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+        <button type="button" data-reoffer="${c.id}">📣 Re-offer this shift</button>
+        <button type="button" data-dismiss="${c.id}">Dismiss</button>
+      </div>
+    </div>`).join("")
+    : '<p style="color:#b8b8b8">No open cancels.</p>';
+  el.querySelectorAll("[data-reoffer]").forEach(b => b.onclick = () => reofferFromCancel_(b.dataset.reoffer));
+  el.querySelectorAll("[data-dismiss]").forEach(b => b.onclick = async () => { try { await TessaMsg.setCancelStatus(b.dataset.dismiss, "dismissed"); } catch (e) { console.warn("dismiss cancel", e); } });
+}
+function reofferFromCancel_(id){
+  const c = P_CANCELS.find(x => x.id === id);
+  if (!c) return;
+  const set = (elId, v) => { const n = document.getElementById(elId); if (n && v != null && v !== "") n.value = v; };
+  set("offEvent", c.event); set("offDate", c.dateISO); set("offJob", c.job);
+  set("offStart", c.startText); set("offEnd", c.endText);
+  set("offRate", c.rate); set("offAddress", c.address);
+  const cityEl = document.getElementById("offCity");
+  if (cityEl && c.city && Array.from(cityEl.options).some(o => o.value === c.city || o.text === c.city)) cityEl.value = c.city;
+  const panel = document.getElementById("p-offers");
+  if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  const st = document.getElementById("offStatus");
+  if (st) { st.textContent = "Re-offer loaded from " + (c.staffName || "a staffer") + "'s cancel — pick the audience and tap Create + Send Offer."; st.style.color = "#b8b8b8"; }
 }
 
 /* ---------- Airport Pickups — send the greeters their lists (V22) ----------

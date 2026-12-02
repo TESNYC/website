@@ -50,6 +50,16 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // Shift cancels (v0.60.0): the portal's emergency button writes
+    // one record naming the exact shift the staffer picked. Staff
+    // create only their own and can read their own; Bismark reads
+    // all and closes them out from the Tower.
+    match /cancels/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.staffEmail == myEmail());
+      allow create: if signedIn() && request.resource.data.staffEmail == myEmail();
+      allow update, delete: if isAdmin();
+    }
+
     // ---- Phase 3 messaging (Nov 30, 2026) ----
     // Per-staffer inbox: alerts, broadcasts, offers. The Tower client
     // (admin) creates; the owner can only flip read/readAt (seen-by).

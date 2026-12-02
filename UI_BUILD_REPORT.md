@@ -877,3 +877,39 @@ sync.js ?v=228 → **?v=229**, messaging.js ?v=8 → **?v=9**, portal.js ?v=222 
 - tower.js (stamp 235): same landmine kept the boss calendar connect
   panel from ever rendering. Fixed (BUG-015).
 - Endpoint unchanged (V32). No copy changes.
+
+## v0.60.0 — Dec 2, 2026 — T9 feedback fixes (Bismark's list)
+T9 ran clean on the v0.59.0 fix: the offer accept wrote the shift and
+the emergency cancel went out. Bismark's five fixes from that run:
+- Welcome message rewritten (his call: "not a fan — think of
+  something else"). New title "Welcome to Travel Event Staffing"
+  (no emoji), new body: on the roster / everything runs through the
+  portal / packet first step / turn on notifications. tower.js
+  (stamp 236).
+- Puerto Rico removed everywhere it was offered as a place TES
+  operates: shift-form City, offer City, onboarding zone dropdowns
+  (tower/index.html) and the offer TZ map (tower.js). TES does not
+  operate in Puerto Rico (Bismark, Dec 2).
+- Job offer body expanded (he liked the email, wanted more in it):
+  greeting line, shift length in hours, rate line now carries the
+  shift total ("$30/hr — $150 for the shift"), then a How-it-works
+  block (Accept puts it on your schedule / Decline frees it /
+  core-first, spots limited / questions via the portal). Event block
+  lines unchanged. offerMins_ tolerates colon-less times (BUG-014
+  lesson). Same body feeds inbox + email; send() still appends the
+  "— Travel Event Staffing" sign-off on the email leg.
+- Emergency cancel asks WHICH shift (portal, stamp 228): the red
+  button now shows the staffer's upcoming shifts in a picker and
+  requires a pick when they have any — the alert text names the
+  exact shift (event, date, times, job) plus their note, so the
+  office never has to guess or ask. Status copy now says email AND
+  text (the V30 SMS leg T9 verified).
+- Shift Cancels panel + Re-offer (Tower): each emergency also
+  writes a Firestore `cancels` record (messaging.js stamp 12:
+  addCancel / watchCancels / setCancelStatus). The Tower panel
+  lists open cancels; "Re-offer this shift" loads the shift into
+  the offer composer — audience (everyone / zone / person,
+  core-first) stays Bismark's pick there; Dismiss closes the item.
+  firestore.rules gained the cancels block (staff create/read own,
+  admin all) — published to the live project with this version.
+- sw cache tes-app-v11. Endpoint unchanged (V32).

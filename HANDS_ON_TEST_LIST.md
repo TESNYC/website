@@ -1,0 +1,64 @@
+# Hands-On Test List — everything built that Bismark has NOT yet tested himself
+
+Created Dec 1, 2026 at Bismark's direction: today was a day of coding and he
+has not sat at the laptop and tested the build (pop-ups, dragging panels,
+the portal on a phone, the forms). Muse checks items off as he reports
+results in the dev chat. The hourly board carries the unchecked items.
+
+## Command Tower (laptop) — https://tesnyc.github.io/website/tower/
+
+- [x] ~~**Approve Paul's clock punch** — Time Clock — To Review (live item: Dec 1, 8:30–4:30, 8 hrs, Pending) — DONE Dec 1, 8:34 PM, verified: punch Approved, 8 hrs posted, $240 owed~~
+- [ ] Drag panels into your own order (Edit layout), reload the page, confirm the order sticks; try Reset layout (two-tap)
+- [x] ~~**Working indicator (v0.52.0)** — tap anything that loads or saves: the seal spins in a "Working…" pill at the top until it lands — DONE Dec 2, Bismark confirmed: spinning wheel with "Working" displayed~~
+- [ ] Create/Edit Shift form: City dropdown, time-zone picker, job address (pin lands in the right city), "Already worked — we owe them" checkbox, leave times blank (TBD)
+- [x] ~~Who's Working: Next 5 Days view vs Single Day toggle — DONE Dec 2, Bismark confirmed: 5 day and one day forecast is there~~
+- [ ] Who We Owe page: per-person sections, "Pay at Wells Fargo" button, Mark paid (two-tap)
+- [ ] View As: pick a staffer — on the laptop a separate preview window should open; on the phone it stays inline
+- [x] ~~Job Weather panel loads your city's forecast — DONE Dec 1, Bismark confirmed: weather was updated (National Weather Service source)~~
+- [ ] Messages: send to one person / one zone / one event's crew; open a sent message and check seen-by
+- [ ] Shift-change alert: edit a shift's time or address, confirm the staffer's inbox shows the Was / Now message
+- [ ] Event Chats: create a chat from the picker, post in it (Enter sends); Office Messages: open a DM and reply
+- [ ] Job Offers: flag core staff first (Staff Logins col L = Yes), then create an offer, watch the counts, Blast to everyone else, Assign, Close
+- [ ] Airport Pickups: "Send pickup lists" (Scenario B is staged and ready)
+- [ ] Onboarding Packets: send a packet from the Tower; the approval queue + doc-type picker (Scenario A covers it end to end)
+- [ ] Vendor Pay: add a vendor, Mark paid (two-tap). Invoices Due: Mark paid clears the row
+- [ ] Money Trackers page: https://tesnyc.github.io/website/tower/trackers.html
+
+## Staff Portal — the Juan Pepe setup run (Bismark's step-by-step, set Dec 1, 11:26 PM) — https://tesnyc.github.io/website/portal/
+
+**How this run works (Bismark's protocol):** he walks this section top to bottom as Juan Pepe, reports what works, and stops at the first thing he can't continue past. Every milestone he passes gets crossed off here (~~struck~~, stays visible) — no matter which staff portal/account he used to pass it. A stop = Muse fixes the blocker before he continues.
+
+- [x] ~~Sign in — Enter key submits; the device stays signed in~~ ✓ T6 (Dec 1) — signed in as Juan on iPhone; the forced password reset did NOT appear (BUG-009, fixing)
+- [x] ~~Forced password reset — set your own password on first sign-in~~ ✓ T7 (Dec 2, 12:13 AM) — reset screen appeared and completed (Staff Logins Must Reset flipped to "No"); BUG-009 fix (endpoint V31) verified in a real run
+- [ ] Install the web app: Add to Home Screen, open it from the icon — **part of Scenario A** (moved Dec 1, Bismark)
+- [ ] Turn on notifications, then receive a real push banner — **part of Scenario A**, step 7 (moved from Scenario C step 0, Dec 1, Bismark)
+- [ ] My Shifts: tap a job address (opens Maps directions); "Add to Calendar" on a shift; the Your Calendar subscribe link (iPhone / Google)
+- [ ] Clock In / Out card on a real shift
+- [ ] Submit an expense with a receipt photo (Scenario C)
+- [x] ~~Messages inbox: unread badge; tapping a message opens it and marks it read~~ ✓ T6 (Dec 1) — the job-offer message was in Juan's Messages (screenshot)
+- [x] ~~Message the Office: send a message; the red Emergency button (emails Bismark instantly)~~ ✓ T6 (Dec 1) — red-button email received; Bismark also wants a TEXT (adding in V30)
+- [ ] Event Chats: open your event's chat and post
+- [ ] My Pickups cards + status buttons, incl. double-tap POB (Scenario B)
+- [x] ~~Job Offers: Accept / Decline a test offer~~ ✓ T6 (Dec 1) — Juan accepted Pollo loco, portal recorded it; the shift write + boss alert failed downstream (BUG-010, fixing)
+- [x] ~~My Documents: the list and statuses (returns go by email reply now — no upload box)~~ ✓ T6 (Dec 1) — Juan's email reply filed all 4 forms in about a minute (1-minute intake; Bismark: "the load of the documents to command tower was faster") and he approved them in the Tower — ✓✓ passed AGAIN in T7 (Dec 2): 4 forms filed + approved
+
+## Public website (clone — phone AND laptop)
+
+- [ ] Homepage: full scroll, header, the videos play — https://tesnyc.github.io/website/
+- [ ] Services (tabs switch), About, Events (cards + photo overlays), Gallery, Testimonials
+- [ ] Careers: submit a test application with a file attached → it should land in your inbox AND the resumes folder — **part of Scenario A**: the website → onboarding front door, run to catch bugs along the path (Dec 1, Bismark)
+- [ ] Contact form (the modal on any page): submit a test inquiry → lands in your inbox
+- [ ] Footer: Privacy and Terms open the real pages; Contact opens the form
+- [ ] Staff Login (in the More menu) → lands on the portal
+- [ ] Coordination live board: https://tesnyc.github.io/website/tower/board.html (Scenario B uses it)
+
+## App
+
+- Nothing to test yet — the native app waits on the Apple Developer renewal (pinned). The web-app install test is under Staff Portal above.
+
+## T10 — final Scenario A run (v0.60.0, Dec 2)
+- [ ] New welcome message in the test staffer's Messages (new copy, no emoji title)
+- [ ] Puerto Rico is gone: shift-form City, offer City, onboarding zone dropdowns
+- [ ] Job offer email shows shift hours + total pay + the How-it-works block
+- [ ] Emergency button asks WHICH shift (picker) before it sends; the alert names that shift
+- [ ] Tower → Shift Cancels: the cancel lands there; Re-offer loads the composer; Dismiss closes it

@@ -106,7 +106,7 @@
         <option value="">Select a city…</option>
         <option>New York City</option><option>Boston</option><option>Philadelphia</option>
         <option>Hartford</option><option>Orlando</option><option>Port Canaveral</option>
-        <option>Los Angeles</option><option>San Francisco</option><option>Puerto Rico</option>
+        <option>Los Angeles</option><option>San Francisco</option>
       </select></label>
       <label>Start <input name="start" placeholder="9:00 AM — or blank if TBD"></label>
       <label>End <input name="end" placeholder="5:00 PM — or blank if TBD"></label>
@@ -164,7 +164,7 @@
       <label>Email <input type="email" id="pktNewEmail" placeholder="name@example.com"></label>
       <label>Work location <select id="pktZone">
         <option value="">— pick a city —</option>
-        <option>NYC</option><option>Boston</option><option>LA</option><option>SF</option><option>DC</option><option>Philadelphia</option><option>Orlando</option><option>Miami</option><option>Hartford</option><option>Port Canaveral</option><option>Puerto Rico</option>
+        <option>NYC</option><option>Boston</option><option>LA</option><option>SF</option><option>DC</option><option>Philadelphia</option><option>Orlando</option><option>Miami</option><option>Hartford</option><option>Port Canaveral</option>
       </select></label>
       <label style="align-self:end;padding-bottom:6px"><input type="checkbox" id="pktCore"> Core staff</label>
       <button type="button" id="pktSend">Send onboarding packet</button>
@@ -263,7 +263,7 @@
         <option value="">Select a city…</option>
         <option>New York City</option><option>Boston</option><option>Philadelphia</option>
         <option>Hartford</option><option>Orlando</option><option>Port Canaveral</option>
-        <option>Los Angeles</option><option>San Francisco</option><option>Puerto Rico</option>
+        <option>Los Angeles</option><option>San Francisco</option>
       </select></label>
     </div>
     <div class="controls">
@@ -294,6 +294,12 @@
     <div id="offersList" style="display:grid;gap:6px"><p style="color:#b8b8b8">Loading…</p></div>
   </div>
 
+  <div class="panel" id="p-cancels">
+    <h2>🚨 Shift Cancels <span id="canCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">When a staffer reports they can't make a shift, it lands here with the exact shift they picked. <strong>Re-offer</strong> loads that shift into the Job Offers composer above — you choose who gets it (everyone, a zone, or one person). Dismiss closes the item once it's handled.</p>
+    <div id="cancelsList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
+  </div>
+
   <div class="panel" id="p-pickups">
     <h2>✈️ Airport Pickups <span id="puCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Airport greets: each greeter's pickup list goes out from the Coordination sheet as one message (portal inbox + push, email if no app). They work the trips from their portal cards — every tap stamps the sheet and posts to the event chat. Reassign a row on the sheet and it counts as unsent again.</p>
@@ -316,8 +322,8 @@
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
 <script src="sync.js?v=229"></script>
-<script src="messaging.js?v=11"></script>
-<script src="tower.js?v=235"></script>
+<script src="messaging.js?v=12"></script>
+<script src="tower.js?v=236"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>
