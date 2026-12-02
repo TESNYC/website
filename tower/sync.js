@@ -186,6 +186,21 @@ const TowerSync = {
     if (data && data.error) throw new Error("Sync endpoint: " + data.error + (data.detail ? " — " + data.detail : ""));
     return data; // {marked, paidDate, name, remainingOwed}
   },
+  async cancelShift(shiftId){
+    // Cancel a shift (v0.62.0): the endpoint deletes the Master Hours
+    // row outright, so the shift disappears from the staffer's portal,
+    // Who's Working, the calendar feeds and Who We Owe at once. The
+    // Tower notifies the staffer itself after the delete lands.
+    // A row with a Paid date is a pay record — the endpoint refuses.
+    const token = await this._token();
+    if (!token) throw new Error("Sign in first.");
+    const r = await fetch(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"text/plain"},
+      body: JSON.stringify({action:"cancelShift", token, tab: SYNC.yearTab, shiftId})});
+    if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
+    const data = await r.json();
+    if (data && data.error) throw new Error("Sync endpoint: " + data.error + (data.detail ? " — " + data.detail : ""));
+    return data; // {ok, cancelled:{last, first, event, shiftId}}
+  },
   async _post(body){
     const token = await this._token();
     if (!token) throw new Error("Sign in first.");
@@ -297,7 +312,7 @@ const TowerSync = {
  * four methods with their own fetch (loadShifts, loadMyShifts,
  * saveShift, markPaid) are wrapped directly. The counter in
  * TessaBusy keeps nested calls (a method calling _post) correct. */
-["loadShifts", "loadMyShifts", "saveShift", "markPaid", "_post", "_get"].forEach(name => {
+["loadShifts", "loadMyShifts", "saveShift", "markPaid", "cancelShift", "_post", "_get"].forEach(name => {
   const orig = TowerSync[name];
   if (typeof orig !== "function") return;
   TowerSync[name] = function (...args) { return window.TessaBusy.wrap(orig.apply(this, args)); };

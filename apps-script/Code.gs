@@ -7,6 +7,7 @@
  *   GET  ?action=rates&token=<Firebase ID token>           -> [staff, ...]
  *   POST {action:"saveShift", token, tab, shift}           -> saved row, read back
  *   POST {action:"markPaid", token, tab, last, first}      -> {marked, paidDate}
+ *   POST {action:"cancelShift", token, tab, shiftId}       -> {ok, cancelled} (admin; deletes the row; refuses a Paid row)
  *   POST {action:"submitExpense", token, tab, shiftId, date, amount,
  *         reason, note, fileName, fileMime, fileData(base64)} -> {status,...}
  *        Staff (approved, own shifts only): receipt file goes to Drive
@@ -2501,6 +2502,29 @@ function doPost(e) {
       bustShiftsCache_(tab2);
       var remaining = readShifts_(tab2).filter(function (x) { return x.owed && x.last.toLowerCase() === last && x.first.toLowerCase() === first; }).length;
       return json_({ marked: marked, paidDate: today, name: body.first + " " + body.last, remainingOwed: remaining });
+    }
+    if (body.action === "cancelShift") {
+      // V33 (v0.62.0 — Bismark's rule): cancelling a shift in the Tower
+      // erases it everywhere at once. This deletes the Master Hours
+      // row; the portal, Who's Working, the calendar feeds and Who We
+      // Owe all read that sheet, so the shift vanishes from every
+      // panel, and the Tower notifies the staffer. ADMIN ONLY. A row
+      // with a Paid date is a pay record and is refused — clear the
+      // Paid date first if the row itself is the mistake.
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+      var tabX = body.tab || "2026";
+      var ssX = SpreadsheetApp.openById(SHEET_ID);
+      var shX = ssX.getSheetByName(tabX);
+      if (!shX) throw new Error("Tab not found: " + tabX);
+      var rowX = findShiftRowById_(shX, body.shiftId || "");
+      if (!rowX) throw new Error("Shift not found: " + (body.shiftId || ""));
+      var valsX = shX.getRange(rowX, 1, 1, 18).getValues()[0];
+      if (String(valsX[16] || "").trim()) throw new Error("That shift has a Paid date — it is a pay record and cannot be cancelled.");
+      var goneX = { last: String(valsX[0] || ""), first: String(valsX[1] || ""), event: String(valsX[5] || ""), job: String(valsX[8] || ""), shiftId: String(valsX[17] || "") };
+      shX.deleteRow(rowX);
+      SpreadsheetApp.flush();
+      bustShiftsCache_(tabX);
+      return json_({ ok: true, cancelled: goneX });
     }
     if (body.action !== "saveShift") return json_({ error: "unknown action" });
     return json_(saveShiftBody_(body.tab || "2026", body.shift || {}));

@@ -131,6 +131,7 @@
       <div style="display:flex;gap:8px;align-items:end">
         <button type="submit">Save Shift</button>
         <button type="button" class="ghost" onclick="resetForm()">Clear</button>
+        <button type="button" class="ghost" id="cancelShiftBtn" style="display:none;color:#e06c5c;border-color:#e06c5c">Cancel this shift</button>
       </div>
     </form>
     <p id="saveMsg" style="margin-top:10px;color:#7fc97f"></p>
@@ -321,9 +322,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=229"></script>
+<script src="sync.js?v=230"></script>
 <script src="messaging.js?v=12"></script>
-<script src="tower.js?v=236"></script>
+<script src="tower.js?v=237"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

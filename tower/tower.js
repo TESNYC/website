@@ -70,6 +70,7 @@ async function init(){
   document.getElementById("dayPick").value = new Date().toISOString().slice(0,10);
   document.getElementById("dayPick").addEventListener("change", render);
   document.getElementById("shiftForm").addEventListener("submit", onSave);
+  document.getElementById("cancelShiftBtn").addEventListener("click", onCancelShift);
   loadWeather(); // independent of the shift data — start it now, not after
   if (SYNC.mode === "live") {
     if (window.TowerAuth) await window.TowerAuth.ready;
@@ -154,9 +155,11 @@ function editShift(id){
   f.siteRadius.value = s.siteRadius || ""; f.siteLat.value = s.siteLat || ""; f.siteLng.value = s.siteLng || "";
   f.dataset.siteAddr = s.siteAddress || "";
   f.date.value = shiftDate(s).toISOString().slice(0,10);
+  const cb = document.getElementById("cancelShiftBtn");
+  if (cb) { cb.style.display = ""; cb.dataset.armed = ""; cb.textContent = "Cancel this shift"; }
   window.scrollTo({top: document.getElementById("shiftForm").offsetTop - 80, behavior:"smooth"});
 }
-function resetForm(){ document.getElementById("shiftForm").reset(); document.getElementById("shiftForm").shiftId.value=""; }
+function resetForm(){ document.getElementById("shiftForm").reset(); document.getElementById("shiftForm").shiftId.value=""; const cb = document.getElementById("cancelShiftBtn"); if (cb) { cb.style.display = "none"; cb.dataset.armed = ""; cb.textContent = "Cancel this shift"; } }
 
 function distKm_(aLat, aLng, bLat, bLng){
   const R = 6371, t = Math.PI / 180;
@@ -1003,6 +1006,59 @@ async function notifyShiftChange(oldS, newS){
     const res = await TessaMsg.send({ recipients: [rec], kind: "alert", title, body, event: newS.event, shiftId: newS.shiftId, audienceLabel: newS.first + " " + newS.last });
     if (note) note.textContent += " · Alert sent to " + rec.name + " (inbox" + (res.emailed ? " + email" : "") + ").";
   } catch (e) { console.warn("shift alert", e); }
+}
+
+/* ---------- Cancel a shift (v0.62.0) ----------
+ * Bismark's rule: when a tour cancels, ONE action in the Tower ends
+ * the shift everywhere — the endpoint deletes the Master Hours row
+ * (portal, Who's Working, calendar feeds and Who We Owe all read
+ * that sheet), and the staffer is notified here (portal inbox +
+ * email/push if they have no app). Two-tap confirm, same as Mark
+ * paid: the first tap arms the button and spells out exactly what
+ * happens; the second tap does it. An OWED shift carries a loud
+ * warning — cancelling erases that row — and the endpoint refuses
+ * outright when the row has a Paid date (a pay record). */
+async function notifyShiftCancel(s){
+  try {
+    if (!window.TessaMsg || SYNC.mode !== "live") return;
+    const dir = await staffDirectory();
+    const rec = dir.find(r => r.last.toLowerCase() === String(s.last).toLowerCase() && r.first.toLowerCase() === String(s.first).toLowerCase());
+    const note = document.getElementById("saveMsg");
+    if (!rec) { if (note) note.textContent += " (No email on file for " + s.first + " " + s.last + " — no notice sent.)"; return; }
+    const title = "Your shift has been cancelled — " + s.event;
+    const body = "Hi " + s.first + ", this shift has been cancelled — you no longer need to report for it:\n\n" + s.event + "\n" + shiftSummaryLine(s);
+    const res = await TessaMsg.send({ recipients: [rec], kind: "alert", title, body, event: s.event, shiftId: s.shiftId, audienceLabel: s.first + " " + s.last });
+    if (note) note.textContent += " · Cancellation sent to " + rec.name + " (inbox" + (res.emailed ? " + email" : "") + ").";
+  } catch (e) { console.warn("shift cancel notice", e); }
+}
+
+async function onCancelShift(){
+  const f = document.getElementById("shiftForm");
+  const id = f.shiftId.value;
+  const s = SHIFTS.find(x => x.shiftId === id);
+  const btn = document.getElementById("cancelShiftBtn");
+  const note = document.getElementById("saveMsg");
+  if (!s || !btn) return;
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = "1";
+    btn.textContent = "Tap again to cancel — " + s.first + " " + s.last + " gets notified and the shift is erased";
+    btn.style.background = "#e06c5c"; btn.style.color = "#fff";
+    if (s.owed) note.textContent = "⚠ This shift is marked OWED (" + money(shiftDaily(s)) + "). Cancelling erases that row from Master Hours for good.";
+    return;
+  }
+  btn.disabled = true; btn.textContent = "Cancelling…";
+  try {
+    await TowerSync.cancelShift(id);
+    const i = SHIFTS.findIndex(x => x.shiftId === id);
+    if (i >= 0) SHIFTS.splice(i, 1);
+    note.textContent = "Cancelled: " + s.first + " " + s.last + " — " + s.event + " — erased from Master Hours.";
+    await notifyShiftCancel(s);
+    resetForm(); render();
+  } catch (err) {
+    note.textContent = "Cancel failed: " + err.message;
+  } finally {
+    btn.disabled = false; btn.style.background = ""; btn.style.color = "#e06c5c";
+  }
 }
 
 async function initMessaging(){
