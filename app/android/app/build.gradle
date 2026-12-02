@@ -22,10 +22,26 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            // Upload key for Play App Signing. Values arrive from CI
+            // secrets (env vars); local builds without them stay unsigned.
+            storeFile file(System.getenv("TESSA_KEYSTORE_PATH") ?: "upload-keystore.jks")
+            storePassword System.getenv("TESSA_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("TESSA_KEY_ALIAS") ?: "tessa-upload"
+            keyPassword System.getenv("TESSA_KEY_PASSWORD")
+        }
+    }
     buildTypes {
         release {
-            minifyEnabled true
+            // No minify for now: this is a WebView app (UI is served from
+            // the portal) and shrinking risks stripping Capacitor/AdMob
+            // classes the beta needs. Revisit before public launch.
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (System.getenv("TESSA_KEYSTORE_PATH")) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }
