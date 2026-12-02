@@ -157,7 +157,7 @@ function editShift(id){
   f.date.value = shiftDate(s).toISOString().slice(0,10);
   const cb = document.getElementById("cancelShiftBtn");
   if (cb) { cb.style.display = ""; cb.dataset.armed = ""; cb.textContent = "Cancel this shift"; }
-  window.scrollTo({top: document.getElementById("shiftForm").offsetTop - 80, behavior:"smooth"});
+  const spf = document.getElementById("p-shiftform"); if (spf) openPanelModal(spf);
 }
 function resetForm(){ document.getElementById("shiftForm").reset(); document.getElementById("shiftForm").shiftId.value=""; const cb = document.getElementById("cancelShiftBtn"); if (cb) { cb.style.display = "none"; cb.dataset.armed = ""; cb.textContent = "Cancel this shift"; } }
 
@@ -788,11 +788,11 @@ async function loadStaffView(){
   const inp = document.getElementById("vaCombo");
   const typed = (inp && inp.value || "").trim();
   const name = VA_VALUE || (VA_PEOPLE.includes(typed) ? typed : "");
-  if (!name) { out.innerHTML = '<p style="color:#b8b8b8">Pick a person to preview their page.</p>'; const vp0 = document.getElementById("vaPanel"); if (vp0) vp0.style.display = "none"; return; }
+  if (!name) { out.innerHTML = '<p style="color:#b8b8b8">Pick a person to preview their page.</p>'; const vp0 = document.getElementById("vaPanel"); if (vp0) { vp0.style.display = "none"; if (modalPanel_ === vp0) closePanelModal(); } return; }
   const parts = name.split(" ");
   const first = parts[0], last = parts.slice(1).join(" ");
   out.innerHTML = '<p style="color:#b8b8b8">Loading ' + name + "'s page…</p>";
-  const vp = document.getElementById("vaPanel"); if (vp) vp.style.display = "";
+  const vp = document.getElementById("vaPanel"); if (vp) { vp.style.display = ""; openPanelModal(vp); }
   try {
     const data = await TowerSync.loadStaffView(last, first);
     const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
@@ -853,7 +853,7 @@ function maybeAutoView(){
     if (inp) inp.value = want;
     loadStaffView();
     const panel = document.getElementById("viewas");
-    if (panel) setTimeout(() => panel.scrollIntoView({ behavior: "smooth" }), 300);
+    if (panel) setTimeout(() => openPanelModal(panel), 300);
   } else if (vaTries++ < 8) {
     setTimeout(maybeAutoView, 1000);
   }
@@ -1707,7 +1707,7 @@ function reofferFromCancel_(id){
   const cityEl = document.getElementById("offCity");
   if (cityEl && c.city && Array.from(cityEl.options).some(o => o.value === c.city || o.text === c.city)) cityEl.value = c.city;
   const panel = document.getElementById("p-offers");
-  if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (panel) openPanelModal(panel);
   const st = document.getElementById("offStatus");
   if (st) { st.textContent = "Re-offer loaded from " + (c.staffName || "a staffer") + "'s cancel — pick the audience and tap Create + Send Offer."; st.style.color = "#b8b8b8"; }
 }
@@ -1829,4 +1829,78 @@ function fillNameLists(){
   firstEl.addEventListener("input", () => syncFrom(firstEl, lastEl, "first", "last", "staffLastNames"));
   lastEl.addEventListener("focus", fillNameLists);
   firstEl.addEventListener("focus", fillNameLists);
+})();
+
+/* ---------- Compact panels + pop-up window (v0.63.0, Bismark Dec 2) ----------
+ * DESKTOP ONLY: panels rest as short cards (title + one line); a click
+ * opens the full panel in a pop-up window where the work happens, and
+ * closing returns it to its exact spot. Who's Working stays full-size —
+ * it is the home view, not a tool. Mobile / app keep the classic panels:
+ * openPanelModal falls back to scrolling there. */
+const PANEL_SUMS_ = {
+  "viewas": "See exactly what a staffer sees — shifts, owed, expenses.",
+  "accounts": "Who has logged in, and who is still pending.",
+  "p-documents": "Send a packet; approve the documents that come back.",
+  "p-shiftform": "Create a new shift, or edit one from the schedule.",
+  "p-clock": "Staff punches waiting for your approval.",
+  "p-expenses": "Staff expenses waiting for your approval.",
+  "p-vendor": "Vendors we pay.",
+  "p-invoices": "Invoices clients owe us.",
+  "p-messages": "Message all staff, a zone, an event crew, or one person.",
+  "p-chats": "Event group chats and office messages.",
+  "p-offers": "Post a job and see who answers.",
+  "p-cancels": "Staff who cancelled — re-offer the shift from here.",
+  "p-pickups": "Send pickup lists to the greeters.",
+  "p-payroll": "Pay totals per person, straight from the sheet."
+};
+let modalPanel_ = null, modalHome_ = null;
+function desktopPanels_(){ return !!(window.matchMedia && window.matchMedia("(min-width: 1024px)").matches); }
+function openPanelModal(panel){
+  if (!panel) return;
+  if (!desktopPanels_()) { panel.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (modalPanel_ === panel) return;
+  closePanelModal();
+  modalHome_ = { parent: panel.parentNode, next: panel.nextSibling };
+  modalPanel_ = panel;
+  panel.classList.remove("mini");
+  document.getElementById("panelModalBody").appendChild(panel);
+  const h2 = panel.querySelector("h2");
+  document.getElementById("panelModalTitle").textContent = h2 ? h2.textContent.trim() : "Panel";
+  const m = document.getElementById("panelModal");
+  m.style.display = "";
+  m.scrollTop = 0;
+  document.body.style.overflow = "hidden";
+}
+function closePanelModal(){
+  if (!modalPanel_) return;
+  const panel = modalPanel_;
+  if (modalHome_ && modalHome_.parent) modalHome_.parent.insertBefore(panel, modalHome_.next);
+  if (panel.id === "vaPanel") panel.style.display = "none";
+  else if (panel.dataset.minied === "1") panel.classList.add("mini");
+  modalPanel_ = null; modalHome_ = null;
+  document.getElementById("panelModal").style.display = "none";
+  document.body.style.overflow = "";
+}
+(function setupPanelPopups_(){
+  const modal = document.getElementById("panelModal");
+  if (modal){
+    document.getElementById("panelModalClose").addEventListener("click", closePanelModal);
+    modal.addEventListener("click", e => { if (e.target === modal) closePanelModal(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closePanelModal(); });
+  }
+  if (!desktopPanels_()) return;
+  document.querySelectorAll("#pageMain .panel").forEach(panel => {
+    if (panel.id === "p-working" || panel.id === "vaPanel") return;
+    panel.dataset.minied = "1";
+    panel.classList.add("mini");
+    const sum = document.createElement("div");
+    sum.className = "mini-sum";
+    const h2 = panel.querySelector("h2");
+    sum.textContent = PANEL_SUMS_[panel.id] || (h2 && /Weather/.test(h2.textContent) ? "Forecast for the selected city." : "Tap to open.");
+    panel.appendChild(sum);
+    panel.addEventListener("click", () => {
+      if (document.body.classList.contains("layout-edit")) return;
+      openPanelModal(panel);
+    });
+  });
 })();

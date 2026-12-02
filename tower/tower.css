@@ -17,7 +17,7 @@ body.locked #authGate{display:block}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
 .panel-row{display:grid;grid-template-columns:1fr;gap:18px;margin-bottom:18px}
 .panel-row .panel{margin-bottom:0}
-@media(min-width:1100px){.panel-row{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:1100px){.panel-row{grid-template-columns:repeat(4,1fr)}}
 .panel h2{color:var(--gold-light);font-size:1.1rem;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 th{text-align:left;color:var(--mut);font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;padding:8px 6px;border-bottom:1px solid var(--line)}
@@ -70,3 +70,21 @@ body.layout-edit .layout-handle{display:flex;align-items:center;gap:8px;cursor:g
 body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outline:1px dashed rgba(247,213,123,.35);outline-offset:4px}
 .layout-dragging{opacity:.92;box-shadow:0 18px 40px rgba(0,0,0,.65);pointer-events:none}
 .layout-placeholder{border:2px dashed var(--gold-deep);border-radius:12px;background:rgba(247,213,123,.06);margin-bottom:18px}
+
+/* v0.63.0 — compact panel cards + pop-up window (DESKTOP ONLY, Bismark Dec 2).
+ * Panels sit as short cards; clicking one opens it full-size in a pop-up
+ * where the work happens. Mobile / app keep the classic full panels. */
+#panelModal{position:fixed;inset:0;background:rgba(0,0,0,.74);z-index:3000;display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow-y:auto}
+#panelModalBox{background:#101010;border:1px solid var(--gold-deep);border-radius:16px;max-width:940px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+#panelModalHead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(247,213,123,.25);position:sticky;top:0;background:#101010;border-radius:16px 16px 0 0;z-index:2}
+#panelModalTitle{color:var(--gold-light);font-weight:700;font-size:1.02rem}
+#panelModalClose{background:transparent;border:1px solid var(--gold-deep);color:var(--gold-light);border-radius:8px;width:34px;height:34px;font-size:1rem;cursor:pointer;flex:none}
+#panelModalBody{padding:8px 12px 14px}
+#panelModalBody>.panel{border:none;background:transparent;margin:0;padding:6px}
+@media(min-width:1024px){
+  .panel.mini{cursor:pointer}
+  .panel.mini>*:not(h2):not(.layout-handle):not(.mini-sum){display:none!important}
+  .panel.mini h2{margin-bottom:4px}
+  .mini-sum{color:#b8b8b8;font-size:.88rem;line-height:1.35}
+  .mini-sum::after{content:"Tap to open →";display:block;margin-top:8px;color:var(--gold-light);font-size:.8rem;font-weight:700;letter-spacing:.03em}
+}
