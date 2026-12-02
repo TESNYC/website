@@ -67,6 +67,73 @@ jobs:
           path: app/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
 
+  android-release:
+    name: Android (signed release AAB for Play)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.8.2
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch icon and splash sources
+        run: |
+          base=https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets%2F
+          curl -fsSL "$base""icon.png?alt=media" -o assets/icon.png
+          curl -fsSL "$base""splash.png?alt=media" -o assets/splash.png
+          curl -fsSL "$base""splash-dark.png?alt=media" -o assets/splash-dark.png
+
+      - name: Generate icons and splash from the seal
+        run: npm run assets
+
+      - name: Sync web assets into the Android project
+        run: npx cap sync android
+
+      - name: Fetch upload keystore (one-time Keystore Gen run artifact)
+        uses: actions/download-artifact@v4
+        with:
+          name: tessa-upload-keystore
+          run-id: 46968359767
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: keystore-dl
+
+      - name: Place keystore
+        run: cp keystore-dl/upload-keystore.jks android/app/upload-keystore.jks
+
+      - name: Build signed release AAB
+        working-directory: app/android
+        env:
+          TESSA_KEYSTORE_PATH: upload-keystore.jks
+          TESSA_KEYSTORE_PASSWORD: ${{ secrets.TESSA_KEYSTORE_PASSWORD }}
+          TESSA_KEY_ALIAS: tessa-upload
+          TESSA_KEY_PASSWORD: ${{ secrets.TESSA_KEYSTORE_PASSWORD }}
+        run: gradle bundleRelease --stacktrace
+
+      - name: Upload release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: tessa-release-aab
+          path: app/android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+
   ios-compile-check:
     name: iOS (unsigned compile check)
     runs-on: macos-latest
