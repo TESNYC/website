@@ -922,3 +922,6 @@ Bismark's rule: when a tour cancels, one action ends the shift everywhere. Editi
 
 ## v0.62.1 — Portal account-switch fix (BUG-016, Dec 2, 2026)
 Signing in as a different staffer in a tab that already showed someone's portal page now reloads the page automatically — the header can never again show one person while the body shows another's shifts. Endpoint V33 (cancelShift) deployed the same morning, so v0.62.0's Cancel Shift is fully live.
+
+## v0.63.0 — Flight tracking F1: endpoint bot action (Dec 2, 2026)
+Endpoint V34 adds `botFlight` (BOT_KEY-gated, same key as botScrub): Muse's FlightAware watcher names a Coordination row by number; after a flight+greeter sanity check it can stamp "Landed" (never over a human status), email the greeter (Staff Logins lookup by name), and text Bismark via the existing boss-SMS path. Every action is written to a new "Flight Log" tab in the Coordination spreadsheet — including client flight messages, which are generated and HELD there, never sent, until the Twilio campaign scope is sorted. The watcher itself runs as a 15-minute scheduled job on Muse's side (FlightAware managed connector; no key, no scraping, no subscription).

@@ -1253,6 +1253,76 @@ function clientTextsSheet_() {
   return sh;
 }
 
+function botFlight_(body) {
+  // Flight watcher F1 (Dec 2, 2026). The watcher names a Coordination
+  // row by number; before anything is written, the row must still hold
+  // the flight + greeter the watcher saw (rows move during the day).
+  var sh = coordSheet_();
+  var row = parseInt(body.row, 10);
+  if (!row || row < 2) return { error: "bad row" };
+  var vals = sh.getRange(row, 1, 1, 8).getValues()[0];
+  var flight = String(vals[3] || "").trim();
+  var greeter = String(vals[5] || "").trim();
+  if (!flight || flight.toLowerCase() !== String(body.flight || "").trim().toLowerCase())
+    return { error: "row flight mismatch" };
+  if (!greeter || greeter.toLowerCase() !== String(body.greeter || "").trim().toLowerCase())
+    return { error: "row greeter mismatch" };
+  var out = { ok: true, row: row };
+  // Status stamp: the bot may set "Landed" only into an empty cell or
+  // over its own earlier stamp — never over a human status (Arrived,
+  // With client, POB, No-show, Cancelled all win).
+  if (body.status) {
+    var cur = String(vals[6] || "").trim();
+    if (body.status === "Landed" && (cur === "" || cur === "Landed")) {
+      sh.getRange(row, 7).setValue("Landed");
+      out.stamped = "Landed";
+    } else {
+      out.stamped = false;
+      out.currentStatus = cur;
+    }
+  }
+  // Greeter email — the watcher's alert leg until F3 sharpens delivery
+  // to push-only for app-ready staff.
+  if (body.greeterSubject && body.greeterBody) {
+    var em = staffEmailByName_(greeter);
+    if (em) {
+      MailApp.sendEmail(em, String(body.greeterSubject).slice(0, 200), String(body.greeterBody).slice(0, 4000));
+      out.greeterMailed = true;
+    } else {
+      out.greeterMailed = false;
+    }
+  }
+  if (body.bossSms) { sendBossSms_(String(body.bossSms)); out.bossSms = true; }
+  // Flight Log tab (in the Coordination spreadsheet): every watcher
+  // action, plus every HELD client message — client flight texts are
+  // generated but never sent until the Twilio campaign scope is sorted.
+  try {
+    var ss = sh.getParent();
+    var log = ss.getSheetByName("Flight Log");
+    if (!log) { log = ss.insertSheet("Flight Log"); log.appendRow(["When", "Flight", "Row", "Note", "Client message (HELD)"]); }
+    log.appendRow([new Date(), flight, row, String(body.log || body.status || ""), String(body.clientMsg || "")]);
+  } catch (e) { Logger.log("botFlight_ log: " + (e && e.message || e)); }
+  SpreadsheetApp.flush();
+  return out;
+}
+
+function staffEmailByName_(fullName) {
+  // Coordination carries "First Last"; Staff Logins carries Last | First.
+  var parts = String(fullName || "").trim().toLowerCase().split(/\s+/);
+  if (parts.length < 2) return "";
+  var first = parts[0], last = parts.slice(1).join(" ");
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Staff Logins");
+  if (!sh) return "";
+  var vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) {
+    if (String(vals[i][1] || "").trim().toLowerCase() === last &&
+        String(vals[i][2] || "").trim().toLowerCase() === first)
+      return String(vals[i][0] || "").trim();
+  }
+  return "";
+}
+
 function queueClientText_(event, passenger, flight, pobTime, driver) {
   try {
     var vals = clientContactsSheet_().getDataRange().getValues();
@@ -1959,6 +2029,17 @@ function doPost(e) {
     if (body.action === "botScrub") {
       if (String(body.key || "") !== BOT_KEY) return json_({ error: "unauthorized" });
       return json_(coordScrub_(body.event, body.name, body.pobTime));
+    }
+    // Flight watcher (F1, Dec 2, 2026): Muse's FlightAware watcher
+    // carries no Firebase token either — same BOT_KEY — and can do
+    // exactly three things to ONE Coordination row it names by number,
+    // after a flight+greeter sanity check: stamp "Landed" (never over
+    // a human status), email the greeter, and text Bismark. Client
+    // flight messages are only LOGGED as held — the Twilio campaign is
+    // registered for POB pickup texts, not flight alerts.
+    if (body.action === "botFlight") {
+      if (String(body.key || "") !== BOT_KEY) return json_({ error: "unauthorized" });
+      return json_(botFlight_(body));
     }
     // The public website's forms (v0.50.0) carry no Firebase token
     // either — they authenticate with the shared FORM_KEY instead.
