@@ -555,6 +555,11 @@ async function renderPushBox(email){
  * rather than the collection. Answering also marks the matching
  * inbox message (same offerId) read, so the Messages badge clears. */
 let offersStartedP = false, MY_OFFERS = [], MY_RESP = {}, MY_RESP_UNSUBS = {}, MY_NAME_P = "";
+/* Offer payloads captured at render time, keyed by offer id. The
+ * Accept handler reads the payload from HERE — never from a live
+ * MY_OFFERS lookup — so a watcher re-fire between render and tap
+ * can never make the schedule call silently skip (BUG-010, T7). */
+const OFFER_PAYLOAD = {};
 function initOffersP(name){
   if (offersStartedP || !window.TessaMsg) return;
   const user = window.TowerAuth && window.TowerAuth.user;
@@ -589,6 +594,9 @@ function renderOffersP(){
       return;
     }
     if (o.status === "closed") return;
+    OFFER_PAYLOAD[o.id] = { event: o.event || "", dateISO: o.dateISO || "", startText: o.startText || "",
+      endText: o.endText || "", job: o.job || "", city: o.city || "", address: o.address || "",
+      rate: o.rate != null ? o.rate : "" };
     const timeLine = (!o.startText || o.startText === "TBD") && (!o.endText || o.endText === "TBD") ? "Time TBD" : (o.startText || "TBD") + " – " + (o.endText || "TBD");
     cards.push(`<div style="border:1px solid var(--gold-deep);border-radius:12px;padding:10px 12px">
       <strong>${escP(o.event || "")}</strong>
@@ -618,24 +626,38 @@ async function respondOfferP(btn){
     const m = INBOX_ROWS.find(r => r.offerId === offerId && !r.read);
     if (m) TessaMsg.markRead(m.id).catch(() => {});
     let onSchedule = false, shiftErr = "";
-    if (response === "accepted" && window.TowerSync && TowerSync.offerShift) {
+    if (response === "accepted") {
       // v0.54.0 (BUG-006 — Bismark's rule): accepting puts the shift
       // on the schedule NOW — the endpoint writes the Master Hours
       // row (green), which feeds My Shifts, this calendar feed, and
       // Bismark's Who's Working + calendar. The Shift ID goes on my
       // response doc so the Tower shows "On the schedule" and never
       // double-creates it.
-      const o = MY_OFFERS.find(x => x.id === offerId);
-      if (o) {
-        try {
-          const r = await TowerSync.offerShift({ offerId, event: o.event || "", dateISO: o.dateISO || "",
-            startText: o.startText || "", endText: o.endText || "", job: o.job || "", city: o.city || "",
-            address: o.address || "", rate: o.rate != null ? o.rate : "" });
-          if (r && r.shiftId) {
-            onSchedule = true;
-            await TessaMsg.respondToOffer(offerId, { email, name: MY_NAME_P || email }, response, { shiftId: r.shiftId });
-          }
-        } catch (e2) { console.warn("offerShift", e2); shiftErr = String(e2 && e2.message || e2).replace(/^Sync endpoint: /, ""); }
+      // v0.58.0 (BUG-010 hardening): the payload comes from the
+      // render-time OFFER_PAYLOAD map (with a MY_OFFERS fallback);
+      // every failure path leaves a VISIBLE reason in the warning
+      // AND records shiftError on the response doc, so a silent
+      // skip is impossible; one automatic retry covers a webview
+      // network hiccup.
+      const o = OFFER_PAYLOAD[offerId] || (() => { const f = MY_OFFERS.find(x => x.id === offerId); return f ? { event: f.event || "", dateISO: f.dateISO || "", startText: f.startText || "", endText: f.endText || "", job: f.job || "", city: f.city || "", address: f.address || "", rate: f.rate != null ? f.rate : "" } : null; })();
+      if (!window.TowerSync || !TowerSync.offerShift) {
+        shiftErr = "the schedule service didn't load — close and reopen the portal, then tell the Office";
+      } else if (!o) {
+        shiftErr = "the offer details didn't load — reopen the portal and try again";
+      } else {
+        for (let attempt = 0; attempt < 2 && !onSchedule; attempt++) {
+          try {
+            const r = await TowerSync.offerShift(Object.assign({ offerId }, o));
+            if (r && r.shiftId) {
+              onSchedule = true;
+              await TessaMsg.respondToOffer(offerId, { email, name: MY_NAME_P || email }, response, { shiftId: r.shiftId });
+            } else { shiftErr = "the schedule service answered without a shift id"; }
+          } catch (e2) { console.warn("offerShift", e2); shiftErr = String(e2 && e2.message || e2).replace(/^Sync endpoint: /, ""); }
+          if (!onSchedule && attempt === 0) await new Promise(res => setTimeout(res, 1500));
+        }
+      }
+      if (!onSchedule && shiftErr) {
+        await TessaMsg.respondToOffer(offerId, { email, name: MY_NAME_P || email }, response, { shiftError: shiftErr }).catch(() => {});
       }
     }
     if (msg) {

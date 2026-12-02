@@ -857,3 +857,9 @@ sync.js ?v=228 → **?v=229**, messaging.js ?v=8 → **?v=9**, portal.js ?v=222 
 - **BUG-013 (partial, platform limit):** the portal notifications card now captures `beforeinstallprompt` — Android/Chrome staff get a real one-tap "Install the Tessa app" button. iOS Safari cannot fire that event (Apple), so iPhone keeps the Add-to-Home-Screen steps until the native app.
 - Portal: an offer-accept whose schedule write fails now SAYS so (amber message with the reason + "message the Office") instead of the silent "Bismark will confirm" fallback.
 - Stamps: portal.js?v=225, tower.js?v=234.
+- **Endpoint V31 (Dec 2, 12:09 AM):** the V30 deploy's drift check found BUG-009's exact cause in the LIVE file — staffRecordFor_ returned `mustReset` as a boolean (`String(...) === "Yes"`) while myshifts tests the string `"yes"`, so the forced reset could never fire. One-line fix (return the raw string, matching the repo file) deployed as Version 31, URL unchanged.
+
+## v0.58.0 — Dec 2, 2026 (overnight T8 session)
+- BUG-010 hardening (portal): Accept now reads the offer payload from a render-time map (OFFER_PAYLOAD) instead of a live MY_OFFERS lookup; every failure path leaves a visible reason in the warning AND records shiftError on the response doc; one automatic retry. A silent skip is no longer possible. (Endpoint proven good by REST replay as the T8 staffer: ok + row written + boss SMS fired; T7's tap never reached the endpoint — response doc 12:19:38, zero doPost after it.)
+- BUG-014 (endpoint V32): parseTimeMins_ minutes optional — "10am"/"3pm" offers no longer compute 0 hours.
+- Stamps: portal.js?v=226.

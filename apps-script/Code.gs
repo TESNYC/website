@@ -1546,11 +1546,13 @@ function staffByCalToken_(k) {
 
 function parseTimeMins_(str) {
   // "8:30 AM" -> minutes since midnight (null when unparseable).
-  var m = String(str || "").trim().match(/^(\d{1,2}):(\d{2})\s*([AP]M)?$/i);
+  // Minutes are optional — "10am" / "3 PM" parse too (BUG-014: job
+  // offers carry the boss's raw text, and "10am" was computing 0 hrs).
+  var m = String(str || "").trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([AP]M)?$/i);
   if (!m) return null;
   var h = Number(m[1]) % 12;
   if (m[3] && m[3].toUpperCase() === "PM") h += 12;
-  return h * 60 + Number(m[2]);
+  return h * 60 + Number(m[2] || 0);
 }
 
 function validTz_(tz) {
