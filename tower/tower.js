@@ -1874,18 +1874,29 @@ function openPanelModal(panel){
 function closePanelModal(){
   if (!modalPanel_) return;
   const panel = modalPanel_;
-  if (modalHome_ && modalHome_.parent) modalHome_.parent.insertBefore(panel, modalHome_.next);
-  if (panel.id === "vaPanel") panel.style.display = "none";
-  else if (panel.dataset.minied === "1") panel.classList.add("mini");
-  modalPanel_ = null; modalHome_ = null;
+  /* Hide FIRST (v0.63.3): whatever happens returning the panel to its
+   * spot, the pop-up always closes — the boss is never trapped in it. */
   document.getElementById("panelModal").style.display = "none";
   document.body.style.overflow = "";
+  modalPanel_ = null;
+  try {
+    if (modalHome_ && modalHome_.parent) modalHome_.parent.insertBefore(panel, modalHome_.next);
+    else document.getElementById("pageMain").appendChild(panel);
+  } catch (e) {
+    try { document.getElementById("pageMain").appendChild(panel); } catch (e2) {}
+  }
+  modalHome_ = null;
+  if (panel.id === "vaPanel") panel.style.display = "none";
+  else if (panel.dataset.minied === "1") panel.classList.add("mini");
 }
 (function setupPanelPopups_(){
   const modal = document.getElementById("panelModal");
   if (modal){
     document.getElementById("panelModalClose").addEventListener("click", closePanelModal);
-    modal.addEventListener("click", e => { if (e.target === modal) closePanelModal(); });
+    modal.addEventListener("click", e => {
+      if (e.target === modal) { closePanelModal(); return; }
+      if (e.target && e.target.closest && e.target.closest("#panelModalClose, #panelModalDone")) closePanelModal();
+    });
     document.addEventListener("keydown", e => { if (e.key === "Escape") closePanelModal(); });
   }
   if (!desktopPanels_()) return;
