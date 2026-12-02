@@ -472,6 +472,40 @@ function initInbox(){
   TessaMsg.watchInbox(email, renderInbox);
   initChatsP(email);
 }
+/* Boss alert (v0.64.0, T10): after I post in a chat or my office
+ * DM, ping the endpoint so Bismark gets a text — he should never
+ * have to go looking for a staff message. Fire and forget: a
+ * failed ping never blocks or errors the message itself. */
+function pingBoss_(label, text){
+  try {
+    const p = TowerSync.bossPing(label || "Chat", String(text || "").slice(0, 140));
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
+}
+function chatLabel_(chatId){
+  const c = (typeof P_CHATS !== "undefined" ? P_CHATS : []).find(x => x.id === chatId);
+  return c ? (c.event || "Event chat") : "Event chat";
+}
+/* Documents-received card (v0.64.0, T10): the confirmation also
+ * lives HERE in Messages, not only in email (which can land in
+ * spam). Built from the same records as My Documents and re-added
+ * whenever the inbox re-renders. */
+let DOCS_CACHE_ = null;
+async function addDocsCard_(){
+  const el = document.getElementById("inboxList");
+  if (!el || document.getElementById("docsCard")) return;
+  if (!DOCS_CACHE_) { try { DOCS_CACHE_ = await TowerSync.loadMyDocuments(); } catch (e) { return; } }
+  if (!DOCS_CACHE_ || !DOCS_CACHE_.length || document.getElementById("docsCard")) return;
+  const rows = DOCS_CACHE_;
+  const card = document.createElement("div");
+  card.id = "docsCard";
+  card.style.cssText = "border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:8px;padding:10px 12px;margin-bottom:8px";
+  card.innerHTML = "<strong>📄 Documents received — Travel Event Staffing</strong>" +
+    '<div style="white-space:pre-wrap;margin-top:6px;color:#e8e8e8">' +
+    rows.map(r => "• " + escP(r.docType || "") + " — " + (r.status === "Pending" ? "Pending review" : r.status === "Rejected" ? "Needs redo" : "Approved")).join("\n") +
+    "\n\nWe received your documents — thank you. We'll review them shortly; if anything needs another look, we'll note it here.</div>";
+  el.prepend(card);
+}
 let INBOX_ROWS = [];
 function renderInbox(rows){
   INBOX_ROWS = rows;
@@ -492,6 +526,7 @@ function renderInbox(rows){
     const m = rows.find(x => x.id === row.dataset.id);
     if (opening && m && !m.read) TessaMsg.markRead(m.id).catch(() => {});
   }));
+  addDocsCard_();
 }
 /* v0.57.0 (Bismark, T6): "make it a click" — where the browser
  * offers a real install prompt (Android / Chrome), capture it so
@@ -734,7 +769,7 @@ function openChatP(chat, email){
     const text = inp.value.trim();
     if (!text || !pOpenChatId) return;
     inp.value = "";
-    try { await TessaMsg.post(pOpenChatId, email, myName, text); } catch (e) { inp.value = text; }
+    try { await TessaMsg.post(pOpenChatId, email, myName, text); pingBoss_(chatLabel_(pOpenChatId), text); } catch (e) { inp.value = text; }
   };
   document.getElementById("pChatSend").onclick = send;
   document.getElementById("pChatInput").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); send(); } };
@@ -810,6 +845,7 @@ function initOfficeP(name, upcoming){
       await TessaMsg.ensureDmChat(email, myName);
       startOfficePosts_();
       await TessaMsg.post(officeChatId, email, myName, text);
+      pingBoss_("Office message", text);
     } catch (e) { inp.value = text; status("Could not send: " + e.message, false); }
   };
   document.getElementById("officeSend").onclick = send;

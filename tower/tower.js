@@ -1180,6 +1180,9 @@ async function initChats(){
   if (chatListUnsub) chatListUnsub();
   chatListUnsub = TessaMsg.watchMyChats(me, chats => {
     window._myChatIds = chats.map(c => c.id);
+    window._bossChats = {};
+    chats.forEach(c => { window._bossChats[c.id] = c; });
+    initIncomingFeed_(me);
     // Office DMs (kind "dm", v0.46.0) get their own list below —
     // the event list shows event chats only.
     const events = chats.filter(c => c.kind !== "dm");
@@ -1241,6 +1244,50 @@ function renderDmList_(dms, me){
     const c = rows[Number(btn.dataset.i)];
     openChatThread_(c.id, nameOf(c) + " — Office", null, me);
   }));
+}
+/* Incoming staff messages (v0.64.0, from T10): the Messages panel
+ * shows the latest staff post from every chat and office DM, so a
+ * staffer's message is never buried inside a chat Bismark has to
+ * go hunting for. A gold dot marks posts newer than his last look;
+ * tapping a row marks everything seen and opens that thread. */
+let incomingStarted_ = false;
+function initIncomingFeed_(me){
+  if (incomingStarted_ || !window.TessaMsg || !TessaMsg.watchRecentPosts) return;
+  incomingStarted_ = true;
+  TessaMsg.watchRecentPosts(posts => {
+    const box = document.getElementById("msgIncoming");
+    if (!box) return;
+    const seen = Number(localStorage.getItem("tesBossMsgSeen") || 0);
+    const latest = {};
+    posts.forEach(p => {
+      if (!p.chatId || !p.fromEmail || p.fromEmail === me) return;
+      const t = TessaMsg.when(p).getTime();
+      if (!latest[p.chatId] || t > latest[p.chatId].t) latest[p.chatId] = { p, t };
+    });
+    const rows = Object.keys(latest).map(k => latest[k]).sort((a, b) => b.t - a.t).slice(0, 8);
+    if (!rows.length) { box.innerHTML = ""; return; }
+    box.innerHTML = '<h3 style="color:var(--gold);margin:0 0 8px">📥 Incoming staff messages</h3>' + rows.map(({ p, t }) => {
+      const c = (window._bossChats || {})[p.chatId] || {};
+      const label = c.kind === "dm" ? "Office" : (c.event || "Chat");
+      return `<button type="button" class="incoming-row" data-chat="${p.chatId}" style="display:block;width:100%;text-align:left;margin-bottom:6px">
+        ${t > seen ? "🟡 " : ""}<strong>${esc(p.fromName || p.fromEmail)}</strong> · ${esc(label)}
+        <span style="color:#b8b8b8">${new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+        <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(String(p.text || "").slice(0, 90))}</div>
+      </button>`;
+    }).join("");
+    box.querySelectorAll(".incoming-row").forEach(btn => btn.addEventListener("click", () => {
+      localStorage.setItem("tesBossMsgSeen", String(Date.now()));
+      const c = (window._bossChats || {})[btn.dataset.chat];
+      const panel = document.getElementById("p-chats");
+      if (panel) openPanelModal(panel);
+      if (!c) return;
+      if (c.kind === "dm") {
+        const other = (c.members || []).find(e => e !== me) || "";
+        const nm = (c.memberNames && c.memberNames[other]) || other || "Staffer";
+        openChatThread_(c.id, nm + " — Office", null, me);
+      } else openExistingChat(c);
+    }));
+  });
 }
 function openChatThread_(chatId, title, pinned, me){
   openChatId = chatId;

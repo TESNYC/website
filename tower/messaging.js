@@ -140,6 +140,15 @@ window.TessaMsg = (() => {
       .onSnapshot(snap => cb(snap.docs.map(x => Object.assign({ id: x.id }, x.data()))),
         err => console.warn("posts watch", err));
   }
+  /* Latest posts across ALL chats (v0.64.0, T10): the boss's
+   * incoming feed. No orderBy (keeps it index-free); callers sort
+   * client-side. chatId is recovered from the document path. */
+  function watchRecentPosts(cb){
+    return init().collectionGroup("posts").limit(300)
+      .onSnapshot(snap => cb(snap.docs.map(x => Object.assign(
+        { id: x.id, chatId: (x.ref.parent && x.ref.parent.parent) ? x.ref.parent.parent.id : "" }, x.data()))),
+        err => console.warn("recent posts watch", err));
+  }
   async function post(chatId, fromEmail, fromName, text){
     const d = init();
     await d.collection("chats").doc(chatId).collection("posts").add({
@@ -295,7 +304,7 @@ window.TessaMsg = (() => {
   }
 
   return { init, send, hasApp, watchInbox, markRead, watchSent, seenBy,
-           chatIdFor, ensureChat, watchMyChats, watchPosts, post, when,
+           chatIdFor, ensureChat, watchMyChats, watchPosts, watchRecentPosts, post, when,
            dmChatIdFor, ensureDmChat,
            createOffer, watchAllOffers, watchOffersFor, watchOfferResponses,
            watchMyOfferResponse, respondToOffer, closeOffer, setOfferAssigned, blastOffer,

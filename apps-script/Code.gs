@@ -1002,11 +1002,11 @@ function checkDocumentReplies_() {
     if (filedInThread && filedTypes.length && recEmail) {
       try {
         var ackList = filedTypes.map(function (x) { return "• " + x; }).join("\n");
-        MailApp.sendEmail(recEmail, "Documents received — Travel Event Staffing",
-          "Hi " + (rec.first || "there") + ",\n\n" +
+        MailApp.sendEmail({ to: recEmail, subject: "Documents received — Travel Event Staffing",
+          body: "Hi " + (rec.first || "there") + ",\n\n" +
           "Thank you — we've received your documents:\n\n" + ackList + "\n\n" +
           "We'll review them shortly. If anything needs another look, we'll post a note in your staff portal — no need to reply to this email.\n\n" +
-          "Travel Event Staffing");
+          "Travel Event Staffing", name: "Travel Event Staffing" });
       } catch (e) { Logger.log("doc ack email: " + (e && e.message || e)); }
     }
   }
@@ -1286,7 +1286,7 @@ function botFlight_(body) {
   if (body.greeterSubject && body.greeterBody) {
     var em = staffEmailByName_(greeter);
     if (em) {
-      MailApp.sendEmail(em, String(body.greeterSubject).slice(0, 200), String(body.greeterBody).slice(0, 4000));
+      MailApp.sendEmail({ to: em, subject: String(body.greeterSubject).slice(0, 200), body: String(body.greeterBody).slice(0, 4000), name: "Travel Event Staffing" });
       out.greeterMailed = true;
     } else {
       out.greeterMailed = false;
@@ -2072,7 +2072,7 @@ function doPost(e) {
       var subj = String(body.subject || "(no subject)").slice(0, 200);
       var text = String(body.body || "");
       if (!text) return json_({ error: "empty body" });
-      MailApp.sendEmail(tos.join(","), subj, text);
+      MailApp.sendEmail({ to: tos.join(","), subject: subj, body: text, name: "Travel Event Staffing" });
       return json_({ sent: tos.length, to: tos });
     }
     if (body.action === "staffAlert") {
@@ -2100,6 +2100,29 @@ function doPost(e) {
         "\n\nThe full thread is in the Command Tower → Event Chats → Office Messages.");
       sendBossSms_("🚨 Staff emergency — " + sName + ": " + sText);
       return json_({ ok: true });
+    }
+    if (body.action === "bossPing") {
+      // Staff message alert (v0.64.0, from T10): when a staffer posts
+      // in an event chat or their office DM, Bismark gets ONE text —
+      // throttled to one per staffer + label per 10 minutes so a
+      // busy chat cannot flood him. The caller's name comes from
+      // their Staff Logins record, never from the request body; the
+      // messages themselves live in Firestore (Tower → Messages →
+      // Incoming) — this action is only the alert leg.
+      var recP = staffRecordFor_(email);
+      if (ADMIN_EMAILS.indexOf(email) >= 0) return json_({ ok: true, skipped: "boss" });
+      if (!recP || String(recP.status).toLowerCase() !== "approved") {
+        return json_({ error: "unauthorized", detail: "account not approved" });
+      }
+      var pLabel = String(body.label || "Chat").slice(0, 60);
+      var pText = String(body.text || "").slice(0, 140).trim();
+      var cKeyP = "bossping_" + email.replace(/\W/g, "") + "_" + pLabel.replace(/\W/g, "");
+      var cacheP = CacheService.getScriptCache();
+      if (cacheP.get(cKeyP)) return json_({ ok: true, throttled: true });
+      cacheP.put(cKeyP, "1", 600);
+      var pName = ((recP.first + " " + recP.last).trim() || email);
+      sendBossSms_("💬 " + pName + " · " + pLabel + ": " + pText);
+      return json_({ ok: true, sent: true });
     }
     if (body.action === "submitExpense") {
       // Staff submit against their OWN shifts only; name comes from the
