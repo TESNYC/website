@@ -913,3 +913,6 @@ the emergency cancel went out. Bismark's five fixes from that run:
   firestore.rules gained the cancels block (staff create/read own,
   admin all) — published to the live project with this version.
 - sw cache tes-app-v11. Endpoint unchanged (V32).
+
+## v0.61.0 — Website media moved off Webflow's CDN (Dec 2, 2026)
+All 874 media files the public pages reference were downloaded from Webflow's CDN into a local vault, uploaded to Firebase Storage under `site-media/` (public-read folder; everything else in the bucket stays owner-admin), and all 1,555 references across the 7 public pages (index, about, careers, events, gallery, services, testimonials) were rewritten to the tokenless Storage URLs. Verified: zero `cdn.prod.website-files.com` references remain in the site files. The pages no longer depend on the developer's Webflow account for images, videos, or fonts. Drive "Website Marketing" originals untouched as backup.
