@@ -3,35 +3,37 @@
  * regular browser this file does nothing. Inside the app it talks to the
  * native AdMob plugin through the Capacitor bridge.
  *
- * NOW: Google TEST ads (they pay nothing — they prove placement).
- * GO LIVE: swap the two TEST unit ids below for the real ones from
- * Bismark's AdMob account, and the TEST app ids in the native projects
- * (AndroidManifest.xml / Info.plist) for the real app ids. */
+ * LIVE (Dec 2, 2026): real AdMob units from the Travel Event Staffing
+ * AdMob account (publisher pub-4657968613307508). Real ads are for real
+ * users; Bismark's own test devices are registered as test devices in
+ * the AdMob console so his testing can never trip invalid-traffic rules.
+ * Ad serving is limited until Google finishes the account review, which
+ * completes after the payment profile (W-9 + bank) is added. */
 (function () {
-  var TEST_UNITS = {
-    android: "ca-app-pub-3940256099942544/6300978111",
-    ios: "ca-app-pub-3940256099942544/2934735716"
+  var UNITS = {
+    android: "ca-app-pub-4657968613307508/2830780998",
+    ios: "ca-app-pub-4657968613307508/3220381978"
   };
   function boot() {
     var Cap = window.Capacitor;
     if (!Cap || typeof Cap.isNativePlatform !== "function" || !Cap.isNativePlatform()) return;
     if (typeof Cap.nativePromise !== "function") return;
     var platform = (Cap.getPlatform && Cap.getPlatform()) || "";
-    var adId = TEST_UNITS[platform];
+    var adId = UNITS[platform];
     if (!adId) return;
     function call(method, opts) { return Cap.nativePromise("AdMob", method, opts || {}); }
     Promise.resolve()
       .then(function () {
         if (platform === "ios" && call) return call("requestTrackingAuthorization").catch(function () {});
       })
-      .then(function () { return call("initialize", { initializeForTesting: true }); })
+      .then(function () { return call("initialize", { initializeForTesting: false }); })
       .then(function () {
         return call("showBanner", {
           adId: adId,
           adSize: "BANNER",
           position: "BOTTOM_CENTER",
           margin: 0,
-          isTesting: true
+          isTesting: false
         });
       })
       .then(function () {
