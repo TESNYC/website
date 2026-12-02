@@ -863,3 +863,17 @@ sync.js ?v=228 → **?v=229**, messaging.js ?v=8 → **?v=9**, portal.js ?v=222 
 - BUG-010 hardening (portal): Accept now reads the offer payload from a render-time map (OFFER_PAYLOAD) instead of a live MY_OFFERS lookup; every failure path leaves a visible reason in the warning AND records shiftError on the response doc; one automatic retry. A silent skip is no longer possible. (Endpoint proven good by REST replay as the T8 staffer: ok + row written + boss SMS fired; T7's tap never reached the endpoint — response doc 12:19:38, zero doPost after it.)
 - BUG-014 (endpoint V32): parseTimeMins_ minutes optional — "10am"/"3pm" offers no longer compute 0 hours.
 - Stamps: portal.js?v=226.
+
+## v0.59.0 — Dec 2, 2026 — BUG-010 root-cause fix (+ BUG-015)
+- portal.js (stamp 227): respondOfferP's guard tested `window.TowerSync`,
+  which is always undefined because sync.js declares TowerSync as a
+  top-level const (a lexical global, not a window property). The Accept
+  button's schedule call was skipped in T6, T7 and T8 while every
+  unguarded TowerSync call (shifts, reset, clock, alerts) worked. Guard
+  now uses `typeof TowerSync === "undefined"`. The v0.58 instrumentation
+  (recorded shiftError) is what proved the branch.
+- messaging.js (stamp 11): same landmine guarded the email leg for
+  staff without the app — it never sent. Fixed (BUG-015).
+- tower.js (stamp 235): same landmine kept the boss calendar connect
+  panel from ever rendering. Fixed (BUG-015).
+- Endpoint unchanged (V32). No copy changes.

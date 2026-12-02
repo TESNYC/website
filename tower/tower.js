@@ -1246,7 +1246,7 @@ let offersLoaded = false, bossCalLoaded = false, OFFERS = [], OFFER_RESP = {}, O
  * Google and Apple side by side. */
 async function setupBossCal_(){
   const wrap = document.getElementById("bossCalWrap");
-  if (!wrap || !window.TowerSync || !TowerSync.mycal) return;
+  if (!wrap || typeof TowerSync === "undefined" || !TowerSync.mycal) return;
   try {
     const res = await TowerSync.mycal();
     if (!res || !res.ok || !res.boss || !res.feedUrl) return;

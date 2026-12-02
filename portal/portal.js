@@ -640,7 +640,7 @@ async function respondOfferP(btn){
       // skip is impossible; one automatic retry covers a webview
       // network hiccup.
       const o = OFFER_PAYLOAD[offerId] || (() => { const f = MY_OFFERS.find(x => x.id === offerId); return f ? { event: f.event || "", dateISO: f.dateISO || "", startText: f.startText || "", endText: f.endText || "", job: f.job || "", city: f.city || "", address: f.address || "", rate: f.rate != null ? f.rate : "" } : null; })();
-      if (!window.TowerSync || !TowerSync.offerShift) {
+      if (typeof TowerSync === "undefined" || !TowerSync.offerShift) {
         shiftErr = "the schedule service didn't load — close and reopen the portal, then tell the Office";
       } else if (!o) {
         shiftErr = "the offer details didn't load — reopen the portal and try again";

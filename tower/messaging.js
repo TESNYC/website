@@ -85,7 +85,7 @@ window.TessaMsg = (() => {
     // when the caller hasn't already covered email another way.
     const emailTos = (sendOpts && sendOpts.skipEmailLeg) ? [] : recips.filter((r, i) => !flags[i]).map(r => r.email);
     let emailed = 0;
-    if (emailTos.length && window.TowerSync && TowerSync.sendMail) {
+    if (emailTos.length && typeof TowerSync !== "undefined" && TowerSync.sendMail) {
       const res = await TowerSync.sendMail(emailTos, opts.title || "Travel Event Staffing",
         (opts.body || "") + "\n\n— Travel Event Staffing");
       emailed = (res && res.sent) || 0;
