@@ -76,18 +76,22 @@ async function loadMine() {
 }
 
 
-/* ---------- Your Calendar: personal subscribe link + per-shift .ics (V25) ----------
- * The subscribe link is the main path: the endpoint (mycal) hands
- * back my personal calfeed URL — the token on it is generated
- * server-side and stored on my Staff Logins row. Subscribing once
- * puts every shift into my phone calendar, kept current by the
- * calendar app re-polling the feed. The panel stays hidden until
- * the endpoint answers with a link (e.g. before the redeploy it
- * simply never appears). The per-shift "Add to Calendar" link in
- * My Shifts is the fallback: a single-event .ics built right here
- * from the shift data already on the page — same time rules as
- * the feed (the shift's own zone as TZID, all-day when times are
- * TBD) and no timezone label in any visible text. */
+/* ---------- Your Calendar: one-tap subscribe + per-shift .ics (V25, v0.53.0) ----------
+ * The endpoint (mycal) hands back my personal calfeed URL — the
+ * token on it is generated server-side and stored on my Staff
+ * Logins row. Subscribing once puts every shift into my phone
+ * calendar, kept current by the calendar app re-polling the feed.
+ * v0.53.0 (Bismark, test 3): the copy-the-link instruction set is
+ * gone — one "Add to my calendar" button opens Google Calendar's
+ * add flow with the feed prefilled (tap, accept, done), and an
+ * iPhone/Mac link hands the same feed to Apple Calendar via the
+ * webcal:// scheme. The panel stays hidden until the endpoint
+ * answers with a link (e.g. before the redeploy it simply never
+ * appears). The per-shift "Add to Calendar" link in My Shifts is
+ * untouched: a single-event .ics built right here from the shift
+ * data already on the page — same time rules as the feed (the
+ * shift's own zone as TZID, all-day when times are TBD) and no
+ * timezone label in any visible text. */
 async function setupCalendar() {
   const panel = document.getElementById("calPanel");
   if (!panel) return;
@@ -95,20 +99,10 @@ async function setupCalendar() {
     const res = await TowerSync.mycal();
     if (!res || !res.ok || !res.feedUrl) return;
     panel.style.display = "";
-    const inp = document.getElementById("calLink");
-    inp.value = res.feedUrl;
-    document.getElementById("calCopy").onclick = async () => {
-      const msg = document.getElementById("calMsg");
-      try {
-        await navigator.clipboard.writeText(inp.value);
-        msg.textContent = "✓ Link copied.";
-        msg.style.color = "#7fc97f";
-      } catch (e) {
-        inp.select();
-        msg.textContent = "Link selected — copy it now.";
-        msg.style.color = "#b8b8b8";
-      }
-    };
+    const feed = String(res.feedUrl);
+    document.getElementById("calAdd").href =
+      "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(feed);
+    document.getElementById("calApple").href = feed.replace(/^https?:\/\//i, "webcal://");
   } catch (e) { /* endpoint not redeployed yet — panel stays hidden */ }
 }
 

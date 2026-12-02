@@ -104,15 +104,10 @@
 
   <div class="panel" id="calPanel" style="display:none">
     <h2>📅 Your Calendar</h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">Subscribe once with your personal link and your shifts appear in your calendar automatically — and update when times change.</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <input id="calLink" readonly style="flex:1;min-width:220px" value="">
-      <button type="button" id="calCopy">Copy link</button>
-    </div>
-    <p id="calMsg" style="margin-top:8px"></p>
-    <p style="color:#b8b8b8;margin-top:10px"><strong style="color:#e8e8e8">iPhone:</strong> Settings → Calendar → Accounts → Add Account → Other → Add Subscribed Calendar, paste the link.<br>
-    <strong style="color:#e8e8e8">Google Calendar:</strong> Other calendars → + → From URL, paste the link.</p>
-    <p style="color:#b8b8b8;margin-top:8px">Your shifts appear automatically and update when times change. Anyone with this link can see your shifts — keep it private.</p>
+    <p style="color:#b8b8b8;margin-bottom:12px">Tap, accept, done — your shifts stay up to date automatically.</p>
+    <a id="calAdd" href="#" target="_blank" rel="noopener"><button type="button">Add to my calendar</button></a>
+    <p style="margin-top:12px"><a id="calApple" href="#" style="color:var(--gold)">Using an iPhone or Mac? Tap here</a></p>
+    <p style="color:#b8b8b8;margin-top:10px">Anyone with your personal calendar link can see your shifts — keep it private.</p>
   </div>
 
   <div class="panel" id="clockPanel" style="display:none">
@@ -168,10 +163,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true;</script>
-<script src="../tower/sync.js?v=227"></script>
+<script src="../tower/sync.js?v=228"></script>
 <script src="../tower/auth.js?v=210"></script>
 <script src="../tower/messaging.js?v=8"></script>
-<script src="portal.js?v=221"></script>
+<script src="portal.js?v=222"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

@@ -613,10 +613,16 @@ var PACKET_ITEM_LINES = {
 /* The packet email (wording approved by Bismark verbatim, Dec 1
  * 2026; V23 changed ONLY the two return instructions to
  * reply-by-email — Bismark's Dec 1 decision that documents come
- * back as email attachments, not portal uploads). tempPw null =
- * the Tower's packetMail variant: the person already has their
+ * back as email attachments, not portal uploads. v0.53.0: body
+ * restored to Bismark's exact approved text after test 3 caught
+ * drift — the full return instructions (subject-line note +
+ * parenthetical), the new "name each file" line after the doc
+ * list, the license line's "of it as well" wording, and NO
+ * sign-off after the closing paragraph). tempPw null = the
+ * Tower's packetMail variant: the person already has their
  * login, so the "Sign in with" block is replaced by a pointer to
- * the credentials Bismark gave them. */
+ * the credentials Bismark gave them — everything after the
+ * sign-in block is identical in both variants. */
 function packetEmail_(first, email, tempPw, items) {
   items = (items && items.length) ? items : DEFAULT_PACKET_ITEMS;
   var lines = [];
@@ -633,11 +639,11 @@ function packetEmail_(first, email, tempPw, items) {
     "Your staff portal is where your schedule, hours, and pay live:\n" +
     "https://tesnyc.github.io/website/portal/\n\n" +
     signin +
-    "Attached is your onboarding packet. Please complete these documents and reply to this email with each completed document attached:\n" +
+    "Attached is your onboarding packet. Please complete these documents and reply to this email with each one attached, along with your full name in the subject line if it's not already there. (You can reply to this email — just attach a copy to your reply.)\n" +
     lines.join("\n") + "\n\n" +
-    "If your role requires a tour guide license or another professional license, please attach a copy to your reply as well. A driver's license is not required.\n\n" +
-    "Each document is reviewed by us, and once approved it's filed to your staff record automatically. If an item needs another look, we'll let you know by email — just reply again with the corrected document.\n\n" +
-    "— Travel Event Staffing";
+    "Please name each file with your name and what it is — for example: John Smith — W-9.\n\n" +
+    "If your role requires a tour guide license or another professional license, please attach a copy of it as well. A driver's license is not required.\n\n" +
+    "Each document is reviewed by us, and once approved it's filed to your staff record automatically. If an item needs another look, we'll let you know by email — just reply again with the corrected document.";
   return { subject: "Welcome to Travel Event Staffing — your onboarding packet", body: body };
 }
 
@@ -792,13 +798,24 @@ function createOnboardingTrigger() {
  * approves/rejects in the Tower exactly as before.
  * Only replies from a Staff Logins address are processed (v0.51.0:
  * or, failing that, an address on a Packets row — see
- * packetRecordFor_), and only
- * threads whose attachments were actually filed get the
- * "TessaFiled" label (which is what keeps them out of later
- * searches) — anything else is left untouched. The document type
- * is guessed from the filename; a guess of "Other" is flagged
- * "type to confirm" and Bismark confirms/corrects it in the Tower
- * at approval (reviewDocument writes the confirmed type back). */
+ * packetRecordFor_) — anything else is left untouched. The
+ * document type is guessed from the filename; a guess of "Other"
+ * is flagged "type to confirm" and Bismark confirms/corrects it
+ * in the Tower at approval (reviewDocument writes the confirmed
+ * type back).
+ * v0.53.0 REWRITE (test 3, Dec 1 2026): two verified failures —
+ * (a) a staffer's second reply in the same thread was silently
+ * skipped when it came from an address that isn't the roster
+ * address (matching was per-message, sender-only); (b) the same
+ * attachment got filed TWICE because dedupe relied on the
+ * thread-level "TessaFiled" label + search exclusion, which
+ * raced between runs. Now: the staffer is identified ONCE per
+ * thread — by any message's sender, or failing that by the
+ * thread-starter packet message's recipient — and dedupe is a
+ * per-MESSAGE ledger, the "Intake Seen" tab (Message ID | Filed
+ * At, rows pruned past 60 days). The search no longer excludes
+ * labeled threads; the label is still applied at the end for
+ * tidiness but never gates anything. */
 
 function guessDocType_(fileName) {
   var fn = String(fileName || "").toLowerCase();
@@ -829,22 +846,92 @@ function packetRecordFor_(email) {
   return null;
 }
 
+/* Pull the bare email address out of a From/To header value. */
+function gmailAddr_(header) {
+  var m = String(header || "").match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/);
+  return m ? m[0].toLowerCase() : "";
+}
+
+/* "Intake Seen" tab in Master Hours (v0.53.0): the email-reply
+ * intake's dedupe ledger — one row per Gmail message whose
+ * attachments were filed. Created on first use, like the other
+ * tabs. Per-message (not per-thread) so a second reply in the
+ * same thread files its new documents without re-filing the
+ * first reply's. */
+function intakeSeenSheet_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Intake Seen");
+  if (!sh) {
+    sh = ss.insertSheet("Intake Seen");
+    sh.getRange(1, 1, 1, 2).setValues([["Message ID", "Filed At"]]);
+  }
+  return sh;
+}
+
 function checkDocumentReplies_() {
   var label = GmailApp.getUserLabelByName("TessaFiled") || GmailApp.createLabel("TessaFiled");
-  var threads = GmailApp.search('subject:"Welcome to Travel Event Staffing" has:attachment -label:TessaFiled newer_than:60d', 0, 20);
   var DOC_EXTS = [".pdf", ".jpg", ".jpeg", ".png", ".heic", ".doc", ".docx"];
+  var owner = gmailAddr_(Session.getEffectiveUser().getEmail());
+
+  // Load the dedupe ledger; prune rows older than 60 days (the
+  // search window) while we're here.
+  var seenSh = intakeSeenSheet_();
+  var seenVals = seenSh.getDataRange().getValues();
+  var seen = {};
+  var keepRows = [];
+  var cutoff = new Date().getTime() - 60 * 24 * 60 * 60 * 1000;
+  for (var s = 1; s < seenVals.length; s++) {
+    var seenId = String(seenVals[s][0] || "");
+    if (!seenId) continue;
+    var filedAt = seenVals[s][1] instanceof Date ? seenVals[s][1].getTime() : new Date(seenVals[s][1]).getTime();
+    if (filedAt && filedAt < cutoff) continue; // stale — pruned
+    seen[seenId] = true;
+    keepRows.push([seenId, seenVals[s][1]]);
+  }
+  if (keepRows.length !== seenVals.length - 1) {
+    seenSh.clearContents();
+    seenSh.getRange(1, 1, 1, 2).setValues([["Message ID", "Filed At"]]);
+    if (keepRows.length) seenSh.getRange(2, 1, keepRows.length, 2).setValues(keepRows);
+  }
+
+  // No -label: exclusion: the ledger, not the label, dedupes.
+  var threads = GmailApp.search('subject:"Welcome to Travel Event Staffing" has:attachment newer_than:60d', 0, 20);
   for (var t = 0; t < threads.length; t++) {
     var thread = threads[t];
     var messages = thread.getMessages();
+
+    // Identify the staffer ONCE for the whole thread: (1) any
+    // message whose sender is on the roster / a Packets row, or
+    // (2) the thread-starter packet message's recipient (To).
+    // A reply from a personal address still files, because the
+    // packet itself names who the thread belongs to.
+    var rec = null, recEmail = "";
+    for (var i = 0; i < messages.length && !rec; i++) {
+      var snd = gmailAddr_(messages[i].getFrom());
+      if (!snd) continue;
+      var rSnd = staffRecordFor_(snd);
+      if (!rSnd) rSnd = packetRecordFor_(snd); // packet sent, but no Staff Logins row (pre-v0.51.0)
+      if (rSnd) { rec = rSnd; recEmail = snd; }
+    }
+    for (var j = 0; j < messages.length && !rec; j++) {
+      if (gmailAddr_(messages[j].getFrom()) !== owner) continue; // packet sends come from the account owner
+      var to = gmailAddr_(messages[j].getTo());
+      if (!to) continue;
+      var rTo = staffRecordFor_(to);
+      if (!rTo) rTo = packetRecordFor_(to);
+      if (rTo) { rec = rTo; recEmail = to; }
+    }
+    if (!rec) continue; // no staffer identified — leave the thread untouched
+
     var filedInThread = false;
     for (var m = 0; m < messages.length; m++) {
       var msg = messages[m];
-      var fromMatch = String(msg.getFrom() || "").match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/);
-      var sender = fromMatch ? fromMatch[0].toLowerCase() : "";
-      if (!sender) continue;
-      var rec = staffRecordFor_(sender);
-      if (!rec) rec = packetRecordFor_(sender); // packet sent, but no Staff Logins row (pre-v0.51.0)
-      if (!rec) continue; // not a staffer — leave the thread untouched
+      var msgId = msg.getId();
+      if (seen[msgId]) continue; // already filed — never twice
+      // Skip the thread-starter packet sends: an owner-sent
+      // message whose subject is not a reply carries the BLANK
+      // masters, not a staffer's documents.
+      if (gmailAddr_(msg.getFrom()) === owner && String(msg.getSubject() || "").indexOf("Re:") !== 0) continue;
       var atts = msg.getAttachments();
       var filedHere = 0;
       for (var a = 0; a < atts.length; a++) {
@@ -866,12 +953,17 @@ function checkDocumentReplies_() {
         blob.setName(docName);
         var filed = staffDocsPendingFolder_(rec.last, rec.first).createFile(blob);
         var note = (dType === "Other") ? "Via email reply — type to confirm" : "Via email reply";
-        docLog_().appendRow([new Date(), sender, rec.last, rec.first, dType, docName, filed.getUrl(), note, "Pending", filed.getId()]);
+        docLog_().appendRow([new Date(), recEmail, rec.last, rec.first, dType, docName, filed.getUrl(), note, "Pending", filed.getId()]);
         filedHere++;
       }
-      if (filedHere) { msg.markRead(); filedInThread = true; }
+      if (filedHere) {
+        seenSh.appendRow([msgId, new Date()]);
+        seen[msgId] = true;
+        msg.markRead();
+        filedInThread = true;
+      }
     }
-    if (filedInThread) thread.addLabel(label);
+    if (filedInThread) thread.addLabel(label); // tidiness only — never a gate
   }
   SpreadsheetApp.flush();
 }

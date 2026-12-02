@@ -775,3 +775,35 @@ Two fixes from Bismark's test-2 attempt (Dec 1 evening): he hit the Tower sign-i
 ## v0.52.2–v0.52.4 — Social share image (Dec 1, 2026)
 - Problem (Bismark, Dec 1, 9:16 PM): link previews grabbed the small header mark (laurel + T only, from the old Webflow CDN files) and stretched it — the pages had no share image set.
 - Fix: every public page (8) now carries og:title / og:image / twitter:card tags. Share artwork = the full TES seal (TRAVEL EVENT / STAFFING ring) centered on black, 1200×630, built in Canva ("TES Website Share Image" design) from Bismark's own logo SVG; PNG hosted on Firebase Storage (og-share.png, token download URL) because the repo push path is text-only. An SVG twin (assets/og-share.svg) also lives in the repo.
+
+## RELEASE v0.53.0 — Test-3 fixes: centered Working pill, welcome letter restored verbatim, one-tap portal calendar, intake rewrite (Dec 1, 2026)
+
+Four fixes from Bismark's test-3 run (Dec 1 evening). Code.gs changes are prepared in this commit and deployed in a separate sitting, as usual.
+
+### Fix 1 — "Working…" pill moved to the center of the screen (tower/sync.js)
+- Bismark: the spinning-seal pill sat at the top of the page — "no one looks at the top like that after an action is selected." The injected `#tessa-busy` style is now `position:fixed;top:50%;left:50%;transform:translate(-50%,-50%)` in both the base and `.tessa-busy-on` states. Everything else is untouched: same seal, same spin, same 150 ms anti-flicker, same reference counting.
+- Stamps: sync.js ?v=227 → **?v=228** on all five pages that load it — tower/index.html, tower/owed.html, tower/trackers.html, tower/preview.html, portal/index.html.
+
+### Fix 2 — Welcome letter restored to Bismark's exact wording (apps-script/Code.gs, packetEmail_)
+- Test 3 caught drift from the approved text. The body now reads exactly as Bismark specified: full return instructions ("…with each one attached, along with your full name in the subject line if it's not already there. (You can reply to this email — just attach a copy to your reply.)"), the doc list from PACKET_ITEM_LINES, the NEW naming line right after the list ("Please name each file with your name and what it is — for example: John Smith — W-9."), the license line ("…please attach a copy of it as well. A driver's license is not required."), and the closing review paragraph — with NO sign-off after it (the old "— Travel Event Staffing" tail is gone).
+- The Tower packetMail variant (tempPw null) keeps its alternate sign-in line and uses the same restored packet paragraph, list, naming line, license line, and closing. Subject unchanged.
+- Verified by rendering the function locally: the tempPw body matches the approved text line for line.
+
+### Fix 3 — Portal calendar is one tap (portal/)
+- The copy-the-link subscribe panel (readonly input, Copy button, iPhone/Google paste instructions) is replaced by: one primary **"Add to my calendar"** button that opens Google Calendar's add flow with the staffer's feed prefilled (`https://calendar.google.com/calendar/r?cid=<encoded feed URL>`), a secondary **"Using an iPhone or Mac? Tap here"** link to the same feed via `webcal://`, and one line of copy ("Tap, accept, done — your shifts stay up to date automatically."). The keep-it-private note stays.
+- setupCalendar() now just wires the two hrefs from the mycal feed URL. The per-shift "Add to Calendar" (.ics download) feature is untouched.
+- Stamps: portal.js ?v=221 → **?v=222** (portal/index.html).
+
+### Fix 4 — Document-reply intake rewrite (apps-script/Code.gs, checkDocumentReplies_)
+Root causes from test 3 (verified against live mail + sheets): (a) a staffer's second reply in the same thread was silently skipped when it came from an email address that isn't the roster address — matching was per-message, sender-only; (b) the same attachment was filed TWICE because dedupe relied on the thread-level "TessaFiled" label + search exclusion, which raced.
+- **Staffer identified once per thread:** (1) any message whose sender matches staffRecordFor_/packetRecordFor_, or (2) the thread-starter packet message's recipient (To) matching a roster/Packets email. No identification → thread left untouched.
+- **Per-message dedupe ledger:** new "Intake Seen" tab in Master Hours (Message ID | Filed At), created on first use via intakeSeenSheet_(). IDs load into a set at run start; rows older than 60 days are pruned in the same pass. A message whose ID is in the ledger is never re-filed; after filing ≥1 attachment from a message, its ID is appended and the message is marked read.
+- **Search:** `subject:"Welcome to Travel Event Staffing" has:attachment newer_than:60d` — the `-label:TessaFiled` gate is dropped; threads are still labeled TessaFiled at the end for tidiness, but the label never gates anything.
+- **Packet masters protected:** owner-sent messages whose subject does not start with "Re:" are skipped — they carry the blank masters, not returns.
+- Filing itself is unchanged: same DOC_EXTS, same tiny-inline-image skip, same _Pending folder, same docLog_ row (now attributed to the identified staffer's email), same naming. The function stays fully isolated (caller try/catches it).
+
+### Verification (local)
+- `node --check` PASS: tower/sync.js, portal/portal.js, Code.gs (via a .js copy).
+- packetEmail_ rendered in Node with the real PACKET_ITEM_LINES/DEFAULT_PACKET_ITEMS: tempPw body matches Bismark's text exactly; null-tempPw variant identical after its sign-in line; no sign-off present.
+- Grep proof: no `top:12px` remains in sync.js; `sync.js?v=228` on all five loader pages; `portal.js?v=222` in portal/index.html; `-label:TessaFiled` gone from the intake search.
+- NOT done (parent's steps): the **endpoint deploy sitting** for the Code.gs fixes (Fix 2 + Fix 4 go live only then). Fixes 1 and 3 are client-only and live as soon as Pages serves this commit.

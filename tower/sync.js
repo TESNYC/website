@@ -30,7 +30,8 @@ const SYNC = {
 /* ---------- Global "working" indicator (v0.52.0) ----------
  * Bismark's request (Dec 1, 2026): whenever any action is processing
  * on the back-end pages, show that Tessa is working — not stuck.
- * The site seal spins in a small pill at the top of the page, like
+ * The site seal spins in a small pill at the CENTER of the screen
+ * (v0.53.0 — Bismark: nobody looks at the top after tapping), like
  * the logo spin on the public homepage. Reference-counted: the pill
  * shows only while at least one operation is in flight, and only
  * after ~150 ms so fast calls never flicker. Element + styles are
@@ -55,12 +56,12 @@ window.TessaBusy = window.TessaBusy || (() => {
       const st = document.createElement("style");
       st.id = "tessa-busy-style";
       st.textContent =
-        "#tessa-busy{position:fixed;top:12px;left:50%;transform:translateX(-50%) translateY(-6px);" +
+        "#tessa-busy{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);" +
         "z-index:999999;pointer-events:none;display:flex;align-items:center;gap:8px;" +
         "background:rgba(10,10,10,.93);border:1px solid #d6a03c;border-radius:999px;" +
         "padding:6px 16px 6px 8px;color:#f7d57b;font:600 14px/1.2 system-ui,-apple-system,'Segoe UI',sans-serif;" +
-        "letter-spacing:.02em;box-shadow:0 4px 18px rgba(0,0,0,.45);opacity:0;transition:opacity .18s ease,transform .18s ease}" +
-        "#tessa-busy.tessa-busy-on{opacity:1;transform:translateX(-50%) translateY(0)}" +
+        "letter-spacing:.02em;box-shadow:0 4px 18px rgba(0,0,0,.45);opacity:0;transition:opacity .18s ease}" +
+        "#tessa-busy.tessa-busy-on{opacity:1;transform:translate(-50%,-50%)}" +
         "#tessa-busy img{width:26px;height:26px;display:block;animation:tessa-busy-spin 1.1s linear infinite}" +
         "@keyframes tessa-busy-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}";
       (document.head || document.documentElement).appendChild(st);
