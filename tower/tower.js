@@ -31,6 +31,9 @@ async function loadData(){
     if (n) n.textContent = "Couldn't load your shifts and payroll just now (" + e.message + "). Pull down to refresh and try again.";
   }
   render();
+  // The clock panel may have painted before the shifts arrived; repaint
+  // it now so each punch picks up its shift's time zone.
+  if (clkLoaded) loadClocks();
 }
 /* Called by auth.js whenever sign-in state changes. */
 window.towerOnAuth = function(user){
@@ -246,7 +249,7 @@ async function loadExpenses(){
     const rows = await TowerSync.loadPendingExpenses();
     document.getElementById("expCount").textContent = rows.length ? "(" + rows.length + " waiting)" : "";
     body.innerHTML = rows.length ? rows.map(r =>
-      `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${r.date}</td><td>${r.event}</td>` +
+      `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${fmtClockDate(r)}</td><td>${r.event}</td>` +
       `<td><strong>${money(r.amount)}</strong></td><td>${r.reason}</td><td>${r.note || ""}</td>` +
       `<td>${r.receipt ? '<a href="' + r.receipt + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td>` +
       `<td style="white-space:nowrap"><button class="small exp-approve" data-row="${r.row}">Approve</button> ` +
@@ -613,10 +616,57 @@ function layoutDragStart_(ev){
 
 /* ---------- Time clock review: staff punches waiting on approval ---------- */
 let clkLoaded = false;
-function fmtPunch(iso) {
+/* Punches are instants (ISO stamps). The boss sees them in the SHIFT's
+ * own time zone — joined from the loaded shifts by shiftId — as local
+ * time + zone abbreviation only ("8:30 AM PST"). Bismark, Dec 1 2026:
+ * no Eastern equivalent in parentheses, and never the viewer's zone.
+ * If the punch's shift isn't in the loaded set, fall back to Eastern. */
+const PUNCH_FALLBACK_ZONE = "America/New_York";
+function punchShift(r) {
+  return (typeof SHIFTS !== "undefined" && r && r.shiftId)
+    ? (SHIFTS.find(s => s.shiftId === r.shiftId) || null) : null;
+}
+function punchZone(r) {
+  const s = punchShift(r);
+  const z = (s && s.tz) || PUNCH_FALLBACK_ZONE;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return z; }
+  catch (e) { return PUNCH_FALLBACK_ZONE; }
+}
+function fmtPunch(iso, zone) {
   if (!iso) return "—";
   const d = new Date(iso);
-  return isNaN(d) ? iso : d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (isNaN(d)) return "—";
+  const z = zone || PUNCH_FALLBACK_ZONE;
+  const t = new Intl.DateTimeFormat("en-US", { timeZone: z, hour: "numeric", minute: "2-digit" }).format(d);
+  let ab = "";
+  try {
+    const p = new Intl.DateTimeFormat("en-US", { timeZone: z, timeZoneName: "short" })
+      .formatToParts(d).find(x => x.type === "timeZoneName");
+    ab = p ? p.value : "";
+  } catch (e) {}
+  return t + (ab ? " " + ab : "");
+}
+/* The endpoint sends log dates as raw Date strings ("Tue Dec 01 2026
+ * 03:00:00 GMT-0500 (Eastern Standard Time)") — render a clean calendar
+ * date only ("Tue, Dec 1, 2026"). Prefer the joined shift's own
+ * year/month/day; an ISO day string is taken at face value; anything
+ * else is parsed and read in Eastern. */
+function fmtClockDate(r) {
+  const opts = { weekday: "short", month: "short", day: "numeric", year: "numeric" };
+  const s = punchShift(r);
+  if (s && s.year && s.month && s.day) {
+    const d = new Date(Number(s.year), MONTHS.indexOf(s.month), Number(s.day));
+    if (!isNaN(d)) return d.toLocaleDateString("en-US", opts);
+  }
+  const raw = String((r && r.date) || "").trim();
+  const isoDay = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoDay) {
+    const d = new Date(Number(isoDay[1]), Number(isoDay[2]) - 1, Number(isoDay[3]));
+    if (!isNaN(d)) return d.toLocaleDateString("en-US", opts);
+  }
+  const d = new Date(raw);
+  if (isNaN(d)) return "—";
+  return d.toLocaleDateString("en-US", Object.assign({ timeZone: PUNCH_FALLBACK_ZONE }, opts));
 }
 function locLink(loc) {
   if (!loc) return "—";
@@ -634,13 +684,13 @@ async function loadClocks(){
   try {
     const rows = await TowerSync.loadPendingClocks();
     document.getElementById("clkCount").textContent = rows.length ? "(" + rows.length + " waiting)" : "";
-    body.innerHTML = rows.length ? rows.map(r =>
-      `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${r.date}</td><td>${r.event}</td>` +
-      `<td>${fmtPunch(r.clockIn)}</td><td>${fmtPunch(r.clockOut)}</td>` +
+    body.innerHTML = rows.length ? rows.map(r => { const z = punchZone(r); return (
+      `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${fmtClockDate(r)}</td><td>${r.event}</td>` +
+      `<td>${fmtPunch(r.clockIn, z)}</td><td>${fmtPunch(r.clockOut, z)}</td>` +
       `<td>In: ${locLink(r.inLoc)}${r.inFence ? "<br>" + fenceBadge(r.inFence) : ""}<br>Out: ${locLink(r.outLoc)}${r.outFence ? "<br>" + fenceBadge(r.outFence) : ""}</td>` +
       `<td><input type="number" step="0.25" min="0" value="${r.hours}" id="clkHrs-${r.row}" style="width:84px"></td>` +
       `<td style="white-space:nowrap"><button class="small clk-approve" data-row="${r.row}">Approve</button> ` +
-      `<button class="small ghost clk-reject" data-row="${r.row}">Reject</button></td></tr>`).join("")
+      `<button class="small ghost clk-reject" data-row="${r.row}">Reject</button></td></tr>`); }).join("")
       : '<tr><td colspan="8" style="color:#b8b8b8">Nothing waiting — all caught up.</td></tr>';
   } catch(e) {
     body.innerHTML = '<tr><td colspan="8">Could not load the time clock: ' + e.message + '</td></tr>';
@@ -738,7 +788,7 @@ async function loadStaffView(){
     const monthHrs = shifts.filter(s => shiftDate(s).getMonth() === now.getMonth() && shiftDate(s).getFullYear() === now.getFullYear())
       .reduce((a, s) => a + (Number(s.hours) || 0), 0);
     const expRows = (data.expenses || []).map(r =>
-      `<tr><td>${r.date}</td><td>${r.event}</td><td>${money(r.amount)}</td><td>${r.reason}</td><td>${r.status}</td>` +
+      `<tr><td>${fmtClockDate(r)}</td><td>${r.event}</td><td>${money(r.amount)}</td><td>${r.reason}</td><td>${r.status}</td>` +
       `<td>${r.receipt ? '<a href="' + r.receipt + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("");
     const docRows = (data.documents || []).map(r =>
       `<tr><td>${r.docType}</td><td>${r.timestamp}</td><td>${r.note || ""}</td>` +

@@ -206,12 +206,13 @@ const TowerSync = {
 
 /* ---------- Shift time zones ----------
  * A shift's Start/End in Master Hours are the EVENT's local time, and the
- * shift carries its own IANA zone (col S). Staff see their local time
- * labeled ("8:30 AM – 4:30 PM PST"); the Tower (boss view) also shows the
- * Eastern equivalent so Bismark never has to do the math. */
+ * shift carries its own IANA zone (col S). Staff see plain local time —
+ * no zone label, ever. Boss views (Tower, Who We Owe) show the
+ * shift-local time WITH its zone abbreviation ("8:30 AM – 4:30 PM PST")
+ * and nothing else: Bismark, Dec 1 2026 — never append an Eastern
+ * equivalent in parentheses. */
 window.TZHelp = (() => {
   const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-  const ET = "America/New_York";
   function parseMins(str){
     const m = String(str || "").trim().match(/^(\d{1,2}):(\d{2})\s*([AP]M)?$/i);
     if (!m) return null;
@@ -231,9 +232,6 @@ window.TZHelp = (() => {
     const naive = Date.UTC(y, mo - 1, d, Math.floor(mins / 60), mins % 60);
     return new Date(naive - offsetMs(s.tz, new Date(naive)));
   }
-  function fmtIn(instant, zone){
-    return new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(instant);
-  }
   function abbr(s, mins, addDays){
     try {
       const parts = new Intl.DateTimeFormat("en-US", { timeZone: s.tz, timeZoneName: "short" }).formatToParts(instantFor(s, mins, addDays));
@@ -243,7 +241,8 @@ window.TZHelp = (() => {
   }
   function range(s, boss){
     // Staff never see time zones at all — just their local time, plain.
-    // Zone labels and the ET conversion are Bismark's tools, Tower only.
+    // The zone abbreviation is a boss-view tool (Tower / Who We Owe
+    // only), and it stands alone — no Eastern equivalent, ever.
     // A shift can be saved before its times are confirmed (Bismark,
     // Nov 30 2026): with both times blank it reads "Time TBD"
     // everywhere instead of a broken " – ".
@@ -254,13 +253,8 @@ window.TZHelp = (() => {
     if (!s.tz) return st + " – " + en;
     const sm = parseMins(st), em = parseMins(en);
     if (sm == null || em == null) return st + " – " + en;
-    const endAdd = em <= sm ? 1 : 0;
     const label = abbr(s, sm, 0);
-    let out = s.start + " – " + s.end + (label ? " " + label : "");
-    if (boss && s.tz !== ET) {
-      out += " (" + fmtIn(instantFor(s, sm, 0), ET) + " – " + fmtIn(instantFor(s, em, endAdd), ET) + " ET)";
-    }
-    return out;
+    return s.start + " – " + s.end + (label ? " " + label : "");
   }
   return { range };
 })();

@@ -675,3 +675,30 @@ Bismark's spec: on the live Webflow site, **when someone submits a form he autom
 - `node --check` PASS: forms.js; Code.gs (via a .js copy — node rejects the .gs extension itself, not the syntax). Code.gs 2056 → 2186 lines; both actions present and dispatched before the token check.
 - Page edits asserted programmatically: modal fake block found exactly once per page before replacement; forms.js tag count = 1 per page; zero fake submit handlers remain; step-nav markup untouched.
 - NOT done (parent's steps): the **Version 24 endpoint deploy** (compare-diff sitting), then a live round-trip: submit the careers form with a test resume → email arrives with attachment + file lands in the resumes folder; submit the contact modal → inquiry email arrives.
+
+## RELEASE v0.50.1 — Time Clock punches in the shift's zone; clean dates; boss time rule corrected (Dec 1, 2026)
+
+From Bismark's screenshot of the Tower's "⏰ Time Clock — To Review" panel: Paul Roberts' Dec 1 punch (shift TES-1796066576750, zone America/Los_Angeles, stamps In 2026-12-01T16:30:00Z / Out 2026-12-02T00:30:00Z) rendered IN "11:30 AM" / OUT "7:30 PM" — the *viewer's* Eastern zone — and the DATE cell showed the endpoint's raw Date string "Tue Dec 01 2026 03:00:00 GMT-0500 (Eastern Standard Time)".
+
+### Display rule (corrected by Bismark mid-task, supersedes the original brief)
+**Boss views show shift-local time with the zone abbreviation ONLY — never an Eastern equivalent in parentheses.** His words: "Need my time in parentheses — no. Leave it with PST CST etc." Staff/portal rendering is unchanged: plain local times, no zones, ever.
+
+### Fix 1 — Time Clock review renders punches in the shift's zone (tower.js, CLIENT-ONLY)
+- The `pendingClocks` payload already carried everything needed: each punch row has `shiftId` (and `clockIn`/`clockOut` ISO instants). **No endpoint change.** The Tower joins the punch to the loaded `SHIFTS` by `shiftId` and takes the shift's `tz` (Master Hours col S).
+- New helpers beside the panel: `punchShift(r)` (the join), `punchZone(r)` (the shift's zone, validated via Intl; falls back to America/New_York when the shift isn't in the loaded set or the zone is invalid), `fmtPunch(iso, zone)` (Intl format in the zone + `timeZoneName: "short"` abbreviation — the same convention TZHelp uses), `fmtClockDate(r)` (below).
+- `loadData()` now repaints the clock panel after the shifts land (`if (clkLoaded) loadClocks();`) — the panel can paint before SHIFTS arrives, and the repaint makes the zone join stick.
+- **Paul's row, before → after:** IN "11:30 AM" → **"8:30 AM PST"**; OUT "7:30 PM" → **"4:30 PM PST"**; DATE raw GMT string → **"Tue, Dec 1, 2026"**.
+
+### Fix 2 — Clean date cells (tower.js)
+- The endpoint sends log dates as `String(sheetDate)` — the raw "Tue Dec 01 2026 03:00:00 GMT-0500 (Eastern Standard Time)" form. `fmtClockDate(r)` renders "Tue, Dec 1, 2026": it prefers the joined shift's own year/month/day, takes an ISO day string (`YYYY-MM-DD`) at face value, and otherwise parses the string and reads it in Eastern. Unparseable → "—" (never the raw string).
+- Applied in the Time Clock panel, and — same raw `${r.date}` pattern, same helper — in the two expense lists that render expense-log dates: **Expenses to Review** and the **View As** expense history (expense rows carry `shiftId` too).
+
+### Fix 3 — Eastern parenthetical removed from TZHelp boss rendering (sync.js)
+- `TZHelp.range(s, true)` no longer appends "(… ET)": the `if (boss && s.tz !== ET)` block, the now-dead `fmtIn` helper, and the unused `ET` const are removed, and the header/inline comments now record the corrected rule. Boss ranges read "8:30 AM – 4:30 PM PST" everywhere TZHelp is used with the boss flag — the Tower's shift tables **and Who We Owe** (owed.js). The staff path (`boss=false`, used by the portal) is byte-for-byte the same behavior: plain local times.
+
+### Stamps
+- tower.js ?v=229 → **?v=230** (tower/index.html). sync.js ?v=224 → **?v=225** (tower/index.html, owed.html, preview.html, trackers.html, portal/index.html). CSS untouched.
+
+### Verification (local)
+- `node --check` PASS: tower.js, sync.js.
+- Functional test against the real files (Node, viewer zone set to America/New_York, then America/Chicago — identical output): TZHelp boss "8:30 AM – 4:30 PM PST", staff "8:30 AM – 4:30 PM"; punch IN "8:30 AM PST", OUT "4:30 PM PST"; date "Tue, Dec 1, 2026" via the shift join, via the raw GMT string, and via an ISO day string; missing shift → "11:30 AM EST" fallback; empty/bad stamps → "—".
