@@ -14,6 +14,7 @@ function addrLine(s){
     '" target="_blank" rel="noopener" style="color:var(--gold);font-size:.85rem">📍 ' + a + '</a>';
 }
 let loaded = false;
+let loadedFor = ""; // email whose data is on screen — an account switch must reload (BUG-016)
 
 async function loadMine() {
   const notice = document.getElementById("portalNotice");
@@ -21,6 +22,7 @@ async function loadMine() {
   try {
     const data = await TowerSync.loadMyShifts();
     loaded = true;
+    loadedFor = ((window.TowerAuth && window.TowerAuth.user && window.TowerAuth.user.email) || "").toLowerCase();
     if (data.approved === false) {
       notice.textContent = "Your account is pending approval. Bismark reviews every signup and designates each account as admin or staff — once he approves you, your shifts, hours, and owed pay appear here automatically. No approval, no access.";
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Pending approval — check back after Bismark approves your account.</td></tr>";
@@ -440,6 +442,11 @@ document.getElementById("resetForm").addEventListener("submit", async ev => {
 const ADMIN_EMAILS = ["bismark@traveleventstaffing.com"];
 window.towerOnAuth = function (user) {
   if (user && ADMIN_EMAILS.indexOf((user.email || "").toLowerCase()) >= 0) { location.replace("../tower/"); return; }
+  // BUG-016: the page loaded one staffer's data, then a DIFFERENT
+  // staffer signed in in the same tab — the header updated but the
+  // body kept the first person's shifts. A switch always reloads so
+  // nobody ever sees another staffer's page.
+  if (user && loadedFor && (user.email || "").toLowerCase() !== loadedFor) { location.reload(); return; }
   if (user && !loaded) loadMine();
 };
 

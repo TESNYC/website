@@ -919,3 +919,6 @@ All 874 media files the public pages reference were downloaded from Webflow's CD
 
 ## v0.62.0 — Cancel Shift button in the Tower (Dec 2, 2026; endpoint V33)
 Bismark's rule: when a tour cancels, one action ends the shift everywhere. Editing a shift in the Tower now shows a red "Cancel this shift" button. Two-tap confirm (same pattern as Mark paid): the first tap arms it and spells out that the staffer gets notified and the shift is erased; if the shift is marked OWED, a loud warning shows the amount before the second tap. On confirm, the endpoint's new admin-only `cancelShift` action deletes the Master Hours row — so it vanishes from the staffer's portal, Who's Working, the calendar feeds, and Who We Owe at once — and the Tower sends the staffer a "Your shift has been cancelled" notice (portal inbox + email/push if no app). Safety: the endpoint refuses to cancel a row with a Paid date — that's a pay record, not a schedule entry.
+
+## v0.62.1 — Portal account-switch fix (BUG-016, Dec 2, 2026)
+Signing in as a different staffer in a tab that already showed someone's portal page now reloads the page automatically — the header can never again show one person while the body shows another's shifts. Endpoint V33 (cancelShift) deployed the same morning, so v0.62.0's Cancel Shift is fully live.

@@ -96,3 +96,16 @@ app-less staff were silently never emailed from the composer path.
 (2) tower/tower.js setupBossCal_ — the boss calendar connect panel
 returned early on every load (dead feature, never noticed).
 Both fixed in v0.59.0 with the same typeof guard.
+
+## BUG-016 — Portal showed the previous staffer's page after an account switch (Dec 2, 2026)
+Bismark signed in as Lisa Evreinoff Linker in a tab where Paul Roberts'
+portal page had already loaded: the header updated to Lisa's email,
+but the body kept Paul's shifts, owed total, and name heading. Root
+cause: portal.js `towerOnAuth` only called `loadMine()` when
+`!loaded`, so an account switch after a successful load never
+re-fetched — while auth.js re-rendered the header with the new user.
+The endpoint was verified innocent: verify_ does a real
+accounts:lookup and myshifts filters by the token's own Staff Logins
+record. Fix (v0.62.1): portal.js tracks `loadedFor` (the email whose
+data is on screen); when a different staffer signs in, the page
+reloads itself, so nobody ever sees another staffer's page.
