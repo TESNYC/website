@@ -1556,6 +1556,123 @@ function doGet(e) {
   }
 }
 
+/* ===== Website forms (v0.50.0) =====================================
+ * The public site's two forms post here with NO Firebase token —
+ * they authenticate with the shared FORM_KEY instead, like botScrub.
+ * careerApply: a Careers page application. The resume file(s) are
+ * filed into the TESSA FILES "resumes" folder and the application is
+ * emailed to Bismark with the file(s) attached — the way the old
+ * Webflow form delivered it: automatically, the moment someone
+ * submits. contactSubmit: the site-wide "Tell Us About Your Next
+ * Event" inquiry, emailed to Bismark on submit. Both forms carry a
+ * honeypot field the page fills with a hidden "company_website"
+ * input: a non-empty honeypot means a bot — answer {ok:true} and
+ * write nothing, so the bot believes it succeeded. */
+var FORM_KEY = "tes-form-9d2kx7q4";
+var RESUMES_FOLDER_ID = "1Pm29XvM01iapNfGEyCl4TCaoYAoIpCzI";
+var FORM_FILE_TYPES = ["pdf", "doc", "docx", "jpg", "jpeg", "png"];
+var FORM_FILE_MAX = 5 * 1024 * 1024;
+
+function formFileBlob_(b64, mime, fileName, personName) {
+  // Validates one form-uploaded file; returns {blob, savedName} or
+  // throws. Saved name: "YYYY-MM-DD_<Person>_<original base>.<ext>"
+  // (script timezone), so the resumes folder sorts by day.
+  var raw = String(fileName || "");
+  var dot = raw.lastIndexOf(".");
+  var ext = dot >= 0 ? raw.slice(dot + 1).toLowerCase() : "";
+  if (FORM_FILE_TYPES.indexOf(ext) < 0) throw new Error("File type not allowed: " + (ext || "(none)") + " — PDF, Word, or an image only.");
+  var bytes = Utilities.base64Decode(String(b64 || ""));
+  if (!bytes.length) throw new Error("Empty file: " + raw);
+  if (bytes.length > FORM_FILE_MAX) throw new Error("File too large (5 MB max): " + raw);
+  var base = (dot >= 0 ? raw.slice(0, dot) : raw).replace(/[\\\/:*?"<>|]/g, " ").trim() || "file";
+  var who = String(personName || "Applicant").replace(/[\\\/:*?"<>|]/g, " ").trim() || "Applicant";
+  var saved = Utilities.formatDate(new Date(), sheetTz_(), "yyyy-MM-dd") + "_" + who + "_" + base + "." + ext;
+  return { blob: Utilities.newBlob(bytes, mime || "application/octet-stream", saved), savedName: saved };
+}
+
+function careerApply_(body) {
+  if (String(body.honeypot || "")) return { ok: true }; // bot trap: silent success, no writes
+  var f = body.fields || {};
+  function fv(k, cap) { return String(f[k] || "").slice(0, cap || 500).trim(); }
+  var fullName = fv("fullName", 200);
+  var email = fv("email", 200);
+  if (!fullName) return { error: "name required" };
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "valid email required" };
+  var position = fv("position", 200);
+  var folder = DriveApp.getFolderById(RESUMES_FOLDER_ID);
+  var attachments = [];
+  var savedNames = [];
+  if (body.fileB64) {
+    var one = formFileBlob_(body.fileB64, body.fileMime, body.fileName, fullName);
+    folder.createFile(one.blob);
+    attachments.push(one.blob);
+    savedNames.push(one.savedName);
+  }
+  if (body.file2B64) {
+    var two = formFileBlob_(body.file2B64, body.file2Mime, body.file2Name, fullName);
+    folder.createFile(two.blob);
+    attachments.push(two.blob);
+    savedNames.push(two.savedName);
+  }
+  function line(label, val) { return label + ": " + (val || "—"); }
+  var lines = [
+    "New application from the Careers page of traveleventstaffing.com:",
+    "",
+    line("Full Name", fullName),
+    line("Email", email),
+    line("Phone", fv("phone", 200)),
+    line("Position", position),
+    line("Years of Experience", fv("years", 200)),
+    line("City", fv("city", 200)),
+    line("State", fv("state", 200)),
+    line("ZIP", fv("zip", 50)),
+    line("Willingness to Travel", fv("willingness", 200)),
+    line("Travel Note", fv("travelNote", 2000)),
+    line("Additional Information", fv("additional", 5000)),
+    line("File(s) filed to TESSA FILES > resumes", savedNames.length ? savedNames.join(", ") : "none attached"),
+    "",
+    "Submitted: " + Utilities.formatDate(new Date(), sheetTz_(), "MMM d, yyyy 'at' h:mm a z")
+  ];
+  MailApp.sendEmail(ADMIN_EMAILS[0],
+    "New Careers application — " + fullName + " (" + (position || "no position picked") + ")",
+    lines.join("\n"),
+    { attachments: attachments, name: "Travel Event Staffing" });
+  return { ok: true };
+}
+
+function contactSubmit_(body) {
+  if (String(body.honeypot || "")) return { ok: true }; // bot trap: silent success, no writes
+  var f = body.fields || {};
+  function fv(k, cap) { return String(f[k] || "").slice(0, cap || 500).trim(); }
+  var clientName = fv("clientName", 200);
+  var email = fv("email", 200);
+  if (!clientName) return { error: "name required" };
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "valid email required" };
+  var services = [];
+  if (Object.prototype.toString.call(f.services) === "[object Array]") {
+    for (var i = 0; i < f.services.length; i++) services.push(String(f.services[i]).slice(0, 100));
+  }
+  function line(label, val) { return label + ": " + (val || "—"); }
+  var lines = [
+    "New inquiry from the website contact form (traveleventstaffing.com):",
+    "",
+    line("Client Name", clientName),
+    line("Email", email),
+    line("Phone", fv("phone", 200)),
+    line("Event Date(s)", fv("eventDates", 200)),
+    line("Event Location", fv("eventLocation", 200)),
+    line("Services Needed", services.join(", ")),
+    line("Additional Notes", fv("notes", 2000)),
+    "",
+    "Submitted: " + Utilities.formatDate(new Date(), sheetTz_(), "MMM d, yyyy 'at' h:mm a z")
+  ];
+  MailApp.sendEmail(ADMIN_EMAILS[0],
+    "New inquiry from the website — " + clientName,
+    lines.join("\n"),
+    { name: "Travel Event Staffing" });
+  return { ok: true };
+}
+
 function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents);
@@ -1565,6 +1682,19 @@ function doPost(e) {
     if (body.action === "botScrub") {
       if (String(body.key || "") !== BOT_KEY) return json_({ error: "unauthorized" });
       return json_(coordScrub_(body.event, body.name, body.pobTime));
+    }
+    // The public website's forms (v0.50.0) carry no Firebase token
+    // either — they authenticate with the shared FORM_KEY instead.
+    // careerApply files the resume(s) into Drive and emails the
+    // application; contactSubmit emails the inquiry. Both land in
+    // Bismark's inbox automatically on submit.
+    if (body.action === "careerApply") {
+      if (String(body.key || "") !== FORM_KEY) return json_({ error: "unauthorized" });
+      return json_(careerApply_(body));
+    }
+    if (body.action === "contactSubmit") {
+      if (String(body.key || "") !== FORM_KEY) return json_({ error: "unauthorized" });
+      return json_(contactSubmit_(body));
     }
     var email = verify_(body.token);
     if (!email) return json_({ error: "unauthorized", detail: VERIFY_DEBUG });

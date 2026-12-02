@@ -645,3 +645,33 @@ Bismark's rule for offers (Dec 1): **core staff get first shot at every open job
 ### Verification (local)
 - `node --check` PASS: tower.js, messaging.js, Code.gs (checked via a .js copy — node rejects the .gs extension itself, not the syntax).
 - NOT done (parent's steps, unchanged from v0.48.0): **publish firestore.rules** before offers are used; the bundled endpoint deploy (which makes Core flags readable); a live round-trip test of a core-first offer (flag 2+ staff core → core round → blast → assign).
+
+## RELEASE v0.50.0 — Working website forms: careers + contact (Dec 1, 2026)
+
+Bismark's spec: on the live Webflow site, **when someone submits a form he automatically gets the submission — and for careers, the file — with no outside service.** The clone's two forms only *looked* like they submitted (local fake handlers showed the success block and sent nothing). v0.50.0 makes both real, through the existing Apps Script endpoint — no Formspree/FormSubmit, no subscription.
+
+### Endpoint (apps-script/Code.gs, +130 lines)
+- **Two new PRE-AUTH actions**, dispatched in `doPost` immediately after `botScrub`, before the Firebase token check, gated exactly the same way by a new const **`FORM_KEY = "tes-form-9d2kx7q4"`** (wrong key → `{error:"unauthorized"}`).
+- **`careerApply`** — body `{key, honeypot, fields:{fullName,email,phone,city,state,zip,position,years,willingness,travelNote,additional}, fileName/fileMime/fileB64, file2Name/file2Mime/file2B64}`. Honeypot non-empty → `{ok:true}` with **no writes** (bot trap). Full name + valid email required. Each file: extension allowlist (pdf/doc/docx/jpg/jpeg/png), decoded size ≤ 5 MB; saved into the TESSA FILES **"resumes" folder (id 1Pm29XvM01iapNfGEyCl4TCaoYAoIpCzI)** as `YYYY-MM-DD_<Full Name>_<original base>.<ext>` (script timezone). Then `MailApp.sendEmail` to Bismark — subject `New Careers application — <name> (<position>)`, body listing every field, the file blob(s) attached, sent as "Travel Event Staffing".
+- **`contactSubmit`** — body `{key, honeypot, fields:{clientName,email,phone,eventDates,eventLocation,services[],notes}}`. Same key/honeypot/required rules. Emails Bismark — subject `New inquiry from the website — <clientName>`, body listing every field with services joined.
+- ⚠️ **NOT live until the endpoint is deployed**: this Code.gs change needs the compare-diff browser deploy to **Apps Script Version 24** (same sitting pattern as V21–V23). Until then the live endpoint (Version 23) answers these actions with an error and both forms show their error block — the honest failure state.
+
+### Client (new shared file: forms.js at site root, ?v=1)
+- Binds submit handlers for **#wf-form-Careers-Application** (careers.html) and **#wf-form-Multi-form-23-Home-1** (the contact modal, present on all 7 pages). POSTs JSON as text/plain to the exec URL (the portal's proven pattern), files read via FileReader → base64 (the portal's expense-receipt pattern).
+- **Honeypot:** injects a visually-hidden `company_website` input into both forms at bind time; its value rides as `honeypot`.
+- **UX identical:** success → the form hides and its own `.w-form-done` block shows (same as the old fake handlers, scoped per-form via `closest('.w-form')`); failure → the form's own `.w-form-fail` block (both forms have one). Submit buttons get their `data-wait` label while sending. **Multi-step navigation is untouched** — forms.js owns only the final submit event; the inline step-nav IIFE keeps its next/back handlers.
+- **Fake handlers removed:** the careers page's dedicated fake-submit `<script>` block is deleted, and the modal fake submit listener inside the shared multistep IIFE is removed on all 7 pages (replaced by a pointer comment).
+
+### ⚠️ Finding — the careers form has NO file inputs (premise correction)
+- The build brief assumed two `<input type="file">` elements in the careers form; **there are none** — the earlier count of 2 was CSS (`input[type="file"]:focus-visible` in the pages' style blocks). On live, the resume never travels through the form: the form's "Upload Resume, CV, or Portfolio (Powered by Google Forms)" button is a **link to a Google Form** (forms.gle), and a reminder tells applicants to upload there *before* submitting.
+- **forms.js bridges this without any visual change:** the button keeps its exact look, but clicking it now opens a real file picker (a hidden input injected at bind time); the chosen file's name replaces the button label, and the file rides with the application (endpoint `file*` fields) into the resumes folder + Bismark's inbox. If real file inputs are ever added to the form, forms.js uses them instead (DOM order: first = resume, second = extra file).
+- **Careers field mapping (verified against careers.html):** Full-Name→fullName, Email→email, Phone-Number→phone (**no phone input exists in the careers form** — the value simply arrives empty and the email shows "—"), City, State, ZIP, Position (select: Event Staff / Tour Guide), Years-of-Experience→years, **Willingess-to-Travel** (the page's own misspelled name) →willingness, Willingness-to-Travel-Explanation→travelNote, Additional-information→additional. The endpoint's `phone` line also future-proofs a phone input if one is added.
+- **Contact field mapping (verified against the modal markup):** Client-Name→clientName, Client-Email→email, Client-Phone-Number→phone, Event-Dates→eventDates, Event-Location→eventLocation, the six service checkboxes (Event Staffing / Event Management / Hotel Sourcing / Transportation Services / Event Supply Rentals / Event Security, via their `data-name` labels)→services[], Special-Requests-Additional-Notes→notes.
+
+### Stamps / pages
+- All 7 public pages (index, services, about, events, gallery, testimonials, careers) gain `<script src="forms.js?v=1"></script>` before `</body>`. No visual changes anywhere. No other stamps move (public pages carry no versioned shared JS besides this).
+
+### Verification (local)
+- `node --check` PASS: forms.js; Code.gs (via a .js copy — node rejects the .gs extension itself, not the syntax). Code.gs 2056 → 2186 lines; both actions present and dispatched before the token check.
+- Page edits asserted programmatically: modal fake block found exactly once per page before replacement; forms.js tag count = 1 per page; zero fake submit handlers remain; step-nav markup untouched.
+- NOT done (parent's steps): the **Version 24 endpoint deploy** (compare-diff sitting), then a live round-trip: submit the careers form with a test resume → email arrives with attachment + file lands in the resumes folder; submit the contact modal → inquiry email arrives.

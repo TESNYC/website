@@ -1519,12 +1519,8 @@ document.querySelectorAll('a[href="#"]').forEach(function(a){
     });
   });
   show(0);
-  form.addEventListener('submit', function(e){
-    e.preventDefault();
-    form.style.display = 'none';
-    var done = document.querySelector('.w-form-done');
-    if (done) done.style.display = 'block';
-  });
+  /* The submit itself is handled by forms.js (v0.50.0): it posts to
+   * the sync endpoint and shows the same success block on success. */
 })();
 /* Logo marquee: seamless loop built from live's two lists (22 items, live order) */
 (function(){
@@ -1641,5 +1637,6 @@ document.addEventListener('keydown', function(e){
   arm('.hero-video-embed.mobile', '.hero-background-video.mobile', '(max-width: 479px)');
 })();
 </script>
+<script src="forms.js?v=1"></script>
 </body>
 </html>
