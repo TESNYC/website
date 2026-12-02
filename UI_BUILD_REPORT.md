@@ -925,3 +925,10 @@ Signing in as a different staffer in a tab that already showed someone's portal 
 
 ## v0.63.0 — Flight tracking F1: endpoint bot action (Dec 2, 2026)
 Endpoint V34 adds `botFlight` (BOT_KEY-gated, same key as botScrub): Muse's FlightAware watcher names a Coordination row by number; after a flight+greeter sanity check it can stamp "Landed" (never over a human status), email the greeter (Staff Logins lookup by name), and text Bismark via the existing boss-SMS path. Every action is written to a new "Flight Log" tab in the Coordination spreadsheet — including client flight messages, which are generated and HELD there, never sent, until the Twilio campaign scope is sorted. The watcher itself runs as a 15-minute scheduled job on Muse's side (FlightAware managed connector; no key, no scraping, no subscription).
+
+## v0.63.x — Tower compact cards + pop-ups (Dec 2, 2026)
+- v0.63.0: panels rest as short cards on desktop (≥1024px); click opens the full panel in a pop-up (node moves into #panelModal, close returns it). Onboarding Packets moved into the top row; row grid 4-across. Mobile/app unchanged. Hooks: editShift, View As preview, re-offer.
+- v0.63.1–0.63.2: card grid sizing — one ratio module (~1/4 of a 12in screen, minmax 260px) across all rows.
+- v0.63.3: pop-up close hardened (hide-first + Done button + delegated close).
+- v0.63.4: two card sizes — SMALL (132px): Job Weather, Onboarding Packets, Create/Edit Shift, Job Offers. LARGE (186px): all others.
+- v0.63.5: ROOT-CAUSE fix for pop-ups not closing — the modal markup sat AFTER the script tags, so tower.js ran before #panelModal existed and the close handlers never attached. Markup moved above the scripts (right after </main>).
