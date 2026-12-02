@@ -64,6 +64,7 @@ var SHEET_ID = "1Fbr7E1tPAG6LGBaztDwziTcZ_g9CFtbwAlnQdvI9AKo";
 var FIREBASE_PROJECT = "command-tower-72fbf";
 var FIREBASE_API_KEY = "AIzaSyDkQXokcJGmqQgs6i9gW6aHvPmIBsUZwv8";
 var ADMIN_EMAILS = ["bismark@traveleventstaffing.com"];
+var OWNER_EMAIL_ = "bismark@traveleventstaffing.com";
 var VERIFY_DEBUG = "";
 var YELLOW = "#fff2cc";
 var GREEN = "#d9ead3";
@@ -891,7 +892,14 @@ function intakeSeenSheet_() {
 function checkDocumentReplies_() {
   var label = GmailApp.getUserLabelByName("TessaFiled") || GmailApp.createLabel("TessaFiled");
   var DOC_EXTS = [".pdf", ".jpg", ".jpeg", ".png", ".heic", ".doc", ".docx"];
-  var owner = gmailAddr_(Session.getEffectiveUser().getEmail());
+  // NEVER Session.getEffectiveUser() here: in the time-driven
+  // trigger context that call throws (the project has no
+  // userinfo.email scope), which killed the intake before it
+  // started on every run — BUG-007, found Dec 1 2026 in test 5
+  // (execution logs: "checkDocumentReplies_: You do not have
+  // permission to call Session.getEffectiveUser"). The packet
+  // sender is always the owner's own address, so it is a constant.
+  var owner = OWNER_EMAIL_;
 
   // Load the dedupe ledger; prune rows older than 60 days (the
   // search window) while we're here.
@@ -944,6 +952,7 @@ function checkDocumentReplies_() {
     if (!rec) continue; // no staffer identified — leave the thread untouched
 
     var filedInThread = false;
+    var filedTypes = [];
     for (var m = 0; m < messages.length; m++) {
       var msg = messages[m];
       var msgId = msg.getId();
@@ -974,6 +983,7 @@ function checkDocumentReplies_() {
         var filed = staffDocsPendingFolder_(rec.last, rec.first).createFile(blob);
         var note = (dType === "Other") ? "Via email reply — type to confirm" : "Via email reply";
         docLog_().appendRow([new Date(), recEmail, rec.last, rec.first, dType, docName, filed.getUrl(), note, "Pending", filed.getId()]);
+        if (filedTypes.indexOf(dType) < 0) filedTypes.push(dType);
         filedHere++;
       }
       if (filedHere) {
@@ -984,8 +994,38 @@ function checkDocumentReplies_() {
       }
     }
     if (filedInThread) thread.addLabel(label); // tidiness only — never a gate
+    // "Documents received" acknowledgment (Bismark, Dec 1 2026):
+    // the moment a staffer's documents file into the approval
+    // queue, they get ONE email listing what arrived. Sent only
+    // when something new was actually filed in this run.
+    if (filedInThread && filedTypes.length && recEmail) {
+      try {
+        var ackList = filedTypes.map(function (x) { return "• " + x; }).join("\n");
+        MailApp.sendEmail(recEmail, "Documents received — Travel Event Staffing",
+          "Hi " + (rec.first || "there") + ",\n\n" +
+          "Thank you — we've received your documents:\n\n" + ackList + "\n\n" +
+          "We'll review them shortly. If anything needs another look, we'll post a note in your staff portal — no need to reply to this email.\n\n" +
+          "Travel Event Staffing");
+      } catch (e) { Logger.log("doc ack email: " + (e && e.message || e)); }
+    }
   }
   SpreadsheetApp.flush();
+}
+
+/* Run ONCE from the Apps Script editor to put the document intake
+ * on its own 1-minute timer (v0.55.0, Bismark Dec 1 2026: the
+ * 5-minute ride was too slow — documents should reach the Tower
+ * in well under a minute from the staffer's email). The 5-minute
+ * onboarding ride keeps its own intake call as a backstop; the
+ * Intake Seen ledger makes double-runs harmless. */
+function runIntakeNow_() {
+  try { checkDocumentReplies_(); } catch (e) { Logger.log("checkDocumentReplies_: " + (e && e.message || e)); }
+}
+function createIntakeTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "runIntakeNow_") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("runIntakeNow_").timeBased().everyMinutes(1).create();
 }
 
 /* ---------- Money trackers: Vendor Pay + Invoices Due ----------
