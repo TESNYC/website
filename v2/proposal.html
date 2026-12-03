@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Request a Proposal — Travel Event Staffing</title>
+<meta name="description" content="Tell us about your program — dates, location, attendance, services — and TES will return a staffed, costed operations plan. Agencies and DMCs: ask about partnering.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="v2.css">
+</head>
+<body>
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="index.html"><img src="../assets/logo.svg" alt="Travel Event Staffing">TRAVEL EVENT STAFFING</a>
+    <nav>
+      <a href="work.html">Our Work</a>
+      <a href="capabilities.html">Capabilities</a>
+      <a href="destinations.html">Destinations</a>
+      <a href="proposal.html">Request a Proposal</a>
+      <a class="btn btn-gold" href="proposal.html#partner">Partner With Us</a>
+    </nav>
+  </div>
+</header>
+
+<section style="padding-bottom:8px">
+  <div class="wrap">
+    <p class="kicker">Request a Proposal</p>
+    <h1>Tell us about the program</h1>
+    <p class="lede">Dates, location, attendance, and what you need run. We reply with a staffed, costed operations plan — usually within one business day.</p>
+  </div>
+</section>
+
+<section style="padding-top:8px" id="partner">
+  <div class="wrap">
+    <div class="card" style="margin-bottom:8px">
+      <h3>Agencies, DMCs &amp; program operators</h3>
+      <p>You own the client relationship; we run the ground — staffing, transportation, and on-site execution under your brand, in 13 markets. Use the same form below and choose “Operational partner” as the inquiry type.</p>
+    </div>
+
+    <form class="rfp" id="rfpForm" novalidate>
+      <div>
+        <label for="f-type">Inquiry type</label>
+        <select id="f-type" name="type">
+          <option value="Client program">Client program — we are running an event</option>
+          <option value="Operational partner">Operational partner — agency / DMC / program operator</option>
+          <option value="Capabilities statement">Send me the capabilities statement</option>
+        </select>
+      </div>
+      <div>
+        <label for="f-company">Company / organization</label>
+        <input id="f-company" name="company" type="text" autocomplete="organization">
+      </div>
+      <div>
+        <label for="f-name">Your name *</label>
+        <input id="f-name" name="name" type="text" autocomplete="name" required>
+      </div>
+      <div>
+        <label for="f-email">Work email *</label>
+        <input id="f-email" name="email" type="email" autocomplete="email" required>
+      </div>
+      <div>
+        <label for="f-phone">Phone</label>
+        <input id="f-phone" name="phone" type="tel" autocomplete="tel">
+      </div>
+      <div>
+        <label for="f-location">Event location(s)</label>
+        <input id="f-location" name="location" type="text" placeholder="City, venue if known">
+      </div>
+      <div>
+        <label for="f-dates">Event dates</label>
+        <input id="f-dates" name="dates" type="text" placeholder="e.g. March 12–15, 2027">
+      </div>
+      <div>
+        <label for="f-attendance">Expected attendance</label>
+        <input id="f-attendance" name="attendance" type="text" placeholder="e.g. 300 guests">
+      </div>
+      <div class="full">
+        <label>Services needed</label>
+        <div class="checks">
+          <label><input type="checkbox" name="svc" value="Event Staffing & Guest Services"> Event Staffing &amp; Guest Services</label>
+          <label><input type="checkbox" name="svc" value="Venue, Hotel & Program Sourcing"> Venue, Hotel &amp; Program Sourcing</label>
+          <label><input type="checkbox" name="svc" value="Logistics & Transportation"> Logistics &amp; Transportation</label>
+          <label><input type="checkbox" name="svc" value="Tours & Local Experiences"> Tours &amp; Local Experiences</label>
+          <label><input type="checkbox" name="svc" value="Hospitality Operations"> Hospitality Operations</label>
+          <label><input type="checkbox" name="svc" value="Program Management"> Program Management</label>
+        </div>
+      </div>
+      <div class="full">
+        <label for="f-staffing">Staffing requirements</label>
+        <textarea id="f-staffing" name="staffing" rows="3" placeholder="Roles, headcount, languages, certifications — whatever you know so far"></textarea>
+      </div>
+      <div class="full">
+        <label for="f-notes">Anything else we should know</label>
+        <textarea id="f-notes" name="notes" rows="4"></textarea>
+      </div>
+      <input type="text" name="company_website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+      <div class="full">
+        <button class="btn btn-gold" type="submit" id="rfpBtn">Send Request</button>
+        <p class="form-note" style="margin-top:12px">Your request goes straight to our operations team. No mailing lists, no reselling your details.</p>
+      </div>
+    </form>
+
+    <div class="done-box" id="rfpDone">
+      <h3>Request received — thank you.</h3>
+      <p style="color:var(--muted);margin:0">Our operations team has it and will reply to your email, usually within one business day. If your program is time-sensitive, call us at <a href="tel:+15512506668">+1 (551) 250-6668</a>.</p>
+    </div>
+    <div class="fail-box" id="rfpFail">
+      Something went wrong sending that. Please try again, or email us directly at <a href="mailto:sales@traveleventstaffing.com">sales@traveleventstaffing.com</a>.
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h4>Travel Event Staffing</h4>
+        <p>Event Logistics &amp; Management — people, logistics, coordination, execution.</p>
+      </div>
+      <div>
+        <h4>Explore</h4>
+        <p><a href="work.html">Our Work</a><br><a href="capabilities.html">Capabilities</a><br><a href="destinations.html">Destinations</a><br><a href="proposal.html">Request a Proposal</a></p>
+      </div>
+      <div>
+        <h4>Contact</h4>
+        <p><a href="mailto:sales@traveleventstaffing.com">sales@traveleventstaffing.com</a><br><a href="tel:+15512506668">+1 (551) 250-6668</a></p>
+      </div>
+    </div>
+    <div class="fine">
+      <span>© 2023 Travel Event Staffing. All rights reserved.</span>
+      <span><a href="../privacy.html">Privacy</a> · <a href="../terms.html">Terms</a></span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var ENDPOINT = "https://script.google.com/macros/s/AKfycbwF6vA8NZbtkh2DX2OG77QMvk814-ayzmnmkvetkClBnZeRjFyYwCCpRNgYVfexO2igfQ/exec";
+  var FORM_KEY = "tes-form-9d2kx7q4";
+  var form = document.getElementById("rfpForm");
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var v = function (id) { var el = document.getElementById(id); return el ? String(el.value || "").trim() : ""; };
+    if (!v("f-name") || !v("f-email")) { document.getElementById("rfpFail").style.display = "block"; return; }
+    var services = [];
+    Array.prototype.forEach.call(form.querySelectorAll('input[name="svc"]:checked'), function (cb) { services.push(cb.value); });
+    var notes = [];
+    notes.push("Inquiry type: " + v("f-type"));
+    if (v("f-company")) notes.push("Company: " + v("f-company"));
+    if (v("f-attendance")) notes.push("Expected attendance: " + v("f-attendance"));
+    if (v("f-staffing")) notes.push("Staffing requirements: " + v("f-staffing"));
+    if (v("f-notes")) notes.push(v("f-notes"));
+    var btn = document.getElementById("rfpBtn");
+    btn.disabled = true; btn.textContent = "Sending…";
+    fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({
+        action: "contactSubmit",
+        key: FORM_KEY,
+        honeypot: form.querySelector('[name="company_website"]').value,
+        fields: {
+          clientName: v("f-name"),
+          email: v("f-email"),
+          phone: v("f-phone"),
+          eventDates: v("f-dates"),
+          eventLocation: v("f-location"),
+          services: services,
+          notes: notes.join("\n")
+        }
+      })
+    }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || d.error) throw new Error("send failed");
+        form.style.display = "none";
+        document.getElementById("rfpDone").style.display = "block";
+      })
+      .catch(function () {
+        btn.disabled = false; btn.textContent = "Send Request";
+        document.getElementById("rfpFail").style.display = "block";
+      });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+/* TES V2 — Event Logistics & Management. Black / gold. Separate from the parked site. */
+:root{
+  --black:#0a0a0a; --coal:#121212; --panel:#171717; --line:#2a2a2a;
+  --gold:#c8a951; --gold-light:#f7d57b; --gold-dark:#a08740;
+  --text:#f2f2f2; --muted:#b8b8b8; --dim:#8a8a8a;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--black);color:var(--text);font-family:"Plus Jakarta Sans",Arial,sans-serif;font-size:16px;line-height:1.6}
+a{color:var(--gold);text-decoration:none}
+a:hover{color:var(--gold-light)}
+img{max-width:100%;display:block}
+.wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+h1,h2,h3{line-height:1.15;margin:0 0 16px;font-weight:800;letter-spacing:-.01em}
+h1{font-size:clamp(2.4rem,5.5vw,4.2rem)}
+h2{font-size:clamp(1.8rem,3.6vw,2.7rem)}
+h3{font-size:1.25rem}
+.kicker{color:var(--gold);text-transform:uppercase;letter-spacing:.22em;font-size:.78rem;font-weight:700;margin:0 0 14px}
+.lede{font-size:1.15rem;color:var(--muted);max-width:46rem}
+section{padding:84px 0}
+.alt{background:var(--coal)}
+.btn{display:inline-block;padding:14px 28px;border-radius:999px;font-weight:700;font-size:.98rem;border:1px solid var(--gold);transition:.2s}
+.btn-gold{background:var(--gold);color:#0a0a0a}
+.btn-gold:hover{background:var(--gold-light);color:#0a0a0a}
+.btn-ghost{background:transparent;color:var(--text)}
+.btn-ghost:hover{border-color:var(--gold-light);color:var(--gold-light)}
+/* header */
+header{position:sticky;top:0;z-index:50;background:rgba(10,10,10,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;gap:28px;padding:14px 0}
+.nav .brand{display:flex;align-items:center;gap:12px;color:var(--text);font-weight:800;letter-spacing:.04em}
+.nav .brand img{height:40px;width:auto}
+.nav nav{margin-left:auto;display:flex;gap:26px;align-items:center;flex-wrap:wrap}
+.nav nav a{color:var(--text);font-size:.95rem;font-weight:600}
+.nav nav a:hover{color:var(--gold-light)}
+.nav .btn{padding:10px 20px}
+/* hero */
+.hero{position:relative;padding:120px 0 100px;background-size:cover;background-position:center}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,5,5,.93) 30%,rgba(5,5,5,.55))}
+.hero .wrap{position:relative}
+.hero p.lede{color:#d8d8d8}
+.hero .cta{margin-top:34px;display:flex;gap:16px;flex-wrap:wrap}
+/* stats */
+.stats{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--coal)}
+.stats .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;padding-top:34px;padding-bottom:34px}
+.stat .num{font-size:2.3rem;font-weight:800;color:var(--gold);line-height:1}
+.stat .lbl{color:var(--muted);font-size:.92rem;margin-top:6px}
+/* logo wall */
+.logos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:36px}
+.logo{border:1px solid var(--line);border-radius:12px;padding:22px 10px;text-align:center;font-weight:800;letter-spacing:.06em;color:#d9d9d9;background:var(--panel)}
+/* cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px;margin-top:40px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:30px}
+.card h3{color:var(--gold-light)}
+.card p{color:var(--muted);margin:0 0 12px}
+.card .nums{display:flex;gap:22px;flex-wrap:wrap;margin-top:14px}
+.card .nums div b{display:block;font-size:1.35rem;color:var(--gold)}
+.card .nums div span{font-size:.82rem;color:var(--dim)}
+.card a.more{font-weight:700}
+/* case study */
+.case{border-top:1px solid var(--line);padding:56px 0}
+.case:first-of-type{border-top:none}
+.case .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:26px;margin-top:22px}
+.case .cols h4{color:var(--gold);text-transform:uppercase;letter-spacing:.14em;font-size:.8rem;margin:0 0 8px}
+.case .cols p{color:var(--muted);margin:0}
+.case .band{display:flex;gap:30px;flex-wrap:wrap;margin-top:26px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 26px}
+.case .band div b{display:block;font-size:1.5rem;color:var(--gold)}
+.case .band div span{font-size:.85rem;color:var(--dim)}
+/* destinations */
+.dests{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px;margin-top:36px}
+.dest{border:1px solid var(--line);border-radius:14px;padding:24px;background:var(--panel)}
+.dest h3{margin-bottom:6px}
+.dest p{color:var(--muted);margin:0;font-size:.95rem}
+/* form */
+form.rfp{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:34px}
+form.rfp .full{grid-column:1/-1}
+label{display:block;font-size:.85rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+input,select,textarea{width:100%;background:#0d0d0d;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:13px 14px;font:inherit;font-size:.98rem}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--gold-dark);border-color:var(--gold)}
+.checks{display:flex;flex-wrap:wrap;gap:10px}
+.checks label{display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:.95rem;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:9px 16px;cursor:pointer;margin:0}
+.checks input{width:auto}
+.form-note{color:var(--dim);font-size:.9rem}
+.done-box{display:none;background:var(--panel);border:1px solid var(--gold-dark);border-radius:14px;padding:28px;margin-top:30px}
+.fail-box{display:none;background:#2a1212;border:1px solid #7a2d2d;border-radius:14px;padding:20px;margin-top:20px;color:#f0c9c9}
+/* footer */
+footer{border-top:1px solid var(--line);background:#070707;padding:54px 0 34px;color:var(--muted)}
+footer .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:30px}
+footer h4{color:var(--text);margin:0 0 12px;font-size:1rem}
+footer a{color:var(--muted)}
+footer a:hover{color:var(--gold-light)}
+footer .fine{margin-top:36px;font-size:.85rem;color:var(--dim);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media (max-width:640px){ form.rfp{grid-template-columns:1fr} section{padding:60px 0} .nav nav{gap:16px} }
