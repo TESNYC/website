@@ -57,12 +57,11 @@ window.TessaBusy = window.TessaBusy || (() => {
       st.id = "tessa-busy-style";
       st.textContent =
         "#tessa-busy{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);" +
-        "z-index:999999;pointer-events:none;display:flex;align-items:center;gap:8px;" +
-        "background:rgba(10,10,10,.93);border:1px solid #d6a03c;border-radius:999px;" +
-        "padding:6px 16px 6px 8px;color:#f7d57b;font:600 14px/1.2 system-ui,-apple-system,'Segoe UI',sans-serif;" +
-        "letter-spacing:.02em;box-shadow:0 4px 18px rgba(0,0,0,.45);opacity:0;transition:opacity .18s ease}" +
+        "z-index:999999;pointer-events:none;display:flex;align-items:center;justify-content:center;" +
+        "background:rgba(10,10,10,.93);border:1px solid #d6a03c;border-radius:50%;" +
+        "padding:12px;box-shadow:0 4px 18px rgba(0,0,0,.45);opacity:0;transition:opacity .18s ease}" +
         "#tessa-busy.tessa-busy-on{opacity:1;transform:translate(-50%,-50%)}" +
-        "#tessa-busy img{width:26px;height:26px;display:block;animation:tessa-busy-spin 1.1s linear infinite}" +
+        "#tessa-busy img{width:72px;height:72px;display:block;animation:tessa-busy-spin 1.1s linear infinite}" +
         "@keyframes tessa-busy-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}";
       (document.head || document.documentElement).appendChild(st);
     }
@@ -71,12 +70,11 @@ window.TessaBusy = window.TessaBusy || (() => {
       el = document.createElement("div");
       el.id = "tessa-busy";
       el.setAttribute("role", "status");
-      el.setAttribute("aria-live", "polite");
+      el.setAttribute("aria-label", "Working");
       const img = document.createElement("img");
       img.src = logoUrl();
       img.alt = "";
       el.appendChild(img);
-      el.appendChild(document.createTextNode("Working\u2026"));
     }
     if (document.body) document.body.appendChild(el);
     else document.addEventListener("DOMContentLoaded", () => { if (el && !el.isConnected) document.body.appendChild(el); });
