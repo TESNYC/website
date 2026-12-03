@@ -61,7 +61,8 @@ window.TessaBusy = window.TessaBusy || (() => {
         "background:rgba(10,10,10,.93);border:1px solid #d6a03c;border-radius:50%;" +
         "padding:12px;box-shadow:0 4px 18px rgba(0,0,0,.45);opacity:0;transition:opacity .18s ease}" +
         "#tessa-busy.tessa-busy-on{opacity:1;transform:translate(-50%,-50%)}" +
-        "#tessa-busy img{width:72px;height:72px;display:block;animation:tessa-busy-spin 1.1s linear infinite}" +
+        "#tessa-busy img{width:104px;height:104px;display:block;border-radius:50%}" +
+        "#tessa-busy::after{content:'';position:absolute;inset:-9px;border-radius:50%;border:3px solid rgba(214,160,60,.22);border-top-color:#f7d57b;animation:tessa-busy-spin .9s linear infinite}" +
         "@keyframes tessa-busy-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}";
       (document.head || document.documentElement).appendChild(st);
     }
