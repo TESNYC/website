@@ -725,7 +725,7 @@ function layoutResizeStart_(ev){
     if (u.classList.contains("panel") && u.id && u.id !== "p-working" && u.id !== "vaPanel") {
       const g = document.createElement("div");
       g.className = "layout-resize";
-      g.textContent = "⤢ PULL TO RESIZE";
+      g.title = "Pull to resize";
       u.appendChild(g);
       g.addEventListener("pointerdown", layoutResizeStart_);
     }
