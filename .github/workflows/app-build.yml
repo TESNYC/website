@@ -212,7 +212,7 @@ jobs:
         run: |
           mkdir -p ~/.appstoreconnect/private_keys
           printf '%s' "$ASC_API_KEY_P8" | tr -d '\r' | grep -v 'PRIVATE KEY' | awk 'NF' > "$RUNNER_TEMP/key-body.txt"
-          { echo '-----BEGIN PRIVATE KEY-----'; cat "$RUNNER_TEMP/key-body.txt"; echo '-----END PRIVATE KEY-----'; } > ~/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8
+          ( echo '-----BEGIN PRIVATE KEY-----'; cat "$RUNNER_TEMP/key-body.txt"; echo '-----END PRIVATE KEY-----'; ) > ~/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8
           f=~/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8
           echo "key file bytes: $(wc -c < $f) lines: $(wc -l < $f)"
         - name: Set a unique build number for this run
