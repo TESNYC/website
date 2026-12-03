@@ -8,8 +8,8 @@ results in the dev chat. The hourly board carries the unchecked items.
 ## Command Tower (laptop) — https://tesnyc.github.io/website/tower/
 
 - [x] ~~**Approve Paul's clock punch** — Time Clock — To Review (live item: Dec 1, 8:30–4:30, 8 hrs, Pending) — DONE Dec 1, 8:34 PM, verified: punch Approved, 8 hrs posted, $240 owed~~
-- [ ] Drag panels into your own order (Edit layout), reload the page, confirm the order sticks; try Reset layout (two-tap)
-- [ ] Double-size boxes (Dec 3): Job Weather, Create/Edit Shift, Time Clock, Job Offers sit twice as wide as the other boxes
+- [x] ~~Drag panels into your own order (Edit layout), reload the page, confirm the order sticks; try Reset layout (two-tap)~~ — confirmed by Bismark Dec 3 (drag + resize both work after the grid fix)
+- [x] ~~Double-size boxes (Dec 3): Job Weather, Create/Edit Shift, Time Clock, Job Offers sit twice as wide as the other boxes~~ — confirmed by Bismark Dec 3
 - [x] ~~**Working indicator (v0.52.0)** — tap anything that loads or saves: the seal spins in a "Working…" pill at the top until it lands — DONE Dec 2, Bismark confirmed: spinning wheel with "Working" displayed~~
 - [x] ~~**Pop-up windows close (v0.63.5)** — click a card to open its panel in a pop-up, then close it (X, Done, Esc, click outside) — DONE Dec 3, Bismark confirmed at his laptop: "the pop up windows close" (X centering polished same day, css v=179)~~
 - [ ] Create/Edit Shift form: City dropdown, time-zone picker, job address (pin lands in the right city), "Already worked — we owe them" checkbox, leave times blank (TBD)
