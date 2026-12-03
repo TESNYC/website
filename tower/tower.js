@@ -7,7 +7,7 @@ const sameDay = (a,b) => a.getFullYear()===b.getFullYear() && a.getMonth()===b.g
 let crewMode = "5day";
 function setCrewMode(m){ crewMode = m; render(); }
 function crewRow(s, isOwed){
-  return `<tr class="${isOwed(s)?"unpaid":""}"><td><strong>${s.first} ${s.last}</strong></td><td>${s.event}</td><td>${s.job}</td>
+  return `<tr class="${isOwed(s)?"unpaid":""}"><td><strong>${s.first} ${s.last}</strong></td><td>${s.event}${s.client ? `<div style="color:#b8b8b8;font-size:.82rem">${esc(s.client)}</div>` : ""}</td><td>${s.job}</td>
    <td>${TZHelp.range(s, true)}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
    <td class="owed">${money(shiftDaily(s))}</td>
    <td>${ShiftStatus(s) === "Owed" ? 'Owed (yellow)' : ShiftStatus(s) === "Scheduled" ? '<span class="sched-tag">Scheduled</span>' : '<span class="paid-tag">Paid '+ (s.paidDate||"") +'</span>'}</td>
@@ -22,6 +22,8 @@ async function loadData(){
   const owedEl = document.getElementById("statOwed");
   if (owedEl && !dataLoaded) { owedEl.textContent = "Loading…"; document.getElementById("statOwedSub").textContent = "Reading Master Hours (first load can take ~15 seconds)"; }
   try { SHIFTS = await TowerSync.loadShifts(); dataLoaded = true; loadFailed = false;
+    const clEl = document.getElementById("clientNames");
+    if (clEl) clEl.innerHTML = [...new Set(SHIFTS.map(s => s.client).filter(Boolean))].sort().map(c => `<option value="${esc(c)}">`).join("");
     const n = document.getElementById("authNotice");
     if (n) n.textContent = "Live — showing your real shifts and payroll from Master Hours For Staff (loaded " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + "). Saving a shift writes back to the sheet.";
   }
@@ -147,7 +149,7 @@ function render(){
 function editShift(id){
   const s = SHIFTS.find(x => x.shiftId === id); if (!s) return;
   const f = document.getElementById("shiftForm");
-  f.last.value = s.last; f.first.value = s.first; f.event.value = s.event; f.job.value = s.job;
+  f.last.value = s.last; f.first.value = s.first; f.event.value = s.event; f.job.value = s.job; f.client.value = s.client || "";
   f.city.value = s.city||""; f.start.value = s.start; f.end.value = s.end; f.hours.value = s.hours;
   f.rate.value = s.rate; f.expenses.value = s.expenses||0; f.balanceToMin.value = s.balanceToMin||0;
   f.paidDate.value = s.paidDate||""; f.shiftId.value = s.shiftId;
@@ -216,7 +218,7 @@ async function onSave(e){
 async function saveShiftFromForm(f, d){
   const oldShift = f.shiftId.value ? (SHIFTS.find(s => s.shiftId === f.shiftId.value) || null) : null;
   const shift = { shiftId: f.shiftId.value || ("TES-" + Date.now()), last: f.last.value.trim(), first: f.first.value.trim(),
-    month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(), event: f.event.value.trim(), job: f.job.value.trim(),
+    month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(), event: f.event.value.trim(), client: f.client.value.trim(), job: f.job.value.trim(),
     city: f.city.value.trim(), start: f.start.value.trim(), end: f.end.value.trim(),
     hours: Number(f.hours.value), rate: Number(f.rate.value), expenses: Number(f.expenses.value)||0,
     balanceToMin: Number(f.balanceToMin.value)||0, paidDate: f.paidDate.value || "",

@@ -122,8 +122,9 @@
       <label>First name <input name="first" list="staffFirstNames" autocomplete="off" required></label>
       <label>Date <input name="date" type="date" required></label>
       <label>Event <input name="event" required></label>
+      <label>Client <input name="client" list="clientNames" placeholder="Who is this job for?"></label>
       <label>Job <input name="job" required></label>
-      <datalist id="staffLastNames"></datalist><datalist id="staffFirstNames"></datalist>
+      <datalist id="staffLastNames"></datalist><datalist id="staffFirstNames"></datalist><datalist id="clientNames"></datalist>
       <label>City <select name="city">
         <option value="">Select a city…</option>
         <option>New York City</option><option>Boston</option><option>Philadelphia</option>
@@ -346,7 +347,7 @@
 <script src="auth.js?v=210"></script>
 <script src="sync.js?v=237"></script>
 <script src="messaging.js?v=14"></script>
-<script src="tower.js?v=251"></script>
+<script src="tower.js?v=252"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>

@@ -154,7 +154,7 @@ function rowToShift_(row, bg) {
     shiftId: String(row[17] || ""), owed: String(bg || "").toLowerCase() === YELLOW,
     city: "",
     tz: String(row[18] || ""), siteAddress: String(row[19] || ""),
-    siteLat: num_(row[20]), siteLng: num_(row[21]), siteRadius: num_(row[22])
+    siteLat: num_(row[20]), siteLng: num_(row[21]), siteRadius: num_(row[22]), client: String(row[23] || "")
   };
 }
 
@@ -164,7 +164,7 @@ function readShifts_(tabName) {
   if (!sh) throw new Error("Tab not found: " + tabName);
   var lastRow = sh.getLastRow();
   if (lastRow < 2) return [];
-  var range = sh.getRange(2, 1, lastRow - 1, 23);
+  var range = sh.getRange(2, 1, lastRow - 1, 24);
   var values = range.getValues();
   var bgs = range.getBackgrounds();
   var out = [];
@@ -2693,7 +2693,7 @@ function saveShiftBody_(tabName, s) {
       6: s.event || "", 7: s.start || "", 8: s.end || "", 9: s.job || "",
       10: num_(s.hours), 11: num_(s.rate), 13: num_(s.expenses), 14: num_(s.balanceToMin),
       17: s.paidDate || "", 18: s.shiftId || "",
-      19: s.tz || "", 20: s.siteAddress || "", 21: num_(s.siteLat), 22: num_(s.siteLng), 23: num_(s.siteRadius)
+      19: s.tz || "", 20: s.siteAddress || "", 21: num_(s.siteLat), 22: num_(s.siteLng), 23: num_(s.siteRadius), 24: s.client || ""
     };
 
     // Find existing row by Shift ID (column R).
@@ -2729,7 +2729,7 @@ function saveShiftBody_(tabName, s) {
     SpreadsheetApp.flush();
 
     bustShiftsCache_(tabName);
-    var rowVals = sh.getRange(target, 1, 1, 23).getValues()[0];
+    var rowVals = sh.getRange(target, 1, 1, 24).getValues()[0];
     var rowBg = sh.getRange(target, 1).getBackground();
     var saved = rowToShift_(rowVals, rowBg);
     saved.row = target;
