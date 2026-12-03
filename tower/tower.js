@@ -52,6 +52,7 @@ window.towerOnAuth = function(user){
   if (SYNC.mode === "live" && user && !msgLoaded) { msgLoaded = true; initMessaging(); }
   if (SYNC.mode === "live" && user && !chatLoaded) { chatLoaded = true; initChats(); }
   if (SYNC.mode === "live" && user && !puLoaded) { puLoaded = true; loadPickups(); }
+  if (SYNC.mode === "live" && user && !tbLoaded) { tbLoaded = true; loadTripsBoard(); }
   if (SYNC.mode === "live" && user && !offersLoaded) { offersLoaded = true; initOffers(); }
   if (SYNC.mode === "live" && user && !cancelsLoaded) { cancelsLoaded = true; initCancels(); }
   if (SYNC.mode === "live" && user && !bossCalLoaded) { bossCalLoaded = true; setupBossCal_(); }
@@ -1846,6 +1847,107 @@ async function sendPickupLists(){
 const puSendBtn = document.getElementById("puSend");
 if (puSendBtn) puSendBtn.addEventListener("click", sendPickupLists);
 
+/* ---------- Trips Board — live pickups + the no-show trigger (F2) ----------
+ * Every Coordination row for today (plus any older row still in a
+ * live state) with its status, landed time and Flight Log timeline.
+ * The system NEVER declares a no-show: a landed trip with no
+ * progress is a PENDING DECISION until Bismark — after the client
+ * approves — pulls the trigger here (two-tap, the house pattern).
+ * The endpoint stamps "No-show confirmed <time>" and logs the pull;
+ * the greeter is then told through TessaMsg (the pickup-list send:
+ * inbox + push, email if no app) to notify their driver, and the
+ * trip closes when the greeter taps Driver Notified on their card. */
+let tbLoaded = false;
+const TB_TERMINAL = ["pob", "no-show", "cancelled", "declined"];
+function tbMinsAgo_(epoch){
+  if (!epoch) return "";
+  const m = Math.max(0, Math.round((Date.now() - epoch) / 60000));
+  return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.floor(m / 60) + "h " + (m % 60) + "m ago";
+}
+async function loadTripsBoard(){
+  const el = document.getElementById("tripsList");
+  if (!el) return;
+  try {
+    const data = await TowerSync.loadTripsBoard();
+    renderTripsBoard(data);
+  } catch (e) {
+    el.innerHTML = '<p style="color:#b8b8b8">Could not load the trips board: ' + esc(e.message) + "</p>";
+  }
+}
+function renderTripsBoard(data){
+  const el = document.getElementById("tripsList");
+  if (!el) return;
+  const rows = (data.rows || []).filter(r => r.isToday || TB_TERMINAL.indexOf(r.base) < 0 || String(r.status || "").toLowerCase().indexOf("no-show confirmed") === 0);
+  const pending = rows.filter(r => r.base === "landed" || r.base === "arrived");
+  const cnt = document.getElementById("tbCount");
+  if (cnt) cnt.textContent = pending.length ? "(" + pending.length + " pending decision" + (pending.length === 1 ? "" : "s") + ")" : "";
+  if (!rows.length) { el.innerHTML = '<p style="color:#b8b8b8">No trips on the board.</p>'; return; }
+  const order = r => String(r.status || "").toLowerCase().indexOf("no-show confirmed") === 0 ? 0
+    : (r.base === "landed" || r.base === "arrived") ? 1
+    : TB_TERMINAL.indexOf(r.base) >= 0 ? 3 : 2;
+  rows.sort((a, b) => order(a) - order(b) || a.row - b.row);
+  el.innerHTML = rows.map(r => {
+    const st = String(r.status || "");
+    const awaiting = st.toLowerCase().indexOf("no-show confirmed") === 0;
+    const closed = TB_TERMINAL.indexOf(r.base) >= 0 && !awaiting;
+    const canTrigger = r.base === "landed" || r.base === "arrived";
+    const border = awaiting ? "#e0a75c" : canTrigger ? "#e06c5c" : closed ? "var(--line)" : "var(--line)";
+    const landed = r.landedText ? '<div style="color:#b8b8b8;margin-top:2px">Landed ' + esc(r.landedText) + (r.landedEpoch ? " · " + esc(tbMinsAgo_(r.landedEpoch)) : "") + (r.noShowAlert ? ' · <span style="color:#e0a75c">no-show window alert sent</span>' : "") + "</div>" : "";
+    const timeline = (r.timeline && r.timeline.length)
+      ? '<div style="color:#8a8a8a;font-size:.82rem;margin-top:4px">' + r.timeline.map(t => esc(t.when) + " — " + esc(t.note)).join("<br>") + "</div>" : "";
+    const action = awaiting
+      ? '<div style="margin-top:6px;color:#e0a75c">⏳ Waiting on ' + esc(r.greeter || "the greeter") + " — driver notification.</div>"
+      : canTrigger
+        ? '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" data-noshow="' + r.row + '">No-show — client approved</button></div>'
+        : "";
+    return '<div style="border:1px solid var(--line);border-left:4px solid ' + border + ';border-radius:8px;padding:10px 12px">' +
+      '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><strong>' + esc(r.passenger) + '</strong><span style="color:#b8b8b8">' + esc(st || "—") + "</span></div>" +
+      '<div style="color:#b8b8b8;margin-top:2px">' + esc(r.event) + (r.datetime ? " · " + esc(r.datetime) : "") + (r.flight ? " · Flight " + esc(r.flight) : "") + "</div>" +
+      '<div style="color:#b8b8b8">Greeter: ' + esc(r.greeter || "—") + " · Driver: " + esc(r.driver || "—") + "</div>" +
+      landed + action + timeline + "</div>";
+  }).join("");
+  el.querySelectorAll("[data-noshow]").forEach(b => b.addEventListener("click", () => pullNoShowTrigger(b)));
+}
+async function pullNoShowTrigger(btn){
+  // Two-tap confirm (the house pattern): first tap arms, second fires.
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = "1";
+    const orig = btn.textContent;
+    btn.textContent = "Tap again — client approved this no-show";
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = orig; } }, 3000);
+    return;
+  }
+  const row = Number(btn.dataset.noshow);
+  const status = document.getElementById("tbStatus");
+  btn.disabled = true;
+  if (status) { status.textContent = "Pulling the trigger…"; status.style.color = "#b8b8b8"; }
+  try {
+    const time = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    const res = await TowerSync.noShowTrigger(row, time);
+    // Tell the greeter — the same TessaMsg send the pickup lists
+    // use; a greeter with no account is named, never skipped quietly.
+    let note = "";
+    const dir = await staffDirectory();
+    const rec = dir.find(x => x.name.toLowerCase() === String(res.greeter || "").toLowerCase());
+    if (rec && window.TessaMsg) {
+      await TessaMsg.send({ recipients: [rec], kind: "alert",
+        title: "No-show confirmed — notify your driver",
+        body: "The client has confirmed a no-show for " + res.passenger + " (" + res.flight + ", " + res.event + "). Please notify your driver (" + (res.driver || "—") + ") now, then tap Driver Notified on your trip card.",
+        audienceLabel: rec.name });
+      note = " " + res.greeter + " has been told to notify the driver.";
+    } else {
+      note = " No account found for " + (res.greeter || "the greeter") + " — tell them directly.";
+    }
+    if (status) { status.textContent = "✓ " + res.passenger + " — " + res.written + "." + note; status.style.color = "#7fc97f"; }
+    loadTripsBoard();
+  } catch (e) {
+    if (status) { status.textContent = "Could not pull the trigger: " + e.message; status.style.color = "var(--red)"; }
+    btn.disabled = false;
+  }
+}
+const tbRefreshBtn = document.getElementById("tbRefresh");
+if (tbRefreshBtn) tbRefreshBtn.addEventListener("click", loadTripsBoard);
+
 init();
 
 /* ---------- Shift form: name auto-fill ----------
@@ -1916,6 +2018,7 @@ const PANEL_SUMS_ = {
   "p-chats": "Event group chats and office messages.",
   "p-offers": "Post a job and see who answers.",
   "p-cancels": "Staff who cancelled — re-offer the shift from here.",
+  "p-trips": "Today's pickups, live status, and the no-show trigger.",
   "p-pickups": "Send pickup lists to the greeters.",
   "p-payroll": "Pay totals per person, straight from the sheet."
 };

@@ -932,8 +932,12 @@ function renderTrips(){
   el.innerHTML = MY_TRIPS.length ? MY_TRIPS.map(t => {
     const stage = tripStage(t);
     if (TRIP_TERMINAL.indexOf(stage) >= 0) {
+      // F2: a boss-triggered no-show ("No-show confirmed …") is not
+      // closed yet — it waits on this greeter's Driver Notified tap.
+      const awaitingDn = String(t.status || "").toLowerCase().indexOf("no-show confirmed") === 0;
       return '<div style="border:1px solid var(--line);border-radius:12px;padding:8px 12px;color:#b8b8b8">' +
-        (stage === "POB" ? "✓ " : "") + escP(t.status) + ' — <strong style="color:#e8e8e8">' + escP(t.passenger) + '</strong> · ' + escP(t.flight) + ' · ' + escP(t.event) + '</div>';
+        (stage === "POB" ? "✓ " : "") + escP(t.status) + ' — <strong style="color:#e8e8e8">' + escP(t.passenger) + '</strong> · ' + escP(t.flight) + ' · ' + escP(t.event) +
+        (awaitingDn ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="trip-btn" data-row="' + t.row + '" data-status="DriverNotified" data-confirm="1">Driver Notified</button></div>' : "") + '</div>';
     }
     return '<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px">' +
       '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><strong>' + escP(t.passenger) + '</strong>' + tripChip_(stage) + '</div>' +
@@ -960,7 +964,9 @@ async function doTripStatus(btn){
   msg.textContent = "Updating…"; msg.style.color = "#b8b8b8";
   const time = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   try {
-    const res = await TowerSync.tripStatus(t.row, status, time);
+    const res = status === "DriverNotified"
+      ? await TowerSync.driverNotified(t.row, time)
+      : await TowerSync.tripStatus(t.row, status, time);
     msg.textContent = "✓ " + t.passenger + " — " + res.written + ".";
     msg.style.color = "#7fc97f";
     // Announce it in the event chat when one exists and I'm in it —
@@ -969,7 +975,7 @@ async function doTripStatus(btn){
       const user = window.TowerAuth && window.TowerAuth.user;
       const chat = P_CHATS.find(c => String(c.event || "").trim().toLowerCase() === String(t.event || "").trim().toLowerCase());
       if (chat && user && user.email && window.TessaMsg) {
-        let text = "🚗 " + (MY_NAME || user.email) + " · " + t.passenger + " (" + t.flight + "): " + status + " " + time;
+        let text = "🚗 " + (MY_NAME || user.email) + " · " + t.passenger + " (" + t.flight + "): " + (status === "DriverNotified" ? "Driver notified" : status) + " " + time;
         if (status === "POB" && res.clientText === "queued") text += " · Client text queued";
         await TessaMsg.post(chat.id, user.email, MY_NAME || user.email, text);
       }

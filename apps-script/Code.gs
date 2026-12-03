@@ -1006,7 +1006,7 @@ function checkDocumentReplies_() {
           body: "Hi " + (rec.first || "there") + ",\n\n" +
           "Thank you — we've received your documents:\n\n" + ackList + "\n\n" +
           "We'll review them shortly. If anything needs another look, we'll post a note in your staff portal — no need to reply to this email.\n\n" +
-          "Travel Event Staffing", name: "Travel Event Staffing" });
+          "— Travel Event Staffing", name: "Travel Event Staffing" });
       } catch (e) { Logger.log("doc ack email: " + (e && e.message || e)); }
     }
   }
@@ -1861,6 +1861,12 @@ function doGet(e) {
           notified: r.notified.trim().toLowerCase().indexOf(r.greeter.trim().toLowerCase()) === 0 };
       }));
     }
+    if (p.action === "tripsBoard") {
+      // F2 Trips board (Dec 2 2026): every Coordination row with
+      // its live status, Flight Log timeline, landed time and
+      // no-show-window flag — admin only (behind the gate above).
+      return json_(tripsBoard_());
+    }
     if (p.action === "layout") {
       var savedOrder = [];
       try { savedOrder = JSON.parse(readSetting_("panelOrder") || "[]"); } catch (e) { savedOrder = []; }
@@ -2273,6 +2279,14 @@ function doPost(e) {
       if (tStatus === "POB") outTr.clientText = queueClientText_(tEvent, tName, tFlight, tTime, tDriver);
       return json_(outTr);
     }
+    if (body.action === "driverNotified") {
+      // F2 close-out (Dec 2 2026): the greeter's tap after
+      // Bismark's no-show trigger — stamps the trip closed with
+      // the driver-notified time and logs the timeline entry.
+      // Staff-side like tripStatus; the ownership + state checks
+      // live in driverNotified_.
+      return json_(driverNotified_(body, email));
+    }
     if (body.action === "offerShift") {
       // V28 (BUG-006 — Bismark's rule): the moment a staffer ACCEPTS
       // a job offer, the shift exists. The portal calls this right
@@ -2432,6 +2446,16 @@ function doPost(e) {
       });
       SpreadsheetApp.flush();
       return json_({ ok: true, marked: markedN });
+    }
+    if (body.action === "noShowTrigger") {
+      // F2 Trips board (Dec 2 2026): Bismark's client-approved
+      // no-show trigger. The system NEVER declares a no-show by
+      // itself — this action is the only path, it sits behind the
+      // admin gate above AND re-checks the admin list (the
+      // markTripsNotified pattern), and noShowTrigger_ refuses
+      // any trip that isn't Landed / Arrived.
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+      return json_(noShowTrigger_(body));
     }
     if (body.action === "sendPacket") {
       // Tower: Bismark sends an onboarding packet (a checklist) to one
@@ -2672,4 +2696,317 @@ function saveShiftBody_(tabName, s) {
     var saved = rowToShift_(rowVals, rowBg);
     saved.row = target;
     return saved;
+}
+
+/* ---------- 1099 delivery (Dec 2 2026) ----------
+ * Bismark drops each staffer's finished 1099 PDF into one Drive
+ * folder — "1099 Drop — put finished 1099 PDFs here", inside
+ * TESSA FILES — and this watcher files it for him. Delivery only:
+ * the forms are prepared the usual way (his system/accountant);
+ * nothing here files anything with the IRS.
+ * A PDF whose name says 1099 and names exactly one roster member
+ * (convention: "Last, First - 1099 - <year>.pdf"; the matcher also
+ * accepts the name anywhere in the file name, in either order) is:
+ *   1. MOVED into the staffer's approved-documents folder — the
+ *      same home approved onboarding paperwork lands in
+ *      (approvedDocsFolder_: TESSA FILES > Onboarding > <city> >
+ *      "Last, First"). Moving it OUT of the drop folder is what
+ *      makes re-runs harmless; a Staff Documents FileId check is
+ *      the second lock, so a file can never be filed twice.
+ *   2. LOGGED in Staff Documents with Doc Type "1099" and Status
+ *      "Approved" — no approval queue: the form is Bismark's own
+ *      finished work, and the staffer should just get it. The row
+ *      is what the portal reads (mydocuments), so the 1099 shows
+ *      in My Documents with its View/download link and in the
+ *      Messages documents card.
+ *   3. ANNOUNCED with one email per staffer per run, mirroring the
+ *      documents-received ack in checkDocumentReplies_. (A true
+ *      Firestore inbox row / push cannot be written from Apps
+ *      Script — clients own the inbox writes — so the in-app
+ *      surface is the portal's documents card + My Documents.)
+ * Anything else — not a PDF, name doesn't say 1099, no roster
+ * match, or TWO roster names in one file name (ambiguous) — is
+ * LEFT in the drop folder untouched and written to the "1099 Log"
+ * tab (once per file) so Bismark can rename it and let the next
+ * run pick it up. His original file name is kept as-is: it comes
+ * out of his tax prep and he cross-references by it. */
+
+var DROP_1099_FOLDER_ID = "1fda5ZlSIbvhp6tplkVRX-EMo5JFtvPgd";
+var DOC_TYPE_1099_ = "1099";
+
+function drop1099LogSheet_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("1099 Log");
+  if (!sh) {
+    sh = ss.insertSheet("1099 Log");
+    sh.getRange(1, 1, 1, 5).setValues([["Timestamp", "File Name", "FileId", "Outcome", "Detail"]]);
+  }
+  return sh;
+}
+
+/* The roster the filename matcher works against: every Staff
+ * Logins row that carries an email and a name (same direct read
+ * checkNewStaffOnboarding_ does). */
+function roster1099_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Staff Logins");
+  if (!sh) return [];
+  var vals = sh.getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < vals.length; i++) {
+    var email = String(vals[i][0] || "").trim().toLowerCase();
+    var last = String(vals[i][1] || "").trim();
+    var first = String(vals[i][2] || "").trim();
+    if (email && last && first) out.push({ email: email, last: last, first: first });
+  }
+  return out;
+}
+
+function norm1099_(s) {
+  return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+/* Match a drop-folder file name to ONE roster member. The whole
+ * "LastFirst" (or "FirstLast") string must appear in the file
+ * name, punctuation ignored — "Roberts, Paul - 1099 - 2026.pdf"
+ * and "Paul Roberts 1099.pdf" both hit; a file naming two
+ * different staffers is ambiguous and files for neither. */
+function match1099Staffer_(fileName, roster) {
+  var squash = norm1099_(String(fileName || "").replace(/\.[^.]*$/, ""));
+  var hits = [];
+  for (var i = 0; i < roster.length; i++) {
+    var r = roster[i];
+    var lf = norm1099_(r.last + r.first), fl = norm1099_(r.first + r.last);
+    if (lf.length >= 4 && (squash.indexOf(lf) >= 0 || squash.indexOf(fl) >= 0)) hits.push(r);
+  }
+  if (hits.length === 1) return { rec: hits[0] };
+  if (hits.length > 1) return { ambiguous: hits.map(function (r) { return r.first + " " + r.last; }).join(", ") };
+  return {};
+}
+
+function file1099Drop_() {
+  var drop = DriveApp.getFolderById(DROP_1099_FOLDER_ID);
+  var roster = roster1099_();
+  // Idempotency lock #2 (lock #1 is the move out of the drop
+  // folder): never file a Drive file id the Staff Documents log
+  // already carries.
+  var filedIds = {};
+  readDocLog_().forEach(function (r) { if (r.fileId) filedIds[r.fileId] = true; });
+  var logSh = drop1099LogSheet_();
+  var logVals = logSh.getDataRange().getValues();
+  var skipLogged = {};
+  for (var li = 1; li < logVals.length; li++) {
+    if (String(logVals[li][3] || "") !== "Filed" && String(logVals[li][2] || "")) skipLogged[String(logVals[li][2])] = true;
+  }
+  function logSkip_(file, outcome, detail) {
+    if (skipLogged[file.getId()]) return; // one skip row per file, ever
+    skipLogged[file.getId()] = true;
+    logSh.appendRow([new Date(), file.getName(), file.getId(), outcome, detail]);
+  }
+  var notices = {}; // email -> { rec, years: [] }
+  var filed = 0, skipped = 0;
+  var files = drop.getFiles();
+  while (files.hasNext()) {
+    var file = files.next();
+    var id = file.getId(), name = file.getName();
+    if (filedIds[id]) { logSkip_(file, "Skipped", "Already filed — this Drive file is in Staff Documents"); skipped++; continue; }
+    if (file.getMimeType() !== MimeType.PDF && !/\.pdf$/i.test(name)) { logSkip_(file, "Skipped", "Not a PDF"); skipped++; continue; }
+    if (!/1099/.test(name)) { logSkip_(file, "Skipped", "File name does not say 1099"); skipped++; continue; }
+    var m = match1099Staffer_(name, roster);
+    if (!m.rec) {
+      logSkip_(file, "Skipped", m.ambiguous ? ("Names more than one staffer: " + m.ambiguous) : "No roster name in the file name");
+      skipped++; continue;
+    }
+    var rec = m.rec;
+    var year = (name.match(/20\d{2}/) || [""])[0];
+    // Same order as reviewDocument's approve: move first, then log.
+    file.moveTo(approvedDocsFolder_(rec.last, rec.first, rec.email));
+    docLog_().appendRow([new Date(), rec.email, rec.last, rec.first, DOC_TYPE_1099_, name, file.getUrl(),
+      year ? ("1099 for " + year + " — filed from the 1099 Drop folder") : "Filed from the 1099 Drop folder",
+      "Approved", id]);
+    logSh.appendRow([new Date(), name, id, "Filed", "To " + rec.first + " " + rec.last + (year ? " (" + year + ")" : "")]);
+    filedIds[id] = true;
+    if (!notices[rec.email]) notices[rec.email] = { rec: rec, years: [] };
+    if (year && notices[rec.email].years.indexOf(year) < 0) notices[rec.email].years.push(year);
+    filed++;
+  }
+  SpreadsheetApp.flush();
+  // One announcement email per staffer per run (the same pattern
+  // as the documents-received ack): the 1099 itself lives in the
+  // portal — My Documents, and the Messages documents card.
+  Object.keys(notices).forEach(function (em) {
+    var n = notices[em];
+    try {
+      MailApp.sendEmail({ to: em, subject: "Your 1099 is ready — Travel Event Staffing",
+        body: "Hi " + (n.rec.first || "there") + ",\n\n" +
+        "Your 1099" + (n.years.length ? " for " + n.years.join(", ") : "") + " is ready in your staff portal — open Documents (or Messages) and tap View to see or download it.\n\n" +
+        "— Travel Event Staffing", name: "Travel Event Staffing" });
+    } catch (e) { Logger.log("1099 notice email: " + (e && e.message || e)); }
+  });
+  Logger.log("file1099Drop_: filed " + filed + ", skipped " + skipped);
+  return { filed: filed, skipped: skipped };
+}
+
+/* Trigger handler (mirrors runIntakeNow_): a filing error is
+ * logged, never thrown into the timer. */
+function run1099DropNow_() {
+  try { file1099Drop_(); } catch (e) { Logger.log("file1099Drop_: " + (e && e.message || e)); }
+}
+
+/* Run ONCE from the Apps Script editor to put the 1099 watcher on
+ * its own 15-minute timer (safe to re-run — it replaces its own). */
+function create1099Trigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "run1099DropNow_") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("run1099DropNow_").timeBased().everyMinutes(15).create();
+}
+
+/* ---------- F2 Trips board + no-show close-out (Dec 2 2026) ----------
+ * The Tower's Trips board (tower #p-trips) reads every Coordination
+ * row through tripsBoard_ with its live status, its Flight Log
+ * timeline, the landed time and the watcher's no-show-window flag.
+ * The system NEVER declares a no-show by itself: the only path is
+ * Bismark's trigger (noShowTrigger_, admin-only, after the client
+ * approves), which stamps the row "No-show confirmed <time>" and
+ * logs the pull. The Tower then tells the greeter through TessaMsg
+ * (the same send the pickup lists use — Apps Script cannot write
+ * the Firestore inbox, so the notify leg lives client-side, exactly
+ * like sendPickupLists). The greeter's trip card grows a Driver
+ * Notified button in that state; their tap (driverNotified_) stamps
+ * "No-show · Driver notified <time>" and logs the close, so the
+ * Flight Log tab carries the full timeline: landed / alert /
+ * trigger / driver-notified. Every trip ends closed — POB or
+ * no-show/driver-notified.
+ * The Driver Notified TIMESTAMP lives in the Status column text
+ * (the flow's state surface everywhere: "POB 5:56 PM") with the
+ * Flight Log as the timestamped audit — col H stays the pickup-list
+ * "Notified" stamp and is never overloaded. */
+
+function flightLogSheet_() {
+  // The Flight Log tab in the COORDINATION spreadsheet — the same
+  // tab botFlight_ writes (it keeps its own inline copy; this is
+  // the get-or-create for the F2 actions).
+  var ss = SpreadsheetApp.openById(COORD_SHEET_ID);
+  var log = ss.getSheetByName("Flight Log");
+  if (!log) { log = ss.insertSheet("Flight Log"); log.appendRow(["When", "Flight", "Row", "Note", "Client message (HELD)"]); }
+  return log;
+}
+
+function flightLogAppend_(flight, row, note) {
+  try { flightLogSheet_().appendRow([new Date(), String(flight || ""), row, String(note || ""), ""]); }
+  catch (e) { Logger.log("flightLogAppend_: " + (e && e.message || e)); }
+}
+
+function flightLogByRow_() {
+  // One read of the Flight Log, grouped by Coordination row:
+  // { <row>: { landedAt: Date|null, landedText, landedEpoch,
+  //            alerted: bool, entries: [{when, note}] } }.
+  // "alerted" = the watcher logged a no-show-window note for the
+  // row (its F1 clock fired); the board shows it as a flag only —
+  // the trigger stays Bismark's call after client approval.
+  var out = {};
+  var ss = SpreadsheetApp.openById(COORD_SHEET_ID);
+  var log = ss.getSheetByName("Flight Log");
+  if (!log) return out;
+  var vals = log.getDataRange().getValues();
+  var tz = Session.getScriptTimeZone();
+  for (var i = 1; i < vals.length; i++) {
+    var rn = Number(vals[i][2]);
+    if (!rn) continue;
+    var when = vals[i][0] instanceof Date ? vals[i][0] : null;
+    var note = String(vals[i][3] || "");
+    var e = out[rn] || (out[rn] = { landedAt: null, landedText: "", landedEpoch: 0, alerted: false, entries: [] });
+    e.entries.push({ when: when ? Utilities.formatDate(when, tz, "MMM d, h:mm a") : String(vals[i][0] || ""), note: note });
+    var low = note.toLowerCase();
+    if (when && !e.landedAt && low.indexOf("landed") === 0) {
+      e.landedAt = when;
+      e.landedText = Utilities.formatDate(when, tz, "h:mm a");
+      e.landedEpoch = when.getTime();
+    }
+    if (low.indexOf("no show window") >= 0 || low.indexOf("no-show window") >= 0 || low.indexOf("nearing no show") >= 0) e.alerted = true;
+  }
+  return out;
+}
+
+function tripStatusBase_(status) {
+  // The stage a Status text belongs to — the same prefix matching
+  // the portal's tripStage() and boardView_'s terminal test use.
+  var st = String(status || "").trim().toLowerCase();
+  if (!st) return "";
+  var bases = ["accepted", "declined", "arrived", "landed", "with client", "pob", "no-show", "cancelled"];
+  for (var i = 0; i < bases.length; i++) if (st.indexOf(bases[i]) === 0) return bases[i];
+  return "other";
+}
+
+function tripsBoard_() {
+  var tz = Session.getScriptTimeZone();
+  var todayStr = Utilities.formatDate(new Date(), tz, "MMM d, yyyy");
+  var byRow = flightLogByRow_();
+  var rows = readCoordRows_().map(function (r) {
+    var tl = byRow[r.row] || { landedText: "", landedEpoch: 0, alerted: false, entries: [] };
+    return { row: r.row, event: r.event, datetime: r.when, passenger: r.name,
+      flight: r.flight, driver: r.driver, greeter: r.greeter, status: r.status,
+      base: tripStatusBase_(r.status),
+      isToday: String(r.when || "").indexOf(todayStr) === 0,
+      landedText: tl.landedText, landedEpoch: tl.landedEpoch,
+      noShowAlert: !!tl.alerted, timeline: tl.entries };
+  });
+  return { rows: rows, today: todayStr };
+}
+
+function noShowTrigger_(body) {
+  // Bismark's trigger (admin-gated at the dispatch). Refuses any
+  // trip that isn't Landed / Arrived — a human progress or
+  // terminal status always wins, the same rule botFlight_ follows.
+  var row = Number(body.row);
+  if (!row || row < 2) throw new Error("Bad trip row.");
+  var sh = coordSheet_();
+  coordHeaders_(sh);
+  var vals = sh.getRange(row, 1, 1, 7).getValues()[0];
+  var cur = String(vals[6] || "").trim();
+  var base = tripStatusBase_(cur);
+  if (base !== "landed" && base !== "arrived")
+    throw new Error("This trip isn't in a no-show state (status: " + (cur || "blank") + ").");
+  var tTime = String(body.time || "").trim() ||
+    Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "h:mm a");
+  var written = "No-show confirmed " + tTime;
+  sh.getRange(row, 7).setValue(written);
+  SpreadsheetApp.flush();
+  flightLogAppend_(String(vals[3] || ""), row,
+    "No-show trigger pulled by Bismark (client-approved) — greeter to notify the driver");
+  return { ok: true, written: written, event: String(vals[0] || ""),
+    passenger: String(vals[2] || ""), flight: String(vals[3] || ""),
+    driver: String(vals[4] || ""), greeter: String(vals[5] || "") };
+}
+
+function driverNotified_(body, email) {
+  // The greeter's close-out tap. Mirrors tripStatus's gate: the
+  // caller must be an approved staffer who is the row's GREETER
+  // (the driver notification is the greeter's job per the spec) or
+  // an admin, and the row must be waiting in "No-show confirmed".
+  var isBoss = ADMIN_EMAILS.indexOf(email) >= 0;
+  var rec = staffRecordFor_(email);
+  if (!isBoss && (!rec || String(rec.status).toLowerCase() !== "approved"))
+    return { error: "unauthorized", detail: "account not approved for trip updates" };
+  var row = Number(body.row);
+  if (!row || row < 2) throw new Error("Bad trip row.");
+  var sh = coordSheet_();
+  var vals = sh.getRange(row, 1, 1, 7).getValues()[0];
+  var greeter = String(vals[5] || "");
+  if (!isBoss) {
+    var myName = (rec.first + " " + rec.last).trim().toLowerCase();
+    if (greeter.trim().toLowerCase() !== myName) throw new Error("That pickup isn't assigned to you.");
+  }
+  var cur = String(vals[6] || "").trim();
+  if (cur.toLowerCase().indexOf("no-show confirmed") !== 0)
+    throw new Error("This trip isn't waiting on a driver notification.");
+  var tTime = String(body.time || "").trim() ||
+    Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "h:mm a");
+  var written = "No-show · Driver notified " + tTime;
+  sh.getRange(row, 7).setValue(written);
+  SpreadsheetApp.flush();
+  flightLogAppend_(String(vals[3] || ""), row,
+    "Driver notified by " + (greeter || "the greeter") + " — trip closed (no-show)");
+  return { ok: true, written: written };
 }

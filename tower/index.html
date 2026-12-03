@@ -311,6 +311,14 @@
     <p style="margin-top:10px"><a href="board.html" target="_blank" rel="noopener" style="color:var(--gold)">Live coordination page →</a></p>
   </div>
 
+  <div class="panel" id="p-trips">
+    <h2>🛬 Trips Board <span id="tbCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Today's airport pickups with live status from the Coordination sheet. A landed trip whose passenger never surfaced is a <strong>pending decision</strong> — the system never calls a no-show by itself. After the client approves, pull the trigger: the greeter is told to notify their driver, and the trip closes when they tap <strong>Driver Notified</strong> on their trip card.</p>
+    <div id="tripsList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
+    <p id="tbStatus" style="margin-top:8px;color:#b8b8b8"></p>
+    <div class="row"><button type="button" id="tbRefresh">↻ Refresh</button></div>
+  </div>
+
   <div class="panel" id="p-payroll">
     <h2>💵 Payroll by Person (all shifts in sheet)</h2>
     <div style="overflow-x:auto"><table>
@@ -330,9 +338,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=232"></script>
+<script src="sync.js?v=233"></script>
 <script src="messaging.js?v=13"></script>
-<script src="tower.js?v=243"></script>
+<script src="tower.js?v=244"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
