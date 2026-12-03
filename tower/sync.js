@@ -38,7 +38,7 @@ const SYNC = {
  * injected from here so every page that loads sync.js gets it with
  * no HTML/CSS changes. window.TessaBusy = { show, hide, wrap }. */
 window.TessaBusy = window.TessaBusy || (() => {
-  let count = 0, timer = null, el = null;
+  let count = 0, timer = null, el = null, capTimer = null;
   function logoUrl(){
     try {
       let src = (document.currentScript && document.currentScript.src) || "";
@@ -84,13 +84,14 @@ window.TessaBusy = window.TessaBusy || (() => {
   function show(){
     count++;
     if (count === 1 && !timer) {
-      timer = setTimeout(() => { timer = null; if (count > 0) ensure().classList.add("tessa-busy-on"); }, 150);
+      timer = setTimeout(() => { timer = null; if (count > 0) { ensure().classList.add("tessa-busy-on"); if (!capTimer) capTimer = setTimeout(() => { capTimer = null; count = 0; if (el) el.classList.remove("tessa-busy-on"); }, 6000); } }, 150);
     }
   }
   function hide(){
     count = Math.max(0, count - 1);
     if (count === 0) {
       if (timer) { clearTimeout(timer); timer = null; }
+      if (capTimer) { clearTimeout(capTimer); capTimer = null; }
       if (el) el.classList.remove("tessa-busy-on");
     }
   }
@@ -250,6 +251,7 @@ const TowerSync = {
     // deterministic Shift ID, so a repeat call updates, never dupes.
     return this._post(Object.assign({action:"offerShift"}, payload));
   },
+  async getClients(){ try { const r = await this.call_("clients", {}, "GET"); return (r && r.clients) || []; } catch (e) { return []; } },
   async getRates(){
     // The Rates tab: [{last, first, position, rate, bonus, flatRate}]
     // — each staffer's pay by position; a blank position is their
