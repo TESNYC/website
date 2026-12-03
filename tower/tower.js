@@ -112,6 +112,7 @@ function render(){
     document.getElementById("statHours").textContent = "—";
   }
 
+  updateShiftMiniInfos_();
   const body = document.getElementById("crewBody");
   const bDay = document.getElementById("crewModeDay"), b5 = document.getElementById("crewMode5");
   if (bDay && b5) { bDay.className = "small" + (crewMode === "day" ? "" : " ghost"); b5.className = "small" + (crewMode === "5day" ? "" : " ghost"); }
@@ -251,11 +252,41 @@ async function saveShiftFromForm(f, d){
 
 /* ---------- Expense review: staff submissions waiting on approval ---------- */
 let expLoaded = false;
+function setMiniInfo_(panelId, html){
+  try {
+    const panel = document.getElementById(panelId);
+    if (!panel) return;
+    let el = panel.querySelector(":scope > .mini-info");
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "mini-info";
+      const h2 = panel.querySelector("h2");
+      if (h2) h2.after(el); else panel.prepend(el);
+    }
+    el.innerHTML = html || "";
+    el.style.display = html ? "" : "none";
+  } catch (e) { /* a card info line must never break its panel */ }
+}
+function updateShiftMiniInfos_(){
+  try {
+    const now = new Date(); now.setHours(0,0,0,0);
+    const upcoming = SHIFTS.filter(s => shiftDate(s) >= now).sort((a,b) => shiftDate(a) - shiftDate(b));
+    if (upcoming.length) {
+      const s = upcoming[0];
+      setMiniInfo_("p-working", "Next: <strong>" + esc(s.first + " " + s.last) + "</strong> · " + esc(s.event || "") + " · " + shiftDate(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (s.start ? " · " + esc(s.start) : ""));
+    } else setMiniInfo_("p-working", "No upcoming shifts on the sheet");
+    const owed = SHIFTS.filter(s => isOwed(s));
+    const total = owed.reduce((a, s) => a + (Number(s.rate) || 0) * (Number(s.hours) || 0) + (Number(s.expenses) || 0), 0);
+    const people = new Set(owed.map(s => s.first + " " + s.last)).size;
+    setMiniInfo_("p-payroll", owed.length ? "We owe <strong>" + money(total) + "</strong> · " + owed.length + " shifts · " + people + " people" : "Nobody is owed right now");
+  } catch (e) {}
+}
 async function loadExpenses(){
   const body = document.getElementById("expBody");
   try {
     const rows = await TowerSync.loadPendingExpenses();
     document.getElementById("expCount").textContent = rows.length ? "(" + rows.length + " waiting)" : "";
+    setMiniInfo_("p-expenses", rows.length ? "<strong>" + rows.length + "</strong> waiting · <strong>" + money(rows.reduce((a, r) => a + (Number(r.amount) || 0), 0)) + "</strong> to approve" : "Nothing waiting");
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${fmtClockDate(r)}</td><td>${r.event}</td>` +
       `<td><strong>${money(r.amount)}</strong></td><td>${r.reason}</td><td>${r.note || ""}</td>` +
@@ -343,6 +374,7 @@ async function loadPackets(){
     const pending = docs.filter(d => d.status === "Pending");
     const done = docs.filter(d => d.status !== "Pending");
     document.getElementById("docCount").textContent = pending.length ? "(" + pending.length + " waiting approval)" : "";
+    setMiniInfo_("p-documents", pending.length ? "<strong>" + pending.length + "</strong> document" + (pending.length === 1 ? "" : "s") + " waiting for your approval" : (packets.length ? packets.length + " packet" + (packets.length === 1 ? "" : "s") + " in flight · no documents waiting" : "No packets in flight"));
     document.getElementById("docQueue").innerHTML = pending.length ? pending.map(d =>
       `<div class="controls" style="align-items:center">
         <span><strong>${esc(d.first)} ${esc(d.last)}</strong> — ${esc(d.docType)} <span style="color:#b8b8b8">${esc(d.timestamp)}</span>${d.note ? ' <span style="color:#b8b8b8">' + esc(d.note) + "</span>" : ""}</span>
@@ -450,6 +482,7 @@ async function loadVendors(){
     const openTotal = open.reduce((a, r) => a + (Number(r.amount) || 0), 0);
     document.getElementById("venCount").textContent = rows.length
       ? "(" + open.length + " unpaid — " + money(openTotal) + " owed)" : "";
+    setMiniInfo_("p-vendor", open.length ? "<strong>" + open.length + "</strong> unpaid · <strong>" + money(openTotal) + "</strong> owed to vendors" : "All vendors paid");
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr${r.paidDate ? "" : ' style="background:rgba(247,213,123,.08)"'}><td><strong>${r.vendor}</strong></td><td>${r.event || ""}</td>` +
       `<td>${money(r.amount)}</td><td>${r.dueDate || "—"}</td><td>${r.paidDate || "—"}</td><td>${r.note || ""}</td>` +
@@ -501,6 +534,7 @@ async function loadInvoicesDue(){
     const openTotal = open.reduce((a, r) => a + (Number(r.amount) || 0), 0);
     document.getElementById("invDueCount").textContent = open.length
       ? "(" + open.length + " open — " + money(openTotal) + " due to us)" : "";
+    setMiniInfo_("p-invoices", open.length ? "Oldest: <strong>" + esc(open[0].invoice || "") + "</strong> · " + esc(open[0].client || "") + " · " + money(open[0].amount) : "All caught up");
     let html = open.length ? open.map(r =>
       `<tr><td><strong>${esc(r.client)}</strong></td><td>${esc(r.invoice)}</td><td>${money(r.amount)}</td>` +
       `<td><button class="ghost inv-paid" data-row="${r.row}">Mark paid</button></td></tr>`).join("")
@@ -823,6 +857,7 @@ async function loadClocks(){
   try {
     const rows = await TowerSync.loadPendingClocks();
     document.getElementById("clkCount").textContent = rows.length ? "(" + rows.length + " waiting)" : "";
+    setMiniInfo_("p-clock", rows.length ? "<strong>" + rows.length + "</strong> punch" + (rows.length === 1 ? "" : "es") + " waiting for review" : "All punches reviewed");
     body.innerHTML = rows.length ? rows.map(r => { const z = punchZone(r); return (
       `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${fmtClockDate(r)}</td><td>${r.event}</td>` +
       `<td>${fmtPunch(r.clockIn, z)}</td><td>${fmtPunch(r.clockOut, z)}</td>` +
@@ -1015,6 +1050,7 @@ function renderLoginSummary(){
   out.innerHTML = '<button class="ghost" style="width:100%;text-align:left;padding:12px" onclick="toggleLoginDue()">' +
     '✅ <strong>' + b.accepted.length + '</strong> accepted &nbsp;·&nbsp; ⏳ <strong>' + b.pending.length + '</strong> pending first login &nbsp;·&nbsp; ✉️ <strong>' + b.awaiting.length + '</strong> awaiting email' +
     '<br><span style="color:#b8b8b8">Tap to see who\'s due</span></button>';
+  setMiniInfo_("accounts", "<strong>" + b.accepted.length + "</strong> logged in · <strong>" + b.pending.length + "</strong> still to finish first login");
 }
 function toggleLoginDue(){
   const el = document.getElementById("loginDue");
@@ -1085,6 +1121,8 @@ async function loadWeather(){
         <div class="c">${esc(p.shortForecast || "")}<br>Rain: ${rain != null ? rain + "%" : "—"}</div></div>`);
     }
     out.innerHTML = cards.join("") + `<p style="color:#b8b8b8;align-self:center">${esc(label)}</p>`;
+    const p0 = periods.find(p => p.isDaytime);
+    if (p0) setMiniInfo_("p-weather", esc(label) + " · <strong>" + Math.round(p0.temperature) + "°</strong> " + esc(p0.shortForecast || ""));
   } catch(e){ out.innerHTML = '<p style="color:#e06c5c">Weather unavailable right now.</p>'; }
 }
 /* ---------- Messages (Phase 3, Step A — Nov 30, 2026) ----------
@@ -1756,6 +1794,7 @@ function renderOffers(){
   if (!el) return;
   const open = OFFERS.filter(o => o.status !== "closed").length;
   document.getElementById("offCount").textContent = OFFERS.length ? "(" + open + " open)" : "";
+  setMiniInfo_("p-offers", OFFERS.length ? "<strong>" + open + "</strong> offer" + (open === 1 ? "" : "s") + " open" : "No offers yet");
   el.innerHTML = OFFERS.length ? OFFERS.map(o => {
     const resp = OFFER_RESP[o.id] || [];
     const acc = resp.filter(r => r.response === "accepted");
@@ -1945,6 +1984,7 @@ function renderCancels(){
   const open = P_CANCELS.filter(c => (c.status || "open") === "open");
   const cnt = document.getElementById("canCount");
   if (cnt) cnt.textContent = open.length ? "(" + open.length + " open)" : "";
+  setMiniInfo_("p-cancels", open.length ? "<strong>" + open.length + "</strong> open · latest: " + esc(open[0].staffName || "") + " — " + esc(open[0].event || "") : "No open cancels");
   el.innerHTML = open.length ? open.map(c =>
     `<div style="border:1px solid var(--line);border-left:4px solid #e06c5c;border-radius:8px;padding:10px 12px">
       <strong>${esc(c.staffName || c.staffEmail || "")}</strong> can't make: <strong>${esc(c.event || "")}</strong> — ${esc(c.dateLabel || "")}, ${esc(c.startText || "")} – ${esc(c.endText || "")} · ${esc(c.job || "")}
@@ -1990,6 +2030,7 @@ async function loadPickups(){
     const pending = rows.filter(r => !r.notified);
     const greeters = new Set(pending.map(r => r.greeter));
     document.getElementById("puCount").textContent = pending.length ? "(" + pending.length + " to send)" : "";
+    setMiniInfo_("p-pickups", pending.length ? "<strong>" + pending.length + "</strong> pickup list" + (pending.length === 1 ? "" : "s") + " to send · " + greeters.size + " greeter" + (greeters.size === 1 ? "" : "s") : "All pickup lists sent");
     wait.textContent = pending.length
       ? pending.length + " trip" + (pending.length === 1 ? "" : "s") + " waiting to be sent to " + greeters.size + " greeter" + (greeters.size === 1 ? "" : "s") + "."
       : "Everyone's list is sent — no pickups waiting.";
