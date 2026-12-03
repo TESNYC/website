@@ -3010,3 +3010,131 @@ function driverNotified_(body, email) {
     "Driver notified by " + (greeter || "the greeter") + " — trip closed (no-show)");
   return { ok: true, written: written };
 }
+
+/* ============================================================
+ * BIRTHDAY TEXTS (V38, Dec 2, 2026). Wording approved verbatim
+ * by Bismark on Dec 2, 2026, signed Biz & Liz. A daily 9 AM ET
+ * check reads the "Staff Contacts" tab in Master Hours: anyone
+ * whose Birthday (MM/DD) is today AND who has a mobile number
+ * gets ONE text, queued in the "Staff Texts" outbox tab in the
+ * COORDINATION spreadsheet and drained by a 1-minute sender
+ * through the SAME Twilio Messaging Service as the client POB
+ * texts (same campaign). Bismark's rule (Dec 2, 2026): birthday
+ * texts go out as SMS texts even if the staffer has the app —
+ * forever. There is deliberately no app/push branch here.
+ * ============================================================ */
+var BIRTHDAY_TEMPLATE_ = "Happy Birthday, {First}!\n\n🎉 🎁🎂🎊Wishing you a Happy Birthday and an even better year ahead. We're grateful to have you on the Travel Event Staffing team.\n\nBiz & Liz";
+
+function staffTextsSheet_() {
+  var ss = SpreadsheetApp.openById(COORD_SHEET_ID);
+  var sh = ss.getSheetByName("Staff Texts");
+  if (!sh) {
+    sh = ss.insertSheet("Staff Texts");
+    sh.getRange(1, 1, 1, 6).setValues([["Timestamp", "To Name", "Phone", "Kind", "Body", "Status"]]);
+  }
+  return sh;
+}
+
+function birthdayKey_(v) {
+  if (!v) return "";
+  if (v instanceof Date) return Utilities.formatDate(v, "America/New_York", "MM/dd");
+  var m = String(v).trim().match(/(\d{1,2})\s*\/\s*(\d{1,2})/);
+  if (!m) return "";
+  return ("0" + parseInt(m[1], 10)).slice(-2) + "/" + ("0" + parseInt(m[2], 10)).slice(-2);
+}
+
+function queueBirthdayTexts_() {
+  var tz = "America/New_York";
+  var now = new Date();
+  var todayKey = Utilities.formatDate(now, tz, "MM/dd");
+  var todayStamp = Utilities.formatDate(now, tz, "yyyy-MM-dd");
+  var sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName("Staff Contacts");
+  if (!sh) { Logger.log("queueBirthdayTexts_: no Staff Contacts tab."); return { ok: false, reason: "no tab" }; }
+  var vals = sh.getDataRange().getValues();
+  var out = staffTextsSheet_();
+  var existing = out.getDataRange().getValues();
+  var already = {};
+  for (var j = 1; j < existing.length; j++) {
+    if (String(existing[j][3] || "").trim() !== "Birthday") continue;
+    var ts = existing[j][0];
+    var tsKey = (ts instanceof Date) ? Utilities.formatDate(ts, tz, "yyyy-MM-dd") : String(ts).slice(0, 10);
+    if (tsKey === todayStamp) already[String(existing[j][2] || "").trim()] = true;
+  }
+  var queued = 0;
+  for (var i = 1; i < vals.length; i++) {
+    var r = vals[i];
+    var mobile = String(r[3] || "").trim();
+    if (!mobile) continue;
+    if (birthdayKey_(r[4]) !== todayKey) continue;
+    var to = normalizePhoneE164_(mobile);
+    if (!to || already[to]) continue;
+    var first = String(r[1] || "").trim(), last = String(r[0] || "").trim();
+    var body = BIRTHDAY_TEMPLATE_.replace("{First}", first || "there");
+    out.appendRow([now, (first + " " + last).trim(), to, "Birthday", body, "Pending"]);
+    already[to] = true;
+    queued++;
+  }
+  Logger.log("queueBirthdayTexts_: queued " + queued + " birthday text(s) for " + todayKey + ".");
+  return { ok: true, queued: queued };
+}
+
+function runBirthdaysNow_() { return queueBirthdayTexts_(); }
+
+function sendQueuedStaffTexts_() {
+  var token = twilioAuthToken_();
+  if (!token) { Logger.log("sendQueuedStaffTexts_: TWILIO_AUTH_TOKEN is not set — nothing sent."); return { ok: false, reason: "no token" }; }
+  var sid = twilioAccountSid_();
+  if (!sid) { Logger.log("sendQueuedStaffTexts_: TWILIO_ACCOUNT_SID is not set — nothing sent."); return { ok: false, reason: "no account sid" }; }
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(0)) { Logger.log("sendQueuedStaffTexts_: another drain is running — skipping."); return { ok: false, reason: "locked" }; }
+  try {
+    var sh = staffTextsSheet_();
+    var vals = sh.getDataRange().getValues();
+    var sent = 0, failed = 0;
+    for (var i = 1; i < vals.length; i++) {
+      var r = vals[i];
+      if (String(r[5] || "").trim() !== "Pending") continue;
+      var to = String(r[2] || "").trim();
+      var bodyText = String(r[4] || "");
+      if (!to || !bodyText) continue;
+      try {
+        var res = UrlFetchApp.fetch("https://api.twilio.com/2010-04-01/Accounts/" + sid + "/Messages.json", {
+          method: "post",
+          headers: { Authorization: "Basic " + Utilities.base64Encode(sid + ":" + token) },
+          payload: { MessagingServiceSid: TWILIO_MESSAGING_SERVICE_SID, To: to, Body: bodyText },
+          muteHttpExceptions: true
+        });
+        var code = res.getResponseCode();
+        if (code === 200 || code === 201) {
+          sh.getRange(i + 1, 6).setValue("Sent " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm"));
+          sent++;
+        } else {
+          var msg = "HTTP " + code;
+          try { var j = JSON.parse(res.getContentText()); if (j && j.message) msg = String(j.message); } catch (e2) {}
+          sh.getRange(i + 1, 6).setValue("Failed: " + msg.substring(0, 80));
+          failed++;
+        }
+      } catch (e3) {
+        sh.getRange(i + 1, 6).setValue("Failed: " + String(e3 && e3.message || e3).substring(0, 80));
+        failed++;
+      }
+      SpreadsheetApp.flush();
+    }
+    Logger.log("sendQueuedStaffTexts_: sent " + sent + ", failed " + failed + ".");
+    return { ok: true, sent: sent, failed: failed };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* Run ONCE from the Apps Script editor to install the birthday
+ * triggers: the daily 9 AM ET check + the 1-minute Staff Texts
+ * drain (safe to re-run — it replaces its own). */
+function createBirthdayTriggers() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    var h = t.getHandlerFunction();
+    if (h === "runBirthdaysNow_" || h === "sendQueuedStaffTexts_") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("runBirthdaysNow_").timeBased().atHour(9).nearMinute(0).everyDays(1).inTimezone("America/New_York").create();
+  ScriptApp.newTrigger("sendQueuedStaffTexts_").timeBased().everyMinutes(1).create();
+}
