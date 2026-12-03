@@ -565,12 +565,22 @@ function applyPanelSizes_(){
   });
 }
 async function savePanelSizes_(){
+  if (typeof closePanelModal === "function") closePanelModal();
   try { localStorage.setItem(SIZES_KEY, JSON.stringify(panelSizes)); } catch(e) {}
   try { await TowerSync.saveLayout(currentLayoutOrder_(), panelSizes); } catch(e) {}
 }
 
 function movableUnits_(){
   return Array.from(document.querySelectorAll("#pageMain > .panel, #pageMain > .stats"));
+}
+function rescuePanels_(){
+  const main = document.getElementById("pageMain");
+  if (!main) return;
+  document.querySelectorAll(".panel").forEach(p => {
+    if (p.id === "p-owed") return;
+    if (p.parentElement && p.parentElement.id === "panelModalBody") return; // open in the pop-up — leave it
+    if (p.parentElement !== main) main.appendChild(p);
+  });
 }
 function applyLayoutOrder_(order){
   if (!order || !order.length) return;
@@ -586,9 +596,11 @@ function applyLayoutOrder_(order){
   // dropping to the end of the page.
   units.forEach(u => { if (placed.indexOf(u) < 0) placed.splice(Math.min(units.indexOf(u), placed.length), 0, u); });
   placed.forEach(u => main.appendChild(u));
+  rescuePanels_();
 }
 function currentLayoutOrder_(){ return movableUnits_().map(u => u.id).filter(Boolean); }
 async function saveLayoutOrder_(){
+  if (typeof closePanelModal === "function") closePanelModal();
   const order = currentLayoutOrder_();
   try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(order)); } catch(e) {}
   const msg = document.getElementById("layoutMsg");
