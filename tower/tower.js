@@ -540,6 +540,35 @@ if (invDueBodyEl) invDueBodyEl.addEventListener("click", async ev => {
 const LAYOUT_KEY = "tesTowerLayout";
 let layoutEdit = false, layoutLoaded = false;
 
+/* Panel sizes — Bismark resizes the boxes HIMSELF (Dec 3 2026: "I need
+ * to resize on my own"). In Edit layout mode every card grows a PULL
+ * TO RESIZE strip along its bottom; pulling sets its width in grid
+ * columns (1-4) and its height in rows (1-3). Sizes persist in
+ * localStorage AND in the Tower Settings tab via saveLayout, so they
+ * follow his account like the panel order does. */
+const SIZES_KEY = "tesTowerSizes";
+const SIZE_W2_ = { "p-weather": 2, "p-shiftform": 2, "p-clock": 2, "p-offers": 2 };
+let panelSizes = {};
+try { panelSizes = JSON.parse(localStorage.getItem(SIZES_KEY) || "{}") || {}; } catch(e) { panelSizes = {}; }
+function sizeFor_(id){
+  const s = panelSizes[id];
+  return {
+    w: s && s.w ? Math.max(1, Math.min(4, s.w | 0)) : (SIZE_W2_[id] ? 2 : 1),
+    h: s && s.h ? Math.max(1, Math.min(3, s.h | 0)) : 1
+  };
+}
+function applyPanelSizes_(){
+  document.querySelectorAll("#pageMain .panel.mini").forEach(panel => {
+    const s = sizeFor_(panel.id);
+    panel.style.gridColumn = "span " + s.w;
+    panel.style.height = (186 + (s.h - 1) * 106) + "px";
+  });
+}
+async function savePanelSizes_(){
+  try { localStorage.setItem(SIZES_KEY, JSON.stringify(panelSizes)); } catch(e) {}
+  try { await TowerSync.saveLayout(currentLayoutOrder_(), panelSizes); } catch(e) {}
+}
+
 function movableUnits_(){
   return Array.from(document.querySelectorAll("#pageMain > .panel, #pageMain > .stats"));
 }
@@ -564,7 +593,7 @@ async function saveLayoutOrder_(){
   try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(order)); } catch(e) {}
   const msg = document.getElementById("layoutMsg");
   try {
-    await TowerSync.saveLayout(order);
+    await TowerSync.saveLayout(order, panelSizes);
     if (msg) msg.textContent = "Layout saved — it follows your account on every device.";
   } catch(e) {
     if (msg) msg.textContent = "Saved on this device only (" + e.message + ").";
@@ -576,6 +605,11 @@ async function syncLayoutFromServer_(){
     if (res && res.order && res.order.length) {
       applyLayoutOrder_(res.order);
       try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(res.order)); } catch(e) {}
+    }
+    if (res && res.sizes && typeof res.sizes === "object") {
+      panelSizes = res.sizes;
+      try { localStorage.setItem(SIZES_KEY, JSON.stringify(panelSizes)); } catch(e) {}
+      applyPanelSizes_();
     }
   } catch(e) {}
 }
@@ -639,6 +673,36 @@ function layoutDragStart_(ev){
   document.addEventListener("pointermove", onMove);
   document.addEventListener("pointerup", onUp);
 }
+function layoutResizeStart_(ev){
+  if (!layoutEdit) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const panel = ev.currentTarget.parentElement;
+  const main = document.getElementById("pageMain");
+  const rect = panel.getBoundingClientRect();
+  const cols = (getComputedStyle(main).gridTemplateColumns.split(" ").filter(Boolean).length) || 1;
+  const gap = parseFloat(getComputedStyle(main).columnGap) || 18;
+  const gridW = main.getBoundingClientRect().width;
+  const colW = (gridW - gap * (cols - 1)) / cols;
+  const id = panel.id;
+  const cur = sizeFor_(id);
+  function onMove(e){
+    const wUnits = Math.max(1, Math.min(cols, Math.round((e.clientX - rect.left + gap) / (colW + gap))));
+    const hUnits = Math.max(1, Math.min(3, Math.round((e.clientY - rect.top - 186) / 106) + 1));
+    if (wUnits !== cur.w || hUnits !== cur.h) {
+      cur.w = wUnits; cur.h = hUnits;
+      panelSizes[id] = { w: wUnits, h: hUnits };
+      applyPanelSizes_();
+    }
+  }
+  function onUp(){
+    document.removeEventListener("pointermove", onMove);
+    document.removeEventListener("pointerup", onUp);
+    savePanelSizes_();
+  }
+  document.addEventListener("pointermove", onMove);
+  document.addEventListener("pointerup", onUp);
+}
 (function setupLayout(){
   movableUnits_().forEach(u => {
     const h = document.createElement("div");
@@ -646,6 +710,13 @@ function layoutDragStart_(ev){
     h.textContent = "⠿ DRAG TO MOVE";
     u.insertBefore(h, u.firstChild);
     h.addEventListener("pointerdown", layoutDragStart_);
+    if (u.classList.contains("panel") && u.id && u.id !== "p-working" && u.id !== "vaPanel") {
+      const g = document.createElement("div");
+      g.className = "layout-resize";
+      g.textContent = "⤢ PULL TO RESIZE";
+      u.appendChild(g);
+      g.addEventListener("pointerdown", layoutResizeStart_);
+    }
   });
   try { applyLayoutOrder_(JSON.parse(localStorage.getItem(LAYOUT_KEY) || "[]")); } catch(e) {}
   const editBtn = document.getElementById("layoutEditBtn");
@@ -661,7 +732,9 @@ function layoutDragStart_(ev){
   if (resetBtn) resetBtn.addEventListener("click", async () => {
     if (!resetBtn.dataset.armed) { resetBtn.dataset.armed = "1"; resetBtn.textContent = "Tap again to reset"; return; }
     try { localStorage.removeItem(LAYOUT_KEY); } catch(e) {}
-    try { await TowerSync.saveLayout([]); } catch(e) {}
+    panelSizes = {};
+    try { localStorage.removeItem(SIZES_KEY); } catch(e) {}
+    try { await TowerSync.saveLayout([], {}); } catch(e) {}
     location.reload();
   });
 })();
@@ -2198,9 +2271,6 @@ function closePanelModal(){
     if (panel.id === "p-working" || panel.id === "vaPanel") return;
     panel.dataset.minied = "1";
     panel.classList.add("mini");
-    const XL_ = { "p-shiftform": 1, "p-clock": 1, "p-offers": 1, "p-weather": 1 };
-    const h2txt = (panel.querySelector("h2") || {}).textContent || "";
-    panel.classList.add(XL_[panel.id] || /Weather/.test(h2txt) ? "sz-xl" : "sz-l");
     const sum = document.createElement("div");
     sum.className = "mini-sum";
     const h2 = panel.querySelector("h2");
@@ -2211,4 +2281,5 @@ function closePanelModal(){
       openPanelModal(panel);
     });
   });
+  applyPanelSizes_();
 })();

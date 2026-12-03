@@ -1870,7 +1870,9 @@ function doGet(e) {
     if (p.action === "layout") {
       var savedOrder = [];
       try { savedOrder = JSON.parse(readSetting_("panelOrder") || "[]"); } catch (e) { savedOrder = []; }
-      return json_({ order: savedOrder });
+      var savedSizes = {};
+      try { savedSizes = JSON.parse(readSetting_("panelSizes") || "{}"); } catch (e) { savedSizes = {}; }
+      return json_({ order: savedOrder, sizes: savedSizes });
     }
     if (p.action === "staffLogins") {
       var ssL = SpreadsheetApp.openById(SHEET_ID);
@@ -2605,6 +2607,16 @@ function doPost(e) {
       if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
       var orderIn = Array.isArray(body.order) ? body.order.map(function (x) { return String(x); }).slice(0, 40) : [];
       writeSetting_("panelOrder", JSON.stringify(orderIn));
+      // Panel sizes (Bismark resizes boxes himself, Dec 3 2026):
+      // { panelId: { w: 1-4 columns, h: 1-3 rows } } in "panelSizes".
+      if (body.sizes && typeof body.sizes === "object") {
+        var sizesIn = {};
+        Object.keys(body.sizes).slice(0, 40).forEach(function (k) {
+          var s = body.sizes[k] || {};
+          sizesIn[String(k)] = { w: Math.max(1, Math.min(4, Number(s.w) || 1)), h: Math.max(1, Math.min(3, Number(s.h) || 1)) };
+        });
+        writeSetting_("panelSizes", JSON.stringify(sizesIn));
+      }
       return json_({ ok: true, order: orderIn });
     }
     if (body.action === "markPaid") {

@@ -66,6 +66,8 @@ a.stat-link:hover{border-color:var(--gold)}
 
 /* Layout edit mode (drag-to-rearrange) */
 .layout-handle{display:none}
+.layout-resize{display:none;margin:12px -18px -18px;padding:8px 10px;background:rgba(247,213,123,.14);color:var(--gold-light);font-size:11px;font-weight:700;letter-spacing:.08em;text-align:center;cursor:nwse-resize;touch-action:none;user-select:none;border-top:1px dashed var(--gold-deep)}
+body.layout-edit .layout-resize{display:block}
 body.layout-edit .layout-handle{display:flex;align-items:center;gap:8px;cursor:grab;touch-action:none;background:rgba(247,213,123,.12);border:1px dashed var(--gold-deep);color:var(--gold-light);border-radius:8px;padding:6px 10px;margin-bottom:10px;font-size:.8rem;font-weight:700;letter-spacing:.06em}
 body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outline:1px dashed rgba(247,213,123,.35);outline-offset:4px}
 .layout-dragging{opacity:.92;box-shadow:0 18px 40px rgba(0,0,0,.65);pointer-events:none}
@@ -86,7 +88,7 @@ body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outl
 html.embed header{display:none}
 @media(min-width:1024px){
   .panel.mini{cursor:pointer}
-  .panel.mini>*:not(h2):not(.layout-handle):not(.mini-sum){display:none!important}
+  .panel.mini>*:not(h2):not(.layout-handle):not(.mini-sum):not(.layout-resize){display:none!important}
   .panel.mini h2{margin-bottom:4px}
   .mini-sum{color:#b8b8b8;font-size:.88rem;line-height:1.35}
   .mini-sum::after{content:"Tap to open →";display:block;margin-top:8px;color:var(--gold-light);font-size:.8rem;font-weight:700;letter-spacing:.03em}

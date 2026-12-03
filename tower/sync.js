@@ -285,7 +285,7 @@ const TowerSync = {
   async loadTripsBoard(){ return this._get({action:"tripsBoard"}); },
   async noShowTrigger(row, time){ return this._post({action:"noShowTrigger", row, time}); },
   async driverNotified(row, time){ return this._post({action:"driverNotified", row, time}); },
-  async saveLayout(order){ return this._post({action:"saveLayout", order}); },
+  async saveLayout(order, sizes){ return this._post({action:"saveLayout", order, sizes}); },
   async loadPendingExpenses(){ return this._get({action:"pendingExpenses"}); },
   async loadStaffView(last, first){ return this._get({action:"staffView", last, first}); },
   async loadStaffLogins(){ return this._get({action:"staffLogins"}); },
