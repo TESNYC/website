@@ -179,3 +179,65 @@ jobs:
           CODE_SIGNING_ALLOWED=NO
           CODE_SIGNING_REQUIRED=NO
           build
+
+  ios-release:
+    name: iOS (signed archive + TestFlight upload)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Fetch icon and splash sources
+        run: |
+          base=https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets%2F
+          curl -fsSL "$base""icon.png?alt=media" -o assets/icon.png
+          curl -fsSL "$base""splash.png?alt=media" -o assets/splash.png
+          curl -fsSL "$base""splash-dark.png?alt=media" -o assets/splash-dark.png
+      - name: Generate icons and splash, sync iOS
+        run: |
+          npm run assets
+          npx cap sync ios
+      - name: Place the App Store Connect API key
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s' "$ASC_API_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8
+      - name: Set a unique build number for this run
+        run: sed -i '' "s/CURRENT_PROJECT_VERSION = 1;/CURRENT_PROJECT_VERSION = ${{ github.run_number }};/g" ios/App/App.xcodeproj/project.pbxproj
+      - name: Archive (automatic signing via the API key)
+        working-directory: app/ios/App
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: >
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release
+          -destination "generic/platform=iOS"
+          -archivePath "$RUNNER_TEMP/Tessa.xcarchive"
+          -allowProvisioningUpdates
+          -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8"
+          -authenticationKeyID "$ASC_API_KEY_ID"
+          -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          DEVELOPMENT_TEAM=JXS987CYG7 archive
+      - name: Export the .ipa
+        working-directory: app/ios/App
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' '<key>method</key><string>app-store-connect</string>' '<key>teamID</key><string>JXS987CYG7</string>' '<key>signingStyle</key><string>automatic</string>' '<key>manageAppVersionAndBuildNumber</key><false/>' '<key>uploadSymbols</key><true/>' '<key>destination</key><string>export</string>' '</dict></plist>' > "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Tessa.xcarchive" -exportPath "$RUNNER_TEMP/export" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -allowProvisioningUpdates -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8" -authenticationKeyID "$ASC_API_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+      - name: Upload to TestFlight
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: xcrun altool --upload-app --type ios --file "$RUNNER_TEMP/export/App.ipa" --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
