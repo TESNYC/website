@@ -211,12 +211,11 @@ jobs:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
         run: |
           mkdir -p ~/.appstoreconnect/private_keys
-          printf '%s' "$ASC_API_KEY_P8" | tr -d '\r' | awk 'NF' > ~/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8
+          printf '%s' "$ASC_API_KEY_P8" | tr -d '\r' | grep -v 'PRIVATE KEY' | awk 'NF' > "$RUNNER_TEMP/key-body.txt"
+          { echo '-----BEGIN PRIVATE KEY-----'; cat "$RUNNER_TEMP/key-body.txt"; echo '-----END PRIVATE KEY-----'; } > ~/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8
           f=~/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8
           echo "key file bytes: $(wc -c < $f) lines: $(wc -l < $f)"
-          echo "key first line: $(head -1 $f)"
-          echo "key last line: $(tail -1 $f)"
-      - name: Set a unique build number for this run
+          me: Set a unique build number for this run
         run: sed -i '' "s/CURRENT_PROJECT_VERSION = 1;/CURRENT_PROJECT_VERSION = ${{ github.run_number }};/g" ios/App/App.xcodeproj/project.pbxproj
       - name: Archive (automatic signing via the API key)
         working-directory: app/ios/App
