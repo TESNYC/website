@@ -44,19 +44,25 @@
 
   <div class="panel">
     <h2>📥 Invoices Due to Us</h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">What clients still owe us. When one pays, it clears off this list from the Command Tower.</p>
+    <p style="color:#b8b8b8;margin-bottom:10px">What clients still owe us. Mark paid from the Command Tower; if one was marked in error, undo it below.</p>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Client</th><th>Invoice</th><th>Amount</th></tr></thead>
       <tbody id="trkInvBody"><tr><td colspan="3">Loading…</td></tr></tbody>
     </table></div>
+    <div id="trkInvPaidWrap" style="display:none;margin-top:14px">
+      <p style="color:#b8b8b8;margin-bottom:6px">Paid invoices — marked paid in error? Undo puts it back on the due list:</p>
+      <div style="overflow-x:auto"><table>
+        <tbody id="trkInvPaidBody"></tbody>
+      </table></div>
+    </div>
   </div>
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=235"></script>
-<script src="trackers.js?v=211"></script>
+<script src="sync.js?v=236"></script>
+<script src="trackers.js?v=212"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>

@@ -492,16 +492,24 @@ async function loadInvoicesDue(){
   if (!body) return;
   try {
     const rows = await TowerSync.loadInvoicesDue();
-    // Pending only — paid invoices are deleted off the sheet by
-    // markInvoicePaid, so anything left here is still owed to us.
+    // Open = still owed to us. Paid rows stay on the sheet (Status
+    // "Paid") and list below with an Undo button (Bismark, Dec 3).
     const open = rows.filter(r => String(r.status).toLowerCase() !== "paid");
+    const paid = rows.filter(r => String(r.status).toLowerCase() === "paid");
     const openTotal = open.reduce((a, r) => a + (Number(r.amount) || 0), 0);
     document.getElementById("invDueCount").textContent = open.length
       ? "(" + open.length + " open — " + money(openTotal) + " due to us)" : "";
-    body.innerHTML = open.length ? open.map(r =>
+    let html = open.length ? open.map(r =>
       `<tr><td><strong>${esc(r.client)}</strong></td><td>${esc(r.invoice)}</td><td>${money(r.amount)}</td>` +
       `<td><button class="ghost inv-paid" data-row="${r.row}">Mark paid</button></td></tr>`).join("")
       : '<tr><td colspan="4" style="color:#b8b8b8">Nothing pending — all caught up.</td></tr>';
+    if (paid.length) {
+      html += '<tr><td colspan="4" style="color:#b8b8b8;padding-top:12px">Paid — marked paid in error? Undo puts it back:</td></tr>' +
+        paid.map(r =>
+          `<tr style="opacity:.65"><td><strong>${esc(r.client)}</strong></td><td>${esc(r.invoice)}</td><td>${money(r.amount)}</td>` +
+          `<td><button class="ghost inv-undo" data-row="${r.row}">Undo</button></td></tr>`).join("");
+    }
+    body.innerHTML = html;
   } catch(e) {
     body.innerHTML = '<tr><td colspan="4">Could not load invoices due: ' + esc(e.message) + '</td></tr>';
   }
@@ -509,6 +517,13 @@ async function loadInvoicesDue(){
 
 const invDueBodyEl = document.getElementById("invDueBody");
 if (invDueBodyEl) invDueBodyEl.addEventListener("click", async ev => {
+  const undoBtn = ev.target.closest(".inv-undo");
+  if (undoBtn) {
+    undoBtn.disabled = true; undoBtn.textContent = "Putting back…";
+    try { await TowerSync.unmarkInvoicePaid(Number(undoBtn.dataset.row)); loadInvoicesDue(); }
+    catch(e) { undoBtn.disabled = false; undoBtn.textContent = "Undo"; alert("Could not undo: " + e.message); }
+    return;
+  }
   const btn = ev.target.closest(".inv-paid");
   if (!btn) return;
   if (!btn.dataset.armed) { btn.dataset.armed = "1"; btn.textContent = "Tap again to confirm"; return; }

@@ -17,7 +17,7 @@ results in the dev chat. The hourly board carries the unchecked items.
 
 - [x] ~~**Cancel Shift (v0.62.0)** — Tower Edit form, red two-tap Cancel: staffer notified, row erased from Master Hours, gone from staffer's portal and Tower panels — DONE Dec 2, 1:05 PM: Bismark cancelled Lisa's Fri Dec 5 Fluegge shift himself; verified from the back end — row TES-1796165901017 gone (sheet ends at row 534, Dec 4 Briese intact), zero Fluegge rows remain~~
 - [ ] Who We Owe pop-up (tap the Payroll Owed card — opens in the Tower, no separate page): per-person sections, "Pay at Wells Fargo" button, Mark paid (two-tap)
-- [ ] View As: pick a staffer — on the laptop a separate preview window should open; on the phone it stays inline
+- [x] ~~View As: pick a staffer — pop-up preview on the laptop, inline on the phone — DONE Dec 3, Bismark confirmed: "The view as pop up works"~~
 - [x] ~~Job Weather panel loads your city's forecast — DONE Dec 1, Bismark confirmed: weather was updated (National Weather Service source)~~
 - [ ] Messages: send to one person / one zone / one event's crew; open a sent message and check seen-by
 - [ ] Shift-change alert: edit a shift's time or address, confirm the staffer's inbox shows the Was / Now message
@@ -25,9 +25,9 @@ results in the dev chat. The hourly board carries the unchecked items.
 - [ ] Job Offers: flag core staff first (Staff Logins col L = Yes), then create an offer, watch the counts, Blast to everyone else, Assign, Close
 - [ ] Job Offers — per-person pay (v0.66.0): no Rate field on the offer; blast a position (e.g. Tour Guide) to two staff with different Rates-tab figures and confirm each offer shows THEIR pay and each accepted shift posts at their rate
 - [ ] Airport Pickups: "Send pickup lists" (Scenario B is staged and ready)
-- [ ] Onboarding Packets: send a packet from the Tower; the approval queue + doc-type picker (Scenario A covers it end to end)
+- [x] ~~Onboarding Packets: send a packet from the Tower; the approval queue + doc-type picker — DONE Dec 3, Bismark confirmed and marked off~~
 - [ ] Vendor Pay: add a vendor, Mark paid (two-tap). Invoices Due: Mark paid clears the row
-- [ ] Money Trackers page: https://tesnyc.github.io/website/tower/trackers.html
+- [x] ~~Money Trackers page — DONE Dec 3, Bismark confirmed it works. Same day: he marked the wrong invoice paid (Bschool INV231 instead of the A&K invoices) — Muse restored INV231 to the due list and marked INV229 paid; mark-paid is now undoable (endpoint V40)~~
 
 ## Staff Portal — the Juan Pepe setup run (Bismark's step-by-step, set Dec 1, 11:26 PM) — https://tesnyc.github.io/website/portal/
 

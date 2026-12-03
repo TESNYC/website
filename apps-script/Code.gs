@@ -2432,12 +2432,22 @@ function doPost(e) {
       if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
       var iRow = Number(body.row) || 0;
       if (iRow < 2) throw new Error("markInvoicePaid needs a row");
-      // Paid = gone (Bismark, Dec 1 2026): the tab holds only what is
-      // still pending, so marking paid DELETES the row and it clears
-      // off the Tower list. The daily invoice check keeps the history.
-      invoiceSheet_().deleteRow(iRow);
+      // Paid = Status "Paid" (Bismark, Dec 3 2026 — supersedes the
+      // Dec 1 delete-the-row rule): the row stays on the tab so a
+      // mistaken mark-paid can be UNDONE from the Tower / Trackers
+      // page. Every list filters Status = Paid out of what's due.
+      invoiceSheet_().getRange(iRow, 5).setValue("Paid");
       SpreadsheetApp.flush();
-      return json_({ ok: true, deleted: true });
+      return json_({ ok: true, paid: true });
+    }
+    if (body.action === "unmarkInvoicePaid") {
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+      var uRow = Number(body.row) || 0;
+      if (uRow < 2) throw new Error("unmarkInvoicePaid needs a row");
+      // Undo a mark-paid: the invoice goes back to Open (due to us).
+      invoiceSheet_().getRange(uRow, 5).setValue("Open");
+      SpreadsheetApp.flush();
+      return json_({ ok: true, paid: false });
     }
     if (body.action === "coordScrub") {
       if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
