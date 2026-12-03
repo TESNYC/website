@@ -541,7 +541,7 @@ const LAYOUT_KEY = "tesTowerLayout";
 let layoutEdit = false, layoutLoaded = false;
 
 function movableUnits_(){
-  return Array.from(document.querySelectorAll("#pageMain > .panel, #pageMain > .panel-row, #pageMain > .stats"));
+  return Array.from(document.querySelectorAll("#pageMain > .panel, #pageMain > .stats"));
 }
 function applyLayoutOrder_(order){
   if (!order || !order.length) return;
@@ -552,7 +552,10 @@ function applyLayoutOrder_(order){
   units.forEach(u => { if (u.id) byId[u.id] = u; });
   const placed = [];
   order.forEach(id => { if (byId[id]) { placed.push(byId[id]); delete byId[id]; } });
-  units.forEach(u => { if (placed.indexOf(u) < 0) placed.push(u); });
+  // Units missing from the saved order (e.g. the boxes freed from the
+  // old top-row block on Dec 3) keep their natural spots instead of
+  // dropping to the end of the page.
+  units.forEach(u => { if (placed.indexOf(u) < 0) placed.splice(Math.min(units.indexOf(u), placed.length), 0, u); });
   placed.forEach(u => main.appendChild(u));
 }
 function currentLayoutOrder_(){ return movableUnits_().map(u => u.id).filter(Boolean); }
@@ -581,36 +584,54 @@ function layoutDragStart_(ev){
   ev.preventDefault();
   const unit = ev.currentTarget.parentElement;
   const main = document.getElementById("pageMain");
-  const startY = ev.clientY;
+  const startX = ev.clientX, startY = ev.clientY;
   const rect = unit.getBoundingClientRect();
+  const cs = getComputedStyle(unit);
+  // The placeholder holds the box's EXACT footprint (a double-wide box
+  // holds two columns) so the rest of the grid never scrambles mid-drag.
   const ph = document.createElement("div");
   ph.className = "layout-placeholder";
   ph.style.height = rect.height + "px";
+  ph.style.gridColumn = cs.gridColumn;
+  ph.style.margin = "0";
   main.insertBefore(ph, unit);
   unit.classList.add("layout-dragging");
   unit.style.position = "fixed";
   unit.style.top = rect.top + "px";
   unit.style.left = rect.left + "px";
   unit.style.width = rect.width + "px";
+  unit.style.height = rect.height + "px";
   unit.style.margin = "0";
   unit.style.zIndex = "70";
-  function onMove(e){
-    unit.style.top = (rect.top + (e.clientY - startY)) + "px";
+  unit.style.pointerEvents = "none";
+  // Reading-order targeting: the box lands where you drop it — the
+  // first sibling whose center is below the pointer, or in the same
+  // row band, the first whose center is right of the pointer.
+  function afterSib_(x, y){
     const sibs = Array.from(main.children).filter(el => el !== unit && el !== ph &&
-      (el.classList.contains("panel") || el.classList.contains("panel-row") || el.classList.contains("stats")));
-    let placed = false;
+      (el.classList.contains("panel") || el.classList.contains("stats")));
     for (const sib of sibs) {
       const r = sib.getBoundingClientRect();
-      if (e.clientY < r.top + r.height / 2) { main.insertBefore(ph, sib); placed = true; break; }
+      const cy = r.top + r.height / 2, cx = r.left + r.width / 2;
+      if (y < cy - r.height * 0.25) return sib;
+      if (Math.abs(y - cy) <= r.height * 0.75 && x < cx) return sib;
     }
-    if (!placed) main.appendChild(ph);
+    return null;
+  }
+  function onMove(e){
+    unit.style.top = (rect.top + (e.clientY - startY)) + "px";
+    unit.style.left = (rect.left + (e.clientX - startX)) + "px";
+    const target = afterSib_(e.clientX, e.clientY);
+    if (target) { if (target !== ph.nextSibling) main.insertBefore(ph, target); }
+    else if (ph !== main.lastElementChild) main.appendChild(ph);
   }
   function onUp(){
     document.removeEventListener("pointermove", onMove);
     document.removeEventListener("pointerup", onUp);
     unit.classList.remove("layout-dragging");
     unit.style.position = ""; unit.style.top = ""; unit.style.left = "";
-    unit.style.width = ""; unit.style.margin = ""; unit.style.zIndex = "";
+    unit.style.width = ""; unit.style.height = ""; unit.style.margin = ""; unit.style.zIndex = "";
+    unit.style.pointerEvents = "";
     main.insertBefore(unit, ph);
     ph.remove();
     saveLayoutOrder_();
@@ -635,7 +656,7 @@ function layoutDragStart_(ev){
     editBtn.textContent = layoutEdit ? "✓ Done arranging" : "🧲 Edit layout";
     if (resetBtn) resetBtn.style.display = layoutEdit ? "" : "none";
     const msg = document.getElementById("layoutMsg");
-    if (msg) msg.textContent = layoutEdit ? "Drag a box by its gold strip. Your order saves itself when you drop it." : "";
+    if (msg) msg.textContent = layoutEdit ? "Drag a box by its gold strip — it lands where you drop it, and the order saves itself." : "";
   });
   if (resetBtn) resetBtn.addEventListener("click", async () => {
     if (!resetBtn.dataset.armed) { resetBtn.dataset.armed = "1"; resetBtn.textContent = "Tap again to reset"; return; }
@@ -2177,7 +2198,7 @@ function closePanelModal(){
     if (panel.id === "p-working" || panel.id === "vaPanel") return;
     panel.dataset.minied = "1";
     panel.classList.add("mini");
-    const XL_ = { "p-shiftform": 1, "p-clock": 1, "p-offers": 1 };
+    const XL_ = { "p-shiftform": 1, "p-clock": 1, "p-offers": 1, "p-weather": 1 };
     const h2txt = (panel.querySelector("h2") || {}).textContent || "";
     panel.classList.add(XL_[panel.id] || /Weather/.test(h2txt) ? "sz-xl" : "sz-l");
     const sum = document.createElement("div");
