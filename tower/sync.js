@@ -251,6 +251,12 @@ const TowerSync = {
     // deterministic Shift ID, so a repeat call updates, never dupes.
     return this._post(Object.assign({action:"offerShift"}, payload));
   },
+  async getRates(){
+    // The Rates tab: [{last, first, position, rate, bonus, flatRate}]
+    // — each staffer's pay by position; a blank position is their
+    // default rate. Job offers resolve pay from here (v0.66.0).
+    return this._get({action:"rates"});
+  },
   async loadPackets(){ return this._get({action:"packets"}); },
   async reviewDocument(row, decision, docType){
     // docType (V23): the type Bismark confirmed in the approval

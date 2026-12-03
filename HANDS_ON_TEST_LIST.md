@@ -12,6 +12,8 @@ results in the dev chat. The hourly board carries the unchecked items.
 - [x] ~~**Working indicator (v0.52.0)** — tap anything that loads or saves: the seal spins in a "Working…" pill at the top until it lands — DONE Dec 2, Bismark confirmed: spinning wheel with "Working" displayed~~
 - [ ] Create/Edit Shift form: City dropdown, time-zone picker, job address (pin lands in the right city), "Already worked — we owe them" checkbox, leave times blank (TBD)
 - [x] ~~Who's Working: Next 5 Days view vs Single Day toggle — DONE Dec 2, Bismark confirmed: 5 day and one day forecast is there~~
+
+- [x] ~~**Cancel Shift (v0.62.0)** — Tower Edit form, red two-tap Cancel: staffer notified, row erased from Master Hours, gone from staffer's portal and Tower panels — DONE Dec 2, 1:05 PM: Bismark cancelled Lisa's Fri Dec 5 Fluegge shift himself; verified from the back end — row TES-1796165901017 gone (sheet ends at row 534, Dec 4 Briese intact), zero Fluegge rows remain~~
 - [ ] Who We Owe page: per-person sections, "Pay at Wells Fargo" button, Mark paid (two-tap)
 - [ ] View As: pick a staffer — on the laptop a separate preview window should open; on the phone it stays inline
 - [x] ~~Job Weather panel loads your city's forecast — DONE Dec 1, Bismark confirmed: weather was updated (National Weather Service source)~~
@@ -19,6 +21,7 @@ results in the dev chat. The hourly board carries the unchecked items.
 - [ ] Shift-change alert: edit a shift's time or address, confirm the staffer's inbox shows the Was / Now message
 - [ ] Event Chats: create a chat from the picker, post in it (Enter sends); Office Messages: open a DM and reply
 - [ ] Job Offers: flag core staff first (Staff Logins col L = Yes), then create an offer, watch the counts, Blast to everyone else, Assign, Close
+- [ ] Job Offers — per-person pay (v0.66.0): no Rate field on the offer; blast a position (e.g. Tour Guide) to two staff with different Rates-tab figures and confirm each offer shows THEIR pay and each accepted shift posts at their rate
 - [ ] Airport Pickups: "Send pickup lists" (Scenario B is staged and ready)
 - [ ] Onboarding Packets: send a packet from the Tower; the approval queue + doc-type picker (Scenario A covers it end to end)
 - [ ] Vendor Pay: add a vendor, Mark paid (two-tap). Invoices Due: Mark paid clears the row

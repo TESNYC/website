@@ -584,7 +584,7 @@ async function renderPushBox(email){
  * the portal listens to it directly (TessaMsg.watchMyOfferResponse)
  * rather than the collection. Answering also marks the matching
  * inbox message (same offerId) read, so the Messages badge clears. */
-let offersStartedP = false, MY_OFFERS = [], MY_RESP = {}, MY_RESP_UNSUBS = {}, MY_NAME_P = "";
+let offersStartedP = false, MY_OFFERS = [], MY_RESP = {}, MY_RESP_UNSUBS = {}, MY_NAME_P = "", MY_EMAIL_P = "";
 /* Offer payloads captured at render time, keyed by offer id. The
  * Accept handler reads the payload from HERE — never from a live
  * MY_OFFERS lookup — so a watcher re-fire between render and tap
@@ -597,6 +597,7 @@ function initOffersP(name){
   if (!email) return;
   offersStartedP = true;
   MY_NAME_P = name || "";
+  MY_EMAIL_P = String(email).toLowerCase();
   const panel = document.getElementById("offerPanel");
   if (panel) panel.style.display = "";
   TessaMsg.watchOffersFor(email, offers => {
@@ -608,6 +609,29 @@ function initOffersP(name){
     });
     renderOffersP();
   });
+}
+/* My pay on an offer (v0.66.0): the offer carries payByEmail —
+ * each staffer's own Rates-tab figures for the position, resolved
+ * by the Tower when the offer was sent. Flat covers the first 4
+ * hours; the hourly rate applies past 4. */
+function myPayP_(o){
+  const p = (o.payByEmail || {})[MY_EMAIL_P];
+  if (p && (Number(p.rate) || Number(p.flat))) return { rate: Number(p.rate) || 0, flat: Number(p.flat) || 0 };
+  return o.rate != null && o.rate !== "" ? { rate: Number(o.rate) || 0, flat: 0 } : null;
+}
+function offerPayTextP_(o){
+  const pay = myPayP_(o);
+  if (!pay) return "";
+  const sm = parseMinsP(o.startText), em = parseMinsP(o.endText);
+  let hrs = null;
+  if (sm != null && em != null) { let d = em - sm; if (d <= 0) d += 24 * 60; hrs = Math.round((d / 60) * 100) / 100; }
+  const money = n => "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  if (pay.flat && pay.rate) {
+    const t = hrs != null ? Math.round((pay.flat + pay.rate * Math.max(0, hrs - 4)) * 100) / 100 : null;
+    return " · " + money(pay.flat) + " flat (first 4 hrs) + $" + pay.rate + "/hr" + (t != null ? " · " + money(t) + " total" : "");
+  }
+  if (pay.flat) return " · " + money(pay.flat) + " flat";
+  return " · $" + pay.rate + "/hr" + (hrs != null ? " · " + money(Math.round(pay.rate * hrs * 100) / 100) + " total" : "");
 }
 function renderOffersP(){
   const el = document.getElementById("offerList");
@@ -624,14 +648,16 @@ function renderOffersP(){
       return;
     }
     if (o.status === "closed") return;
+    const pay0 = myPayP_(o);
     OFFER_PAYLOAD[o.id] = { event: o.event || "", dateISO: o.dateISO || "", startText: o.startText || "",
       endText: o.endText || "", job: o.job || "", city: o.city || "", address: o.address || "",
-      rate: o.rate != null ? o.rate : "" };
+      rate: o.rate != null ? o.rate : "",
+      payRate: pay0 ? pay0.rate : "", payFlat: pay0 ? pay0.flat : "" };
     const timeLine = (!o.startText || o.startText === "TBD") && (!o.endText || o.endText === "TBD") ? "Time TBD" : (o.startText || "TBD") + " – " + (o.endText || "TBD");
     cards.push(`<div style="border:1px solid var(--gold-deep);border-radius:12px;padding:10px 12px">
       <strong>${escP(o.event || "")}</strong>
       <div style="color:#b8b8b8;margin-top:2px">${escP(o.dateLabel || o.dateISO || "")} · ${timeLine}</div>
-      <div style="color:#b8b8b8">${escP(o.job || "")}${o.city ? " · " + escP(o.city) : ""}${o.rate != null ? " · $" + escP(o.rate) + "/hr" : ""}</div>
+      <div style="color:#b8b8b8">${escP(o.job || "")}${o.city ? " · " + escP(o.city) : ""}${escP(offerPayTextP_(o))}</div>
       ${o.address ? `<div style="margin-top:2px"><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address)}" target="_blank" rel="noopener" style="color:var(--gold)">📍 ${escP(o.address)}</a></div>` : ""}
       ${o.notes ? `<div style="color:#b8b8b8;margin-top:2px">${escP(o.notes)}</div>` : ""}
       <div style="display:flex;gap:8px;margin-top:8px">
@@ -669,7 +695,7 @@ async function respondOfferP(btn){
       // AND records shiftError on the response doc, so a silent
       // skip is impossible; one automatic retry covers a webview
       // network hiccup.
-      const o = OFFER_PAYLOAD[offerId] || (() => { const f = MY_OFFERS.find(x => x.id === offerId); return f ? { event: f.event || "", dateISO: f.dateISO || "", startText: f.startText || "", endText: f.endText || "", job: f.job || "", city: f.city || "", address: f.address || "", rate: f.rate != null ? f.rate : "" } : null; })();
+      const o = OFFER_PAYLOAD[offerId] || (() => { const f = MY_OFFERS.find(x => x.id === offerId); if (!f) return null; const pf = myPayP_(f); return { event: f.event || "", dateISO: f.dateISO || "", startText: f.startText || "", endText: f.endText || "", job: f.job || "", city: f.city || "", address: f.address || "", rate: f.rate != null ? f.rate : "", payRate: pf ? pf.rate : "", payFlat: pf ? pf.flat : "" }; })();
       if (typeof TowerSync === "undefined" || !TowerSync.offerShift) {
         shiftErr = "the schedule service didn't load — close and reopen the portal, then tell the Office";
       } else if (!o) {

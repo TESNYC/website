@@ -1422,6 +1422,7 @@ function offPersonChoose(email, name){
 }
 const OFFER_CITY_TZ = { "Los Angeles": "America/Los_Angeles", "San Francisco": "America/Los_Angeles" };
 async function initOffers(){
+  loadRates_();
   const panel = document.getElementById("p-offers");
   if (!panel || !window.TessaMsg) return;
   const dir = await staffDirectory().catch(() => []);
@@ -1485,13 +1486,66 @@ function offerMins_(t){
   if (m[3].toLowerCase() === "p") h += 12;
   return h * 60 + Number(m[2] || 0);
 }
-function offerMessageBody_(o){
+/* Per-person offer pay (v0.66.0 — Bismark: pay lives on the Rates
+ * tab, never on the offer). Resolution for a staffer + position:
+ * their Rates row for that position, else their default row (blank
+ * Position), else no rate on file. A row's pay: an hourly Rate, or
+ * a Flat Rate, or both — flat covers the first 4 hours and the
+ * hourly rate applies past 4 (Lisa's structure). Name matching
+ * tolerates Last/First order — the Rates tab has entries both ways. */
+let RATES_CACHE = null;
+async function loadRates_(){
+  if (RATES_CACHE) return RATES_CACHE;
+  try { RATES_CACHE = await TowerSync.getRates() || []; } catch (e) { RATES_CACHE = []; }
+  const dl = document.getElementById("offPositions");
+  if (dl && !dl.dataset.done) {
+    dl.dataset.done = "1";
+    [...new Set(RATES_CACHE.map(r => String(r.position || "").trim()).filter(Boolean))].sort()
+      .forEach(p => { const o = document.createElement("option"); o.value = p; dl.appendChild(o); });
+  }
+  return RATES_CACHE;
+}
+function resolvePay_(rows, first, last, job){
+  const key = s => String(s || "").trim().toLowerCase();
+  const mine = (rows || []).filter(r => (key(r.first) + " " + key(r.last)) === (key(first) + " " + key(last)) || (key(r.last) + " " + key(r.first)) === (key(first) + " " + key(last)));
+  if (!mine.length) return null;
+  const j = key(job);
+  const row = mine.find(r => key(r.position) && key(r.position) === j)
+    || mine.find(r => key(r.position) && j && j.indexOf(key(r.position)) >= 0)
+    || mine.find(r => !key(r.position));
+  if (!row) return null;
+  const rate = Number(row.rate) || 0, flat = Number(row.flatRate) || 0;
+  if (!rate && !flat) return null;
+  return { rate, flat };
+}
+function payTotal_(pay, hrs){
+  if (!pay || hrs == null) return null;
+  if (pay.flat && pay.rate) return Math.round((pay.flat + pay.rate * Math.max(0, hrs - 4)) * 100) / 100;
+  if (pay.flat) return pay.flat;
+  return Math.round(pay.rate * hrs * 100) / 100;
+}
+function payLine_(pay, hrs){
+  const money = n => "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  if (!pay) return "Pay: your rate for this job will be confirmed by the office.";
+  if (pay.flat && pay.rate) {
+    let s = "Pay: " + money(pay.flat) + " flat for the first 4 hours, then $" + pay.rate + "/hr";
+    const t = payTotal_(pay, hrs); if (t != null) s += " — " + money(t) + " for the shift";
+    return s;
+  }
+  if (pay.flat) return "Pay: " + money(pay.flat) + " flat for the shift";
+  let s = "Rate: $" + pay.rate + "/hr";
+  const t = payTotal_(pay, hrs); if (t != null) s += " — " + money(t) + " for the shift";
+  return s;
+}
+function offerMessageBody_(o, pay){
   const timeLine = (o.startText === "TBD" && o.endText === "TBD") ? "Time TBD" : o.startText + " – " + o.endText;
   const sm = offerMins_(o.startText), em = offerMins_(o.endText);
   let hrs = null;
   if (sm != null && em != null && em > sm) hrs = Math.round(((em - sm) / 60) * 100) / 100;
   let body = "You have a new job offer from Travel Event Staffing.\n\n" + o.event + "\n" + o.dateLabel + " · " + timeLine + (hrs ? " (" + hrs + (hrs === 1 ? " hour" : " hours") + ")" : "") + "\nJob: " + o.job + (o.city ? " · " + o.city : "");
-  if (o.rate != null) {
+  if (pay !== undefined) {
+    body += "\n" + payLine_(pay, hrs);
+  } else if (o.rate != null) {
     body += "\nRate: $" + o.rate + "/hr";
     if (hrs) body += " — $" + (Math.round(o.rate * hrs * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " for the shift";
   }
@@ -1536,8 +1590,6 @@ async function sendOffer(){
   const city = document.getElementById("offCity").value;
   const startText = document.getElementById("offStart").value.trim() || "TBD";
   const endText = document.getElementById("offEnd").value.trim() || "TBD";
-  const rateRaw = document.getElementById("offRate").value;
-  const rate = rateRaw === "" ? null : Number(rateRaw);
   const spots = Math.max(1, parseInt(document.getElementById("offSpots").value, 10) || 1);
   const address = document.getElementById("offAddress").value.trim();
   const notes = document.getElementById("offNotes").value.trim();
@@ -1545,8 +1597,18 @@ async function sendOffer(){
   const dateLabel = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
   const targetNames = {};
   recips.forEach(r => { targetNames[r.email] = r.name; });
+  /* v0.66.0: pay is resolved per person from the Rates tab for
+   * this job/position and stored on the offer as payByEmail — the
+   * offer itself carries no rate. Anyone with no rate on file is
+   * named in the status line so Bismark can fill the Rates tab. */
+  const rateRows = await loadRates_();
+  const payByEmail = {}, noRate = [];
+  recips.forEach(r => {
+    const p = resolvePay_(rateRows, r.first, r.last, job);
+    if (p) payByEmail[String(r.email).toLowerCase()] = p; else noRate.push(r.name);
+  });
   const data = { event, dateISO, dateLabel, startText, endText, job, city,
-    zone: mode === "zone" ? zoneVal : city, rate, spots, address, notes,
+    zone: mode === "zone" ? zoneVal : city, rate: null, payByEmail, spots, address, notes,
     targets: recips.map(r => r.email), targetNames, audienceLabel: label,
     audienceMode: mode, audienceZone: mode === "zone" ? zoneVal : "",
     coreFirst, tier: coreFirst ? 1 : 2,
@@ -1555,11 +1617,13 @@ async function sendOffer(){
   btn.disabled = true; status.textContent = "Sending…"; status.style.color = "#b8b8b8";
   try {
     const offerId = await TessaMsg.createOffer(data);
-    const body = offerMessageBody_(data);
-    const res = await TessaMsg.send({ recipients: recips, kind: "offer", title: "New job offer — " + event, body, event, offerId, audienceLabel: label });
-    status.textContent = "Offer sent to " + res.inboxed + " inboxes" + (res.emailed ? " + " + res.emailed + " emails" : "") + ".";
-    status.style.color = "#7fc97f";
-    ["offEvent", "offJob", "offStart", "offEnd", "offRate", "offAddress", "offNotes"].forEach(id => { document.getElementById(id).value = ""; });
+    const bodyByEmail = {};
+    recips.forEach(r => { bodyByEmail[String(r.email).toLowerCase()] = offerMessageBody_(data, payByEmail[String(r.email).toLowerCase()] || null); });
+    const res = await TessaMsg.send({ recipients: recips, kind: "offer", title: "New job offer — " + event, body: offerMessageBody_(data), bodyByEmail, event, offerId, audienceLabel: label });
+    status.textContent = "Offer sent to " + res.inboxed + " inboxes" + (res.emailed ? " + " + res.emailed + " emails" : "") + "."
+      + (noRate.length ? " ⚠ No rate on file for " + noRate.join(", ") + " — their offer says pay will be confirmed by the office. Add their rate on the Rates tab." : "");
+    status.style.color = noRate.length ? "#e8c05c" : "#7fc97f";
+    ["offEvent", "offJob", "offStart", "offEnd", "offAddress", "offNotes"].forEach(id => { document.getElementById(id).value = ""; });
     document.getElementById("offSpots").value = "1";
   } catch (e) { status.textContent = "Offer failed: " + e.message; status.style.color = "#e06c5c"; }
   btn.disabled = false;
@@ -1667,10 +1731,15 @@ async function blastOffer_(btn){
     const targets = (offer.targets || []).slice();
     const targetNames = Object.assign({}, offer.targetNames || {});
     fresh.forEach(r => { targets.push(r.email); targetNames[r.email] = r.name; });
-    await TessaMsg.blastOffer(offer.id, targets, targetNames);
+    const rateRowsB = await loadRates_();
+    const payByEmailB = Object.assign({}, offer.payByEmail || {});
+    fresh.forEach(r => { const p = resolvePay_(rateRowsB, r.first, r.last, offer.job); if (p) payByEmailB[String(r.email).toLowerCase()] = p; });
+    await TessaMsg.blastOffer(offer.id, targets, targetNames, payByEmailB);
     if (fresh.length) {
+      const bodyByEmail = {};
+      fresh.forEach(r => { bodyByEmail[String(r.email).toLowerCase()] = offerMessageBody_(offer, payByEmailB[String(r.email).toLowerCase()] || null); });
       await TessaMsg.send({ recipients: fresh, kind: "offer", title: "New job offer — " + offer.event,
-        body: offerMessageBody_(offer), event: offer.event, offerId: offer.id, audienceLabel: offer.audienceLabel });
+        body: offerMessageBody_(offer), bodyByEmail, event: offer.event, offerId: offer.id, audienceLabel: offer.audienceLabel });
     }
     OFFER_MSG[offer.id] = fresh.length
       ? "✓ Blasted to " + fresh.length + " more staff."
@@ -1707,10 +1776,13 @@ async function assignFromOffer_(btn){
     // v0.54.0: the SAME deterministic Shift ID the endpoint's
     // offerShift action uses, so Assign after an auto-created
     // shift updates that row instead of creating a duplicate.
+    const payA = (offer.payByEmail || {})[String(email).toLowerCase()] || null;
+    const totA = payTotal_(payA, hours);
+    const effRate = payA ? (hours > 0 && totA != null ? Math.round((totA / hours) * 10000) / 10000 : (payA.rate || 0)) : (offer.rate || 0);
     const shift = { shiftId: "TES-OFFER-" + offer.id + "-" + String(email).toLowerCase().split("@")[0].replace(/[^a-z0-9]+/gi, "-"), last, first,
       month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(),
       event: offer.event || "", job: offer.job || "", city: offer.city || "",
-      start, end, hours, rate: offer.rate || 0, expenses: 0, balanceToMin: 0,
+      start, end, hours, rate: effRate, expenses: 0, balanceToMin: 0,
       paidDate: "", owed: false, tz: OFFER_CITY_TZ[offer.city] || "America/New_York",
       siteAddress: offer.address || "", siteRadius: 500, siteLat: 0, siteLng: 0 };
     if (shift.siteAddress) {
@@ -1770,7 +1842,7 @@ function reofferFromCancel_(id){
   const set = (elId, v) => { const n = document.getElementById(elId); if (n && v != null && v !== "") n.value = v; };
   set("offEvent", c.event); set("offDate", c.dateISO); set("offJob", c.job);
   set("offStart", c.startText); set("offEnd", c.endText);
-  set("offRate", c.rate); set("offAddress", c.address);
+  set("offAddress", c.address);
   const cityEl = document.getElementById("offCity");
   if (cityEl && c.city && Array.from(cityEl.options).some(o => o.value === c.city || o.text === c.city)) cityEl.value = c.city;
   const panel = document.getElementById("p-offers");

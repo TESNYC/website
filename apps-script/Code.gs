@@ -2315,11 +2315,27 @@ function doPost(e) {
       var oHours = 0;
       if (oSm != null && oEm != null) { var oDiff = oEm - oSm; if (oDiff <= 0) oDiff += 24 * 60; oHours = Math.round((oDiff / 60) * 100) / 100; }
       var oSlug = email.split("@")[0].replace(/[^a-z0-9]+/gi, "-");
+      // V39 (per-person offer pay, Dec 2 2026): the portal sends the
+      // accepting staffer's OWN figures from the Rates tab —
+      // payRate (hourly) and payFlat (flat amount). A flat covers
+      // the first 4 hours; the hourly rate applies past 4 (Lisa's
+      // structure). The sheet stores the EFFECTIVE hourly rate so
+      // Total = rate x hours lands on the right pay. Offers sent
+      // before V39 carry a plain rate and keep working.
+      var pRate = num_(body.payRate), pFlat = num_(body.payFlat);
+      var oRate = num_(body.rate);
+      if (pRate > 0 || pFlat > 0) {
+        var oTotal = 0;
+        if (pFlat > 0 && pRate > 0) oTotal = pFlat + pRate * Math.max(0, oHours - 4);
+        else if (pFlat > 0) oTotal = pFlat;
+        else oTotal = pRate * oHours;
+        oRate = oHours > 0 ? Math.round((oTotal / oHours) * 10000) / 10000 : pRate;
+      }
       var sO = { shiftId: "TES-OFFER-" + oId + "-" + oSlug,
         last: isBossO ? String(body.last || "") : recO.last, first: isBossO ? String(body.first || "") : recO.first,
         month: oMonth, day: oDay, year: oYear,
         event: String(body.event || ""), job: String(body.job || ""),
-        start: oStart, end: oEnd, hours: oHours, rate: num_(body.rate),
+        start: oStart, end: oEnd, hours: oHours, rate: oRate,
         expenses: 0, balanceToMin: 0, paidDate: "", owed: false,
         tz: OFFER_TZ_[String(body.city || "")] || "America/New_York",
         siteAddress: String(body.address || ""), siteLat: 0, siteLng: 0, siteRadius: 500 };

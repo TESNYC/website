@@ -69,7 +69,7 @@ window.TessaMsg = (() => {
     recips.forEach(r => {
       batch.set(d.collection("inbox").doc(), {
         toEmail: r.email, toName: r.name || "", kind: opts.kind || "broadcast",
-        title: opts.title || "", body: opts.body || "",
+        title: opts.title || "", body: (opts.bodyByEmail && opts.bodyByEmail[String(r.email).toLowerCase()]) || opts.body || "",
         event: opts.event || "", shiftId: opts.shiftId || "", chatId: opts.chatId || "",
         offerId: opts.offerId || "",
         sentId: sentRef.id, read: false, readAt: null, createdAt: ts()
@@ -80,15 +80,32 @@ window.TessaMsg = (() => {
     // Push leg: staff WITH an app subscription get the banner too
     // (fire-and-forget — the inbox doc above is the record either way).
     const pushTos = recips.filter((r, i) => flags[i]).map(r => r.email);
-    if (pushTos.length) callPush_(opts.title || "Travel Event Staffing", opts.body || "", pushTos);
+    if (pushTos.length) {
+      // Per-recipient bodies (job offers carry each staffer's own
+      // pay): group by body so identical texts share one push call.
+      if (opts.bodyByEmail) {
+        const byBody = {};
+        pushTos.forEach(em => { const b = opts.bodyByEmail[String(em).toLowerCase()] || opts.body || ""; (byBody[b] = byBody[b] || []).push(em); });
+        Object.keys(byBody).forEach(b => callPush_(opts.title || "Travel Event Staffing", b, byBody[b]));
+      } else callPush_(opts.title || "Travel Event Staffing", opts.body || "", pushTos);
+    }
     // Email leg: only the staff with no app subscription — and only
     // when the caller hasn't already covered email another way.
     const emailTos = (sendOpts && sendOpts.skipEmailLeg) ? [] : recips.filter((r, i) => !flags[i]).map(r => r.email);
     let emailed = 0;
     if (emailTos.length && typeof TowerSync !== "undefined" && TowerSync.sendMail) {
-      const res = await TowerSync.sendMail(emailTos, opts.title || "Travel Event Staffing",
-        (opts.body || "") + "\n\n— Travel Event Staffing");
-      emailed = (res && res.sent) || 0;
+      if (opts.bodyByEmail) {
+        const groups = {};
+        emailTos.forEach(em => { const b = (opts.bodyByEmail[String(em).toLowerCase()] || opts.body || "") + "\n\n— Travel Event Staffing"; (groups[b] = groups[b] || []).push(em); });
+        for (const b of Object.keys(groups)) {
+          const res = await TowerSync.sendMail(groups[b], opts.title || "Travel Event Staffing", b);
+          emailed += (res && res.sent) || 0;
+        }
+      } else {
+        const res = await TowerSync.sendMail(emailTos, opts.title || "Travel Event Staffing",
+          (opts.body || "") + "\n\n— Travel Event Staffing");
+        emailed = (res && res.sent) || 0;
+      }
     }
     return { sentId: sentRef.id, inboxed: recips.length, emailed, pushed: pushTos.length };
   }
@@ -247,9 +264,10 @@ window.TessaMsg = (() => {
    * audience, then this writes the merged targets/targetNames and
    * moves the offer to tier 2 in one update. The Tower sends the
    * offer inbox message to just the newly added people itself. */
-  async function blastOffer(offerId, targets, targetNames){
-    await init().collection("jobOffers").doc(offerId)
-      .update({ targets: targets || [], targetNames: targetNames || {}, tier: 2 });
+  async function blastOffer(offerId, targets, targetNames, payByEmail){
+    const upd = { targets: targets || [], targetNames: targetNames || {}, tier: 2 };
+    if (payByEmail) upd.payByEmail = payByEmail;
+    await init().collection("jobOffers").doc(offerId).update(upd);
   }
 
   const VAPID_PUBLIC = "BJMRR9R39EYkS049jLGCsx4IBueOF7eYACskLYQL0HJe5fUE-h02CrUDkHM6diPTPkDEjusIDyPOhdTRmOO-kyI";

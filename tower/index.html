@@ -257,11 +257,12 @@
   <div class="panel" id="p-offers">
     <h2>📣 Job Offers <span id="offCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Post an open job to targeted staff — they Accept or Decline in their portal, answers land here live, and the moment someone accepts, their shift is created automatically (green) on the schedule and you're alerted. <strong>Assign</strong> remains as a backup for offers accepted before that automation. Offers also arrive as a portal message, with push/email by the usual routing.</p>
+    <p style="color:#b8b8b8;margin-bottom:10px">💵 <strong style="color:var(--gold-light)">Pay comes from the Rates tab</strong> — each staffer's offer shows their own rate for the job's position (or their default rate), and their shift posts at that pay. No rate on the offer itself.</p>
     <div id="bossAlerts" style="display:none;border:1px solid var(--gold-deep);border-radius:10px;padding:10px;margin-bottom:10px"></div>
     <div class="controls">
       <label>Event <input type="text" id="offEvent" placeholder="e.g. UFC 335"></label>
       <label>Date <input type="date" id="offDate"></label>
-      <label>Job <input type="text" id="offJob" placeholder="e.g. Greeter"></label>
+      <label>Job <input type="text" id="offJob" list="offPositions" placeholder="e.g. Tour Guide"></label><datalist id="offPositions"></datalist>
       <label>City <select id="offCity">
         <option value="">Select a city…</option>
         <option>New York City</option><option>Boston</option><option>Philadelphia</option>
@@ -272,7 +273,6 @@
     <div class="controls">
       <label>Start <input type="text" id="offStart" placeholder="10:00 AM — or blank if TBD"></label>
       <label>End <input type="text" id="offEnd" placeholder="3:00 PM — or blank if TBD"></label>
-      <label>Rate ($/hr) <input type="number" id="offRate" step="0.01" min="0" placeholder="optional"></label>
       <label>Spots <input type="number" id="offSpots" step="1" min="1" value="1"></label>
     </div>
     <div class="controls">
@@ -338,9 +338,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
-<script src="sync.js?v=233"></script>
-<script src="messaging.js?v=13"></script>
-<script src="tower.js?v=244"></script>
+<script src="sync.js?v=234"></script>
+<script src="messaging.js?v=14"></script>
+<script src="tower.js?v=245"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
