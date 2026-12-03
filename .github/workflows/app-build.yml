@@ -230,7 +230,7 @@ jobs:
           -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8"
           -authenticationKeyID "$ASC_API_KEY_ID"
           -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-          DEVELOPMENT_TEAM=JXS987CYG7 archive
+          DEVELOPMENT_TEAM=JXS987CYG7 CODE_SIGN_IDENTITY="Apple Distribution" archive
       - name: Export the .ipa
         working-directory: app/ios/App
         env:
