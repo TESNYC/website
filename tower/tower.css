@@ -78,9 +78,10 @@ body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outl
 #panelModalBox{background:#101010;border:1px solid var(--gold-deep);border-radius:16px;max-width:940px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.6)}
 #panelModalHead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(247,213,123,.25);position:sticky;top:0;background:#101010;border-radius:16px 16px 0 0;z-index:2}
 #panelModalTitle{color:var(--gold-light);font-weight:700;font-size:1.02rem}
-#panelModalClose{background:transparent;border:1px solid var(--gold-deep);color:var(--gold-light);border-radius:8px;width:34px;height:34px;font-size:1rem;cursor:pointer;flex:none}
+#panelModalClose{background:transparent;border:1px solid var(--gold-deep);color:var(--gold-light);border-radius:8px;width:34px;height:34px;font-size:1rem;cursor:pointer;flex:none;display:flex;align-items:center;justify-content:center;line-height:1;padding:0}
 #panelModalBody{padding:8px 12px 14px}
 #panelModalBody>.panel{border:none;background:transparent;margin:0;padding:6px}
+#panelModalBody .mini-sum{display:none}
 @media(min-width:1024px){
   .panel.mini{cursor:pointer}
   .panel.mini>*:not(h2):not(.layout-handle):not(.mini-sum){display:none!important}
