@@ -2130,6 +2130,23 @@ function closePanelModal(){
   if (panel.id === "vaPanel") panel.style.display = "none";
   else if (panel.dataset.minied === "1") panel.classList.add("mini");
 }
+/* Who We Owe as a pop-up (Bismark, Dec 3): the Payroll Owed stat card
+ * opens owed.html inside the panel pop-up instead of leaving the Tower.
+ * Phones keep the full page. The frame reloads on every open so the
+ * numbers are always fresh. */
+(function setupOwedPopup_(){
+  const card = document.getElementById("statOwedCard");
+  const host = document.getElementById("p-owed");
+  if (!card || !host) return;
+  card.addEventListener("click", e => {
+    if (!desktopPanels_()) return;
+    e.preventDefault();
+    const frame = document.getElementById("owedFrame");
+    if (frame) frame.src = "owed.html?embed=1";
+    openPanelModal(host);
+  });
+})();
+
 (function setupPanelPopups_(){
   const modal = document.getElementById("panelModal");
   if (modal){
@@ -2145,9 +2162,9 @@ function closePanelModal(){
     if (panel.id === "p-working" || panel.id === "vaPanel") return;
     panel.dataset.minied = "1";
     panel.classList.add("mini");
-    const SMALL_ = { "p-documents": 1, "p-shiftform": 1, "p-offers": 1 };
+    const XL_ = { "p-shiftform": 1, "p-clock": 1, "p-offers": 1 };
     const h2txt = (panel.querySelector("h2") || {}).textContent || "";
-    panel.classList.add(SMALL_[panel.id] || /Weather/.test(h2txt) ? "sz-s" : "sz-l");
+    panel.classList.add(XL_[panel.id] || /Weather/.test(h2txt) ? "sz-xl" : "sz-l");
     const sum = document.createElement("div");
     sum.className = "mini-sum";
     const h2 = panel.querySelector("h2");

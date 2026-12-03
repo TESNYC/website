@@ -82,6 +82,8 @@ body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outl
 #panelModalBody{padding:8px 12px 14px}
 #panelModalBody>.panel{border:none;background:transparent;margin:0;padding:6px}
 #panelModalBody .mini-sum{display:none}
+/* Who We Owe inside the pop-up: owed.html?embed=1 hides its own header */
+html.embed header{display:none}
 @media(min-width:1024px){
   .panel.mini{cursor:pointer}
   .panel.mini>*:not(h2):not(.layout-handle):not(.mini-sum){display:none!important}
@@ -99,11 +101,11 @@ body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outl
    * boxes match. Cards keep a short, even height. */
   #pageMain{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));column-gap:18px}
   #pageMain>.stats,#pageMain>#p-working,#pageMain>#p-row1,#pageMain>#vaPanel{grid-column:1/-1}
-  /* Two card sizes (Bismark Dec 2, circled photo): SMALL = Weather,
-   * Onboarding, Create/Edit, Job Offers. LARGE = every other box.
-   * Rows no longer force equal heights — each box keeps its own size. */
+  /* Two card sizes (Bismark Dec 3): DOUBLE = Job Weather, Create/Edit
+   * Shift, Time Clock, Job Offers — twice as wide as the rest.
+   * STANDARD = every other box. Each box keeps its own size. */
   #pageMain,.panel-row{align-items:start}
   .panel.mini{overflow:hidden}
-  .panel.mini.sz-s{height:132px}
+  .panel.mini.sz-xl{grid-column:span 2;height:186px}
   .panel.mini.sz-l{height:186px}
 }

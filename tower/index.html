@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Command Tower — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="tower.css?v=179">
+<link rel="stylesheet" href="tower.css?v=180">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/logo-black.svg">
 <link rel="manifest" href="../manifest.json">
@@ -30,7 +30,7 @@
   <div class="notice" id="authNotice">Phase 1 build — login (Firebase Auth) is wired in when the Firebase project is created. Until then this page runs in DEMO mode with sample rows only. Do not use it for real payroll yet.</div>
 
   <div class="stats" id="p-stats">
-    <a class="stat stat-link" href="owed.html"><div class="label">Payroll Owed (Unpaid) →</div><div class="value" id="statOwed">—</div><div class="sub" id="statOwedSub">—</div><div class="sub" style="color:var(--gold)">Tap to see who we owe</div></a>
+    <a class="stat stat-link" href="owed.html" id="statOwedCard"><div class="label">Payroll Owed (Unpaid) →</div><div class="value" id="statOwed">—</div><div class="sub" id="statOwedSub">—</div><div class="sub" style="color:var(--gold)">Tap to see who we owe</div></a>
     <div class="stat"><div class="label">Working — Selected Day</div><div class="value" id="statCrew">—</div><div class="sub" id="statCrewSub">—</div></div>
     <div class="stat"><div class="label">Shifts This Month</div><div class="value" id="statMonth">—</div><div class="sub" id="statMonthSub">—</div></div>
     <div class="stat"><div class="label">Hours — Selected Day</div><div class="value" id="statHours">—</div><div class="sub">across all staff</div></div>
@@ -327,6 +327,12 @@
     </table></div>
   </div>
 </main>
+<div id="owedHost" hidden>
+<section class="panel" id="p-owed">
+  <h2>💰 Who We Owe</h2>
+  <iframe id="owedFrame" title="Who We Owe" style="width:100%;height:76vh;border:0;border-radius:8px;background:#0b0b0b"></iframe>
+</section>
+</div>
 <div id="panelModal" style="display:none">
   <div id="panelModalBox">
     <div id="panelModalHead"><span id="panelModalTitle"></span><button id="panelModalClose" type="button" aria-label="Close">✕</button></div>
@@ -340,7 +346,7 @@
 <script src="auth.js?v=210"></script>
 <script src="sync.js?v=235"></script>
 <script src="messaging.js?v=14"></script>
-<script src="tower.js?v=245"></script>
+<script src="tower.js?v=246"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>

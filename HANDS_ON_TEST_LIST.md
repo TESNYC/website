@@ -9,13 +9,14 @@ results in the dev chat. The hourly board carries the unchecked items.
 
 - [x] ~~**Approve Paul's clock punch** — Time Clock — To Review (live item: Dec 1, 8:30–4:30, 8 hrs, Pending) — DONE Dec 1, 8:34 PM, verified: punch Approved, 8 hrs posted, $240 owed~~
 - [ ] Drag panels into your own order (Edit layout), reload the page, confirm the order sticks; try Reset layout (two-tap)
+- [ ] Double-size boxes (Dec 3): Job Weather, Create/Edit Shift, Time Clock, Job Offers sit twice as wide as the other boxes
 - [x] ~~**Working indicator (v0.52.0)** — tap anything that loads or saves: the seal spins in a "Working…" pill at the top until it lands — DONE Dec 2, Bismark confirmed: spinning wheel with "Working" displayed~~
 - [x] ~~**Pop-up windows close (v0.63.5)** — click a card to open its panel in a pop-up, then close it (X, Done, Esc, click outside) — DONE Dec 3, Bismark confirmed at his laptop: "the pop up windows close" (X centering polished same day, css v=179)~~
 - [ ] Create/Edit Shift form: City dropdown, time-zone picker, job address (pin lands in the right city), "Already worked — we owe them" checkbox, leave times blank (TBD)
 - [x] ~~Who's Working: Next 5 Days view vs Single Day toggle — DONE Dec 2, Bismark confirmed: 5 day and one day forecast is there~~
 
 - [x] ~~**Cancel Shift (v0.62.0)** — Tower Edit form, red two-tap Cancel: staffer notified, row erased from Master Hours, gone from staffer's portal and Tower panels — DONE Dec 2, 1:05 PM: Bismark cancelled Lisa's Fri Dec 5 Fluegge shift himself; verified from the back end — row TES-1796165901017 gone (sheet ends at row 534, Dec 4 Briese intact), zero Fluegge rows remain~~
-- [ ] Who We Owe page: per-person sections, "Pay at Wells Fargo" button, Mark paid (two-tap)
+- [ ] Who We Owe pop-up (tap the Payroll Owed card — opens in the Tower, no separate page): per-person sections, "Pay at Wells Fargo" button, Mark paid (two-tap)
 - [ ] View As: pick a staffer — on the laptop a separate preview window should open; on the phone it stays inline
 - [x] ~~Job Weather panel loads your city's forecast — DONE Dec 1, Bismark confirmed: weather was updated (National Weather Service source)~~
 - [ ] Messages: send to one person / one zone / one event's crew; open a sent message and check seen-by
