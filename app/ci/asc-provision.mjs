@@ -53,6 +53,7 @@ let active = null;
 if (meta) {
   active = (certs.data || []).find(c => c.attributes.serialNumber === meta.serialNumber);
   if (active) console.log("Reusing distribution certificate serial " + meta.serialNumber);
+  else console.log("Cached cert " + meta.serialNumber + " not in Apple list: " + (certs.data || []).map(c => c.attributes.serialNumber).join(", "));
 }
 if (!active) {
   if ((certs.data || []).length >= 2) {
@@ -65,7 +66,7 @@ if (!active) {
   const created = await api("POST", "/v1/certificates", { data: { type: "certificates", attributes: { certificateType: "DISTRIBUTION", csrContent: csr } } });
   const der = Buffer.from(created.data.attributes.certificateContent, "base64");
   writeFileSync(join(DIR, "dist.cer"), der);
-  meta = { serialNumber: created.data.attributes.serialNumber, expirationDate: created.data.attributes.expirationDate };
+  meta = { id: created.data.id, serialNumber: created.data.attributes.serialNumber, expirationDate: created.data.attributes.expirationDate };
   writeFileSync(metaPath, JSON.stringify(meta));
   active = created.data;
   console.log("Created distribution certificate serial " + meta.serialNumber);
@@ -105,7 +106,11 @@ sh("security", ["unlock-keychain", "-p", PW, KC]);
 const list = sh("security", ["list-keychains", "-d", "user"]);
 if (!list.includes(KC)) sh("security", ["list-keychains", "-d", "user", "-s", KC, "login.keychain-db"]);
 sh("openssl", ["x509", "-inform", "DER", "-in", join(DIR, "dist.cer"), "-out", join(DIR, "dist.pem")]);
-sh("openssl", ["pkcs12", "-export", "-inkey", join(DIR, "dist.key"), "-in", join(DIR, "dist.pem"), "-out", join(DIR, "dist.p12"), "-passout", "pass:" + PW]);
+try {
+  sh("openssl", ["pkcs12", "-export", "-legacy", "-inkey", join(DIR, "dist.key"), "-in", join(DIR, "dist.pem"), "-out", join(DIR, "dist.p12"), "-passout", "pass:" + PW]);
+} catch (e) {
+  sh("openssl", ["pkcs12", "-export", "-certpbe", "PBE-SHA1-3DES", "-keypbe", "PBE-SHA1-3DES", "-macalg", "sha1", "-inkey", join(DIR, "dist.key"), "-in", join(DIR, "dist.pem"), "-out", join(DIR, "dist.p12"), "-passout", "pass:" + PW]);
+}
 sh("security", ["import", join(DIR, "dist.p12"), "-k", KC, "-P", PW, "-T", "/usr/bin/codesign"]);
 sh("security", ["set-key-partition-list", "-S", "apple-tool:,apple:", "-s", "-k", PW, KC]);
 console.log("Keychain ready with distribution identity.");
