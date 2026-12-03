@@ -8,7 +8,7 @@ let crewMode = "5day";
 function setCrewMode(m){ crewMode = m; render(); }
 function crewRow(s, isOwed){
   return `<tr class="${isOwed(s)?"unpaid":""}"><td><strong>${s.first} ${s.last}</strong></td><td>${s.event}${s.client ? `<div style="color:#b8b8b8;font-size:.82rem">${esc(s.client)}</div>` : ""}</td><td>${s.job}</td>
-   <td>${TZHelp.range(s, true)}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
+   <td>${TZHelp.range(s, true)}${s.report ? `<div style="color:#b8b8b8;font-size:.82rem">Report ${esc(s.report)}</div>` : ""}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
    <td class="owed">${money(shiftDaily(s))}</td>
    <td>${ShiftStatus(s) === "Owed" ? 'Owed (yellow)' : ShiftStatus(s) === "Scheduled" ? '<span class="sched-tag">Scheduled</span>' : '<span class="paid-tag">Paid '+ (s.paidDate||"") +'</span>'}</td>
    <td><button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`;
@@ -23,7 +23,11 @@ async function loadData(){
   if (owedEl && !dataLoaded) { owedEl.textContent = "Loading…"; document.getElementById("statOwedSub").textContent = "Reading Master Hours (first load can take ~15 seconds)"; }
   try { SHIFTS = await TowerSync.loadShifts(); dataLoaded = true; loadFailed = false;
     const clEl = document.getElementById("clientNames");
-    if (clEl) clEl.innerHTML = [...new Set(SHIFTS.map(s => s.client).filter(Boolean))].sort().map(c => `<option value="${esc(c)}">`).join("");
+    if (clEl) {
+      let fromList = [];
+      try { fromList = await TowerSync.getClients(); } catch (e) {}
+      clEl.innerHTML = [...new Set([...fromList, ...SHIFTS.map(s => s.client).filter(Boolean)])].sort().map(c => `<option value="${esc(c)}">`).join("");
+    }
     const n = document.getElementById("authNotice");
     if (n) n.textContent = "Live — showing your real shifts and payroll from Master Hours For Staff (loaded " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + "). Saving a shift writes back to the sheet.";
   }
@@ -150,7 +154,7 @@ function render(){
 function editShift(id){
   const s = SHIFTS.find(x => x.shiftId === id); if (!s) return;
   const f = document.getElementById("shiftForm");
-  f.last.value = s.last; f.first.value = s.first; f.event.value = s.event; f.job.value = s.job; f.client.value = s.client || "";
+  f.last.value = s.last; f.first.value = s.first; f.event.value = s.event; f.job.value = s.job; f.client.value = s.client || ""; f.report.value = s.report ? to24(s.report) : "";
   f.city.value = s.city||""; f.start.value = s.start; f.end.value = s.end; f.hours.value = s.hours;
   f.rate.value = s.rate; f.expenses.value = s.expenses||0; f.balanceToMin.value = s.balanceToMin||0;
   f.paidDate.value = s.paidDate||""; f.shiftId.value = s.shiftId;
@@ -219,7 +223,7 @@ async function onSave(e){
 async function saveShiftFromForm(f, d){
   const oldShift = f.shiftId.value ? (SHIFTS.find(s => s.shiftId === f.shiftId.value) || null) : null;
   const shift = { shiftId: f.shiftId.value || ("TES-" + Date.now()), last: f.last.value.trim(), first: f.first.value.trim(),
-    month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(), event: f.event.value.trim(), client: f.client.value.trim(), job: f.job.value.trim(),
+    month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(), event: f.event.value.trim(), client: f.client.value.trim(), report: f.report.value ? fmtTime(f.report.value) : "", job: f.job.value.trim(),
     city: f.city.value.trim(), start: f.start.value.trim(), end: f.end.value.trim(),
     hours: Number(f.hours.value), rate: Number(f.rate.value), expenses: Number(f.expenses.value)||0,
     balanceToMin: Number(f.balanceToMin.value)||0, paidDate: f.paidDate.value || "",
@@ -977,7 +981,7 @@ async function loadStaffView(){
         <thead><tr><th>Date</th><th>Event</th><th>Job</th><th>Time</th><th>Hours</th><th>Rate</th><th>Pay</th><th>Expenses</th><th>Total</th><th>Status</th></tr></thead>
         <tbody>${shifts.length ? shifts.map(s =>
           `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>` +
-          `<td>${s.event}</td><td>${s.job}</td><td>${TZHelp.range(s, true)}</td><td>${s.hours}</td>` +
+          `<td>${s.event}</td><td>${s.job}</td><td>${TZHelp.range(s, true)}${s.report ? `<div style="color:#b8b8b8;font-size:.82rem">Report ${esc(s.report)}</div>` : ""}</td><td>${s.hours}</td>` +
           `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
           `<td>${money(shiftDaily(s))}</td>` +
           `<td>${ShiftStatus(s) === "Owed" ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : ShiftStatus(s) === "Scheduled" ? '<span style="color:#b8b8b8">Scheduled</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
