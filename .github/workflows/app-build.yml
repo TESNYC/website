@@ -215,9 +215,19 @@ jobs:
           { echo '-----BEGIN PRIVATE KEY-----'; cat "$RUNNER_TEMP/key-body.txt"; echo '-----END PRIVATE KEY-----'; } > ~/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8
           f=~/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8
           echo "key file bytes: $(wc -c < $f) lines: $(wc -l < $f)"
+      - name: Cache the CI distribution signing bundle
+        uses: actions/cache@v4
+        with:
+          path: app/ci/signing
+          key: asc-dist-signing-v1
+      - name: Provision manual signing (Option C)
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: ASC_KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8" node ci/asc-provision.mjs
       - name: Set a unique build number for this run
         run: sed -i '' "s/CURRENT_PROJECT_VERSION = 1;/CURRENT_PROJECT_VERSION = ${{ github.run_number }};/g" ios/App/App.xcodeproj/project.pbxproj
-      - name: Archive (automatic signing via the API key)
+      - name: Archive (manual signing, Option C profile)
         working-directory: app/ios/App
         env:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
@@ -226,10 +236,6 @@ jobs:
           xcodebuild -project App.xcodeproj -scheme App -configuration Release
           -destination "generic/platform=iOS"
           -archivePath "$RUNNER_TEMP/Tessa.xcarchive"
-          -allowProvisioningUpdates
-          -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8"
-          -authenticationKeyID "$ASC_API_KEY_ID"
-          -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           DEVELOPMENT_TEAM=JXS987CYG7 archive
       - name: Export the .ipa
         working-directory: app/ios/App
@@ -237,8 +243,8 @@ jobs:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
-          printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' '<key>method</key><string>app-store-connect</string>' '<key>teamID</key><string>JXS987CYG7</string>' '<key>signingStyle</key><string>automatic</string>' '<key>manageAppVersionAndBuildNumber</key><false/>' '<key>uploadSymbols</key><true/>' '<key>destination</key><string>export</string>' '</dict></plist>' > "$RUNNER_TEMP/ExportOptions.plist"
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Tessa.xcarchive" -exportPath "$RUNNER_TEMP/export" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -allowProvisioningUpdates -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8" -authenticationKeyID "$ASC_API_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' '<key>method</key><string>app-store-connect</string>' '<key>teamID</key><string>JXS987CYG7</string>' '<key>signingStyle</key><string>manual</string>' '<key>provisioningProfiles</key><dict><key>com.traveleventstaffing.tessa</key><string>Tessa CI App Store</string></dict>' '<key>manageAppVersionAndBuildNumber</key><false/>' '<key>uploadSymbols</key><true/>' '<key>destination</key><string>export</string>' '</dict></plist>' > "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Tessa.xcarchive" -exportPath "$RUNNER_TEMP/export" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
       - name: Upload to TestFlight
         env:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
