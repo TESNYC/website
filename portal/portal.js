@@ -414,14 +414,32 @@ function showForcedReset() {
   document.getElementById("portalNotice").textContent = "Welcome — set your own password to continue.";
 }
 
+/* Masked entry + eye toggles and the shared live rules checklist
+ * (Dec 4 2026 — helpers live in tower/auth.js, loaded before this
+ * file): same password rules as Set/Change password everywhere. */
+const rsRulesBox = document.createElement("div");
+rsRulesBox.id = "rsRules";
+rsRulesBox.style.cssText = "display:grid;gap:2px";
+document.getElementById("rsSubmit").closest("div").before(rsRulesBox);
+if (window.tesMaskWithEye) {
+  window.tesMaskWithEye(document.getElementById("rsNew"));
+  window.tesMaskWithEye(document.getElementById("rsConfirm"));
+}
+const rsCheck = window.tesAttachPasswordRules ? window.tesAttachPasswordRules({
+  pw: document.getElementById("rsNew"),
+  confirm: document.getElementById("rsConfirm"),
+  submit: document.getElementById("rsSubmit"),
+  container: rsRulesBox
+}) : null;
+
 document.getElementById("resetForm").addEventListener("submit", async ev => {
   ev.preventDefault();
   const pw = document.getElementById("rsNew").value;
   const pw2 = document.getElementById("rsConfirm").value;
   const msg = document.getElementById("rsMsg");
   const btn = document.getElementById("rsSubmit");
-  if (pw.length < 8) { msg.textContent = "Use at least 8 characters."; msg.style.color = "var(--red)"; return; }
-  if (pw !== pw2) { msg.textContent = "Those passwords don't match."; msg.style.color = "var(--red)"; return; }
+  const chk = rsCheck ? rsCheck() : (window.tesPasswordCheck ? window.tesPasswordCheck(pw, pw2) : { ok: pw.length >= 8 && pw === pw2, failing: ["the password rules"] });
+  if (!chk.ok) { msg.textContent = "Still needed: " + chk.failing.join("; ") + "."; msg.style.color = "var(--red)"; return; }
   btn.disabled = true;
   try {
     await firebase.auth().currentUser.updatePassword(pw);

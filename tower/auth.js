@@ -48,6 +48,95 @@
     return (u.providerData || []).some(p => p.providerId === "password");
   }
 
+  /* ---- Masked password entry + rules (Bismark, Dec 4 2026) ----
+   * His screenshot showed the Face ID enrollment prompt displaying a
+   * typed password IN PLAIN TEXT (a browser prompt()). Rules from
+   * that: (1) no password is ever typed into a plain-text field or a
+   * browser prompt() again — every password field is type=password
+   * with an eye toggle; (2) SETTING or CHANGING a password (Set a
+   * password, Change password, first-login forced reset) requires two
+   * fields and a live checklist — 8+ characters, a number, a special
+   * character, a capital letter, both fields matching — and submit
+   * stays blocked until every rule passes, with any failing rule
+   * named in plain words. The helpers are global (window.tes*) so
+   * portal/portal.js's forced-reset form uses the exact same code:
+   * one behavior on desktop and in the app. */
+
+  // Wrap a password input with an eye button that toggles visibility.
+  window.tesMaskWithEye = function (input) {
+    if (!input || input.__tesEye) return input;
+    input.__tesEye = true;
+    const wrap = document.createElement("span");
+    wrap.style.cssText = "position:relative;display:block";
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    input.style.width = "100%";
+    input.style.paddingRight = "42px";
+    const eye = document.createElement("button");
+    eye.type = "button";
+    eye.textContent = "👁";
+    eye.setAttribute("aria-label", "Show or hide password");
+    eye.title = "Show / hide password";
+    eye.style.cssText = "position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1.05rem;padding:6px;color:inherit";
+    eye.onclick = () => {
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      eye.style.opacity = show ? "0.45" : "1";
+      input.focus();
+    };
+    wrap.appendChild(eye);
+    return input;
+  };
+
+  const PW_RULES = [
+    { key: "len", label: "At least 8 characters", test: pw => pw.length >= 8 },
+    { key: "num", label: "At least 1 number", test: pw => /\d/.test(pw) },
+    { key: "special", label: "At least 1 special character (e.g. ! @ # $)", test: pw => /[^A-Za-z0-9]/.test(pw) },
+    { key: "capital", label: "At least 1 capital letter", test: pw => /[A-Z]/.test(pw) },
+    { key: "match", label: "Both fields match", test: (pw, pw2) => pw.length > 0 && pw === pw2 }
+  ];
+  window.tesPasswordCheck = function (pw, pw2) {
+    const results = {};
+    const failing = [];
+    PW_RULES.forEach(r => {
+      results[r.key] = !!r.test(pw || "", pw2 || "");
+      if (!results[r.key]) failing.push(r.label);
+    });
+    return { ok: failing.length === 0, results, failing };
+  };
+  // Live checklist + submit gating for a new-password + confirm pair.
+  // opts: { pw, confirm, submit, container } — container gets the
+  // checklist; submit is disabled until every rule passes.
+  window.tesAttachPasswordRules = function (opts) {
+    const pw = opts.pw, cf = opts.confirm, btn = opts.submit, box = opts.container;
+    if (!pw || !cf || !box) return null;
+    box.innerHTML = "";
+    const rows = {};
+    PW_RULES.forEach(r => {
+      const d = document.createElement("div");
+      d.style.cssText = "font-size:.85rem;color:var(--mut)";
+      d.textContent = "✗ " + r.label;
+      box.appendChild(d);
+      rows[r.key] = d;
+    });
+    const update = () => {
+      const chk = window.tesPasswordCheck(pw.value, cf.value);
+      PW_RULES.forEach(r => {
+        rows[r.key].textContent = (chk.results[r.key] ? "✓ " : "✗ ") + r.label;
+        rows[r.key].style.color = chk.results[r.key] ? "#7bc47f" : "var(--mut)";
+      });
+      if (btn) {
+        btn.disabled = !chk.ok;
+        btn.style.opacity = chk.ok ? "1" : "0.5";
+      }
+      return chk;
+    };
+    pw.addEventListener("input", update);
+    cf.addEventListener("input", update);
+    update();
+    return update;
+  };
+
   // Admin routing (Dec 3 2026 fix): ONE login door — an admin who signs
   // in at the staff portal goes straight to the Command Tower (his
   // homepage); staff stay on the portal. This check lives HERE, in the
@@ -71,8 +160,9 @@
   // login form — if the app arrives at a Tower page signed out (sign-out
   // tap, expired session, whatever the cause), it bounces back to the
   // app's front door, the portal login screen (big centered seal, Apple
-  // / Face ID buttons). Desktop is untouched: the Tower login there
-  // keeps its current look and behavior exactly. The portal page itself
+  // / Face ID buttons). Desktop behavior is untouched by this rule:
+  // a signed-out Tower page there renders the (now unified) Tower
+  // login form as before. The portal page itself
   // sets window.PORTAL_LOGIN, so this can never fire there and loop.
   let appBouncedToPortal = false;
   function inNativeApp() {
@@ -143,8 +233,9 @@
     panel.style.cssText = "display:grid;gap:8px;width:100%;max-width:340px;margin-top:10px";
     panel.innerHTML =
       '<div style="font-size:.9rem;color:var(--mut)">' + (hasPasswordProvider(u) ? 'Change the password for ' : 'Set a password for ') + '<b>' + u.email + '</b> so you can sign in by typing it — for example in the mobile app.</div>' +
-      '<input id="spNew" type="password" placeholder="New password (6+ characters)" autocomplete="new-password">' +
+      '<input id="spNew" type="password" placeholder="New password" autocomplete="new-password">' +
       '<input id="spConfirm" type="password" placeholder="Type it again" autocomplete="new-password">' +
+      '<div id="spRules" style="display:grid;gap:2px"></div>' +
       '<div style="display:flex;gap:6px">' +
         '<button id="spGo" style="flex:1;padding:10px">Set password</button>' +
         '<button id="spCancel" class="ghost" style="flex:1;padding:10px">Cancel</button>' +
@@ -152,13 +243,24 @@
       '<div id="spMsg" style="min-height:1em;font-size:.9rem"></div>';
     area.parentNode.insertBefore(panel, area.nextSibling);
     const msg = document.getElementById("spMsg");
+    // Masked entry + eye toggles, and the live rules checklist gating
+    // the submit button (Dec 4 2026). Cancel just closes the panel —
+    // it never signs the user out.
+    window.tesMaskWithEye(document.getElementById("spNew"));
+    window.tesMaskWithEye(document.getElementById("spConfirm"));
+    const spCheck = window.tesAttachPasswordRules({
+      pw: document.getElementById("spNew"),
+      confirm: document.getElementById("spConfirm"),
+      submit: document.getElementById("spGo"),
+      container: document.getElementById("spRules")
+    });
     document.getElementById("spCancel").onclick = () => panel.remove();
     document.getElementById("spGo").onclick = async () => {
       const pw = document.getElementById("spNew").value;
       const pw2 = document.getElementById("spConfirm").value;
       msg.style.color = "#e06c5c";
-      if (!pw || pw.length < 6) { msg.textContent = "That password is too short — use at least 6 characters."; return; }
-      if (pw !== pw2) { msg.textContent = "The two passwords don't match — type the same one in both boxes."; return; }
+      const chk = spCheck ? spCheck() : window.tesPasswordCheck(pw, pw2);
+      if (!chk.ok) { msg.textContent = "Still needed: " + chk.failing.join("; ") + "."; return; }
       msg.style.color = "var(--mut)";
       msg.textContent = "Setting your password…";
       const reauthGoogle = async () => {
@@ -228,9 +330,15 @@
       return;
     }
     const allowUp = !!window.TOWER_ALLOW_SIGNUP;
-    // Portal login extras (Bismark, Dec 3 2026): "Sign in with Apple" and
-    // the Face ID unlock button belong to the staff portal / app login
-    // screen only — the Tower's own gate keeps its existing buttons.
+    // ONE login design everywhere (Bismark, Dec 4 2026): "The login
+    // for the app is the login I want on desktop and mobile." The
+    // "Sign in with Apple" button therefore appears on EVERY login
+    // screen this file renders — portal and Tower, desktop and mobile —
+    // with the same behavior everywhere (in a browser: Firebase popup
+    // with redirect fallback; in the app: the native plugin via
+    // portal/app-login.js, never a web flow). The Face ID unlock button
+    // stays where it already lives: the portal login in the app
+    // (app-login.js renders it only there, and only in the app).
     const isPortal = !!window.PORTAL_LOGIN;
     if (!isPortal && inNativeApp()) {
       // In the app, the Tower login form is never presented — not even
@@ -248,10 +356,10 @@
           (allowUp ? '<button class="ghost" id="authUp" style="flex:1;padding:12px">Sign up</button>' : '') +
         '</div>' +
         '<button id="authGoogle" class="ghost" style="padding:12px">Sign in with Google</button>' +
-        (isPortal ? '<button id="authApple" style="padding:12px;background:#fff;color:#000;border:1px solid #fff">&#63743; Sign in with Apple</button>' : '') +
+        '<button id="authApple" style="padding:12px;background:#fff;color:#000;border:1px solid #fff">&#63743; Sign in with Apple</button>' +
         (isPortal ? '<div id="authBio"></div>' : '') +
         '<div id="authErr" style="color:#e06c5c;min-height:1em"></div>' +
-        '<div style="display:flex;gap:16px;font-size:.85rem' + (isPortal ? ';justify-content:center' : '') + '">' +
+        '<div style="display:flex;gap:16px;font-size:.85rem;justify-content:center">' +
           '<a href="#" id="authForgotPass" style="color:var(--mut)">Forgot password?</a>' +
           '<a href="#" id="authForgotUser" style="color:var(--mut)">Forgot username?</a>' +
         '</div>' +
@@ -287,17 +395,18 @@
         err.textContent = friendly(e);
       }
     };
-    if (isPortal) {
-      // Sign in with Apple — real Firebase OAuth (apple.com provider).
-      // In a browser: popup first, redirect fallback (same pattern as
-      // Google). Inside the Capacitor app the web flows are never used
-      // (they get ejected to the external browser — see the Google
-      // handler); the app branch below uses the native plugin instead.
-      // NOTE: the browser flow only completes
-      // once the Apple provider is enabled in the Firebase console with
-      // an Apple Services ID + key (Apple-side setup) — until then
-      // Firebase answers operation-not-allowed and friendly() says so.
-      document.getElementById("authApple").onclick = async () => {
+    // Sign in with Apple — real Firebase OAuth (apple.com provider),
+    // on every login screen (unified login, Dec 4 2026 — see the note
+    // at the top of render()).
+    // In a browser: popup first, redirect fallback (same pattern as
+    // Google). Inside the Capacitor app the web flows are never used
+    // (they get ejected to the external browser — see the Google
+    // handler); the app branch below uses the native plugin instead.
+    // NOTE: the browser flow only completes
+    // once the Apple provider is enabled in the Firebase console with
+    // an Apple Services ID + key (Apple-side setup) — until then
+    // Firebase answers operation-not-allowed and friendly() says so.
+    document.getElementById("authApple").onclick = async () => {
         err.textContent = "";
         const provider = new firebase.auth.OAuthProvider("apple.com");
         provider.addScope("email");
@@ -322,6 +431,7 @@
           err.textContent = friendly(e);
         }
       };
+    if (isPortal) {
       // Face ID unlock button (portal/app-login.js) — renders only when
       // this device has enrolled credentials in the native app.
       if (window.TessaAppLogin && typeof window.TessaAppLogin.mountUnlockButton === "function") {
@@ -344,6 +454,7 @@
     // the browser gives Enter no default action without this).
     const emailEl = document.getElementById("authEmail");
     const passEl = document.getElementById("authPass");
+    window.tesMaskWithEye(passEl); // masked entry + eye toggle (Dec 4 2026)
     emailEl.addEventListener("keydown", ev => {
       if (ev.key !== "Enter") return;
       ev.preventDefault();

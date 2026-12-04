@@ -134,6 +134,70 @@
       try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ }
     }
   };
+
+  /* LOCK ON EVERY FOREGROUNDING (Bismark, Dec 4 2026): "I shouldn't
+   * have to shut down the app completely to get to the screen it
+   * belongs to." The cold-open gate above only fires on a page load;
+   * if the app was merely backgrounded (WebView still alive) and he
+   * taps the icon again, the signed-in page was simply still there.
+   * His standing rule — the first thing he sees when he opens the app
+   * is the login — therefore applies to EVERY foregrounding, not just
+   * cold starts.
+   *
+   * Signal: @capacitor/app is NOT among the plugins registered in
+   * build 43 (registered: AdMob, Geolocation, PushNotifications,
+   * NativeBiometric, SocialLogin), so there is no App plugin
+   * appStateChange/resume event to listen to. The WebView-level
+   * signal is visibilitychange: the page goes hidden when the app
+   * backgrounds and visible when it foregrounds. (pageshow is
+   * deliberately NOT used: a persisted pageshow also fires on
+   * in-session back/forward restores, and in-session portal<->Tower
+   * navigation must never re-lock.)
+   *
+   * On foregrounding with a live session:
+   *  - on the PORTAL page (the front door): re-arm the gate in place
+   *    and sign the session out — auth.js renders the login form, the
+   *    .app-gate class hides #pageMain until a deliberate sign-in
+   *    lifts it via noteDeliberate(). No reload, no restart.
+   *  - on a TOWER page: clear the unlocked flag and go to the portal;
+   *    the portal's cold-open gate arms on arrival (flag gone) and
+   *    intercepts/signs out the restored session there, landing on
+   *    the app login — the Tower login form never appears.
+   * Keychain/Face ID credentials are never touched, so "Unlock with
+   * Face ID" works immediately after the lock. Signed-out foregrounds
+   * are a no-op (already at a login screen). Browsers: isApp() gates
+   * everything, desktop is unaffected. */
+  var wasHidden = false;
+  function currentUserOrNull() {
+    try {
+      if (!window.firebase || !firebase.auth || !firebase.apps || !firebase.apps.length) return null;
+      return firebase.auth().currentUser;
+    } catch (e) { return null; }
+  }
+  function lockOnForeground() {
+    if (!isApp()) return;
+    if (!currentUserOrNull()) return;
+    deliberate = false;
+    try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+    if (window.PORTAL_LOGIN) {
+      active = true;
+      sawFirst = true; // intercept() is for cold opens; we sign out directly here
+      document.documentElement.classList.add("app-gate");
+      try {
+        var p = firebase.auth().signOut();
+        if (p && typeof p.catch === "function") p.catch(function () {});
+      } catch (e) { /* the login form still renders on the null event */ }
+    } else {
+      window.__tessaForegroundLock = true; // observable for tests/diagnostics
+      location.replace("../portal/");
+    }
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { wasHidden = true; return; }
+    if (!wasHidden) return;
+    wasHidden = false;
+    lockOnForeground();
+  });
 })();
 
 (function () {
@@ -208,6 +272,70 @@
     };
     container.appendChild(btn);
    } catch (e) { /* plugin/DOM hiccup — the password form still works */ }
+  }
+
+  /* Existing-password ask for Face ID enrollment (Dec 4 2026): this
+   * used to be a browser prompt() — which displays the typed password
+   * IN PLAIN TEXT (Bismark's screenshot). Never again: an in-page
+   * dialog with a MASKED field and an eye toggle. This asks for the
+   * EXISTING password (verified against the account before anything
+   * is stored), so: no rules checklist, no confirmation field —
+   * masked + eye only. Cancel resolves null and changes nothing;
+   * cancelling never signs the user out. */
+  function askExistingPassword(label) {
+    return new Promise(function (resolve) {
+      var overlay = document.createElement("div");
+      overlay.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px";
+      var card = document.createElement("div");
+      card.style.cssText = "background:#131313;border:1px solid #7a5f24;border-radius:14px;padding:18px;max-width:360px;width:100%;display:grid;gap:10px";
+      var text = document.createElement("div");
+      text.style.cssText = "font-size:.95rem;color:#f2f2f2";
+      text.textContent = "Enter your TES OnSite account password once, so " + label + " can store it safely on this phone:";
+      var wrap = document.createElement("span");
+      wrap.style.cssText = "position:relative;display:block";
+      var input = document.createElement("input");
+      input.type = "password";
+      input.autocomplete = "current-password";
+      input.placeholder = "Your current password";
+      input.style.cssText = "width:100%;padding:12px;padding-right:42px;font-size:16px";
+      var eye = document.createElement("button");
+      eye.type = "button";
+      eye.textContent = "👁";
+      eye.setAttribute("aria-label", "Show or hide password");
+      eye.title = "Show / hide password";
+      eye.style.cssText = "position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1.05rem;padding:6px;color:#f2f2f2";
+      eye.onclick = function () {
+        var show = input.type === "password";
+        input.type = show ? "text" : "password";
+        eye.style.opacity = show ? "0.45" : "1";
+        input.focus();
+      };
+      wrap.appendChild(input);
+      wrap.appendChild(eye);
+      var row = document.createElement("div");
+      row.style.cssText = "display:flex;gap:8px";
+      var ok = document.createElement("button");
+      ok.type = "button";
+      ok.textContent = "Save";
+      ok.style.cssText = "flex:1;padding:12px";
+      var cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "ghost";
+      cancel.textContent = "Cancel";
+      cancel.style.cssText = "flex:1;padding:12px";
+      row.appendChild(ok);
+      row.appendChild(cancel);
+      card.appendChild(text);
+      card.appendChild(wrap);
+      card.appendChild(row);
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+      var done = function (v) { overlay.remove(); resolve(v); };
+      cancel.onclick = function () { done(null); };
+      ok.onclick = function () { done(input.value || null); };
+      input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); done(input.value || null); } });
+      setTimeout(function () { try { input.focus(); } catch (e) { /* ignore */ } }, 50);
+    });
   }
 
   /* Enrollment (widened Dec 3 2026, per Bismark's build-38 test): offered
@@ -296,7 +424,7 @@
         var pass = pending && pending.pass;
         if (!email) return;
         if (!pass) {
-          pass = window.prompt("Enter your TES OnSite account password once, so " + label + " can store it safely on this phone:");
+          pass = await askExistingPassword(label);
           if (!pass) return;
           try {
             var cred = firebase.auth.EmailAuthProvider.credential(email, pass);
