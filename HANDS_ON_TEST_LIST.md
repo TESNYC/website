@@ -35,7 +35,7 @@ results in the dev chat. The hourly board carries the unchecked items.
 
 - [x] ~~Sign in — Enter key submits; the device stays signed in~~ ✓ T6 (Dec 1) — signed in as Juan on iPhone; the forced password reset did NOT appear (BUG-009, fixing)
 - [x] ~~Forced password reset — set your own password on first sign-in~~ ✓ T7 (Dec 2, 12:13 AM) — reset screen appeared and completed (Staff Logins Must Reset flipped to "No"); BUG-009 fix (endpoint V31) verified in a real run
-- [ ] Install the web app: Add to Home Screen, open it from the icon — **part of Scenario A** (moved Dec 1, Bismark)
+- [x] Install the web app: Add to Home Screen, open it from the icon — **part of Scenario A** (moved Dec 1, Bismark) — confirmed Dec 3, 10:02 PM (Bismark: installed, on home screen, taps open)
 - [ ] Turn on notifications, then receive a real push banner — **part of Scenario A**, step 7 (moved from Scenario C step 0, Dec 1, Bismark)
 - [ ] My Shifts: tap a job address (opens Maps directions); "Add to Calendar" on a shift; the Your Calendar subscribe link (iPhone / Google)
 - [ ] Clock In / Out card on a real shift
