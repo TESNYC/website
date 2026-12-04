@@ -38,7 +38,67 @@
     if (c.includes("operation-not-allowed")) return "That sign-in option isn't switched on yet — use your email and password, or Google.";
     if (c.includes("account-exists-with-different-credential")) return "That email already has an account with a different sign-in method — sign in the way you originally did (email/password or Google).";
     if (c.includes("weak-password")) return "That password is too short — use at least 6 characters.";
+    if (c.includes("provider-already-linked")) return "A password is already set on this account — you can sign in with your email and password.";
+    if (c.includes("credential-already-in-use")) return "That email and password are already linked to an account.";
+    if (c.includes("requires-recent-login")) return "For security, sign out and back in, then try setting your password again right away.";
     return (e && e.message) || String(e);
+  }
+
+  // Panel for the "Set a password" button (signed-in, no password provider).
+  // Rendered as a sibling under the header auth area so it survives the
+  // auth-area re-renders. Links an email/password credential to the SAME
+  // account via linkWithCredential — the account, role and approvals are
+  // untouched; it just gains a second way to sign in.
+  function toggleSetPassPanel(u) {
+    const old = document.getElementById("setPassPanel");
+    if (old) { old.remove(); return; }
+    const panel = document.createElement("div");
+    panel.id = "setPassPanel";
+    panel.style.cssText = "display:grid;gap:8px;width:100%;max-width:340px;margin-top:10px";
+    panel.innerHTML =
+      '<div style="font-size:.9rem;color:var(--mut)">Set a password for <b>' + u.email + '</b> so you can also sign in by typing it — for example in the mobile app.</div>' +
+      '<input id="spNew" type="password" placeholder="New password (6+ characters)" autocomplete="new-password">' +
+      '<input id="spConfirm" type="password" placeholder="Type it again" autocomplete="new-password">' +
+      '<div style="display:flex;gap:6px">' +
+        '<button id="spGo" style="flex:1;padding:10px">Set password</button>' +
+        '<button id="spCancel" class="ghost" style="flex:1;padding:10px">Cancel</button>' +
+      '</div>' +
+      '<div id="spMsg" style="min-height:1em;font-size:.9rem"></div>';
+    area.parentNode.insertBefore(panel, area.nextSibling);
+    const msg = document.getElementById("spMsg");
+    document.getElementById("spCancel").onclick = () => panel.remove();
+    document.getElementById("spGo").onclick = async () => {
+      const pw = document.getElementById("spNew").value;
+      const pw2 = document.getElementById("spConfirm").value;
+      msg.style.color = "#e06c5c";
+      if (!pw || pw.length < 6) { msg.textContent = "That password is too short — use at least 6 characters."; return; }
+      if (pw !== pw2) { msg.textContent = "The two passwords don't match — type the same one in both boxes."; return; }
+      msg.style.color = "var(--mut)";
+      msg.textContent = "Setting your password…";
+      try {
+        try {
+          await u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+        } catch (e) {
+          // Stale session: re-authenticate with Google (the provider this
+          // account was created with — desktop popup flow) and retry once.
+          if (!((e && e.code) || "").includes("requires-recent-login")) throw e;
+          const hasGoogle = (u.providerData || []).some(p => p.providerId === "google.com");
+          if (!hasGoogle) throw e;
+          await u.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+          await u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+        }
+        try { await u.reload(); } catch (e) { /* provider list refreshes on next sign-in regardless */ }
+        msg.style.color = "#7bc47f";
+        msg.textContent = "Password set — you can now sign in with your email and password in the app.";
+        document.getElementById("spNew").value = "";
+        document.getElementById("spConfirm").value = "";
+        const b = document.getElementById("authSetPass");
+        if (b) b.remove();
+      } catch (e) {
+        msg.style.color = "#e06c5c";
+        msg.textContent = friendly(e);
+      }
+    };
   }
 
   function render() {
@@ -48,9 +108,21 @@
     // Pages load with <body class="locked"> (fail closed); signing in unlocks.
     document.body.classList.toggle("locked", !u);
     if (u) {
+      // Set-a-password (Dec 3 2026): accounts created through Google have
+      // NO password credential, so email/password sign-in (the only typed
+      // sign-in that works inside the mobile app) can never match, and a
+      // password reset is a no-op for them. If this signed-in user has no
+      // 'password' provider, offer to LINK one to the same account. Shown
+      // on every page that loads this file (staff portal + Tower, where
+      // the admin lands after the portal routes him). Users who already
+      // have a password never see it.
+      const hasPass = (u.providerData || []).some(p => p.providerId === "password");
       area.innerHTML = '<span class="badge">Signed in: ' + u.email + '</span> ' +
+        (hasPass ? '' : '<button class="small ghost" id="authSetPass">Set a password</button> ') +
         '<button class="small ghost" id="authOut">Sign out</button>';
       document.getElementById("authOut").onclick = () => window.TowerAuth.signOut();
+      const spBtn = document.getElementById("authSetPass");
+      if (spBtn) spBtn.onclick = () => toggleSetPassPanel(u);
       return;
     }
     const allowUp = !!window.TOWER_ALLOW_SIGNUP;
@@ -191,7 +263,7 @@
       err.textContent = "";
       try {
         await firebase.auth().sendPasswordResetEmail(email);
-        hint.textContent = "Password reset email sent to " + email + " — check your inbox and follow the link.";
+        hint.textContent = "If that email has a password account, a reset email is on its way. Accounts that sign in with Google don't have a password to reset.";
       } catch (e) { err.textContent = friendly(e); }
     };
     document.getElementById("authForgotUser").onclick = (ev) => {
