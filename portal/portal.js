@@ -115,7 +115,7 @@ function renderMine_(data) {
       : "Live from Master Hours For Staff — you're all paid up.";
     document.getElementById("pBody").innerHTML = shifts.length ? shifts.map((s, i) =>
       `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>` +
-      `<td>${s.event}${addrLine(s)}${s.report ? `<br><span style="color:var(--gold-light);font-size:.85rem">Report: ${s.report}</span>` : ""}<br><a href="#" class="add-cal" data-i="${i}" style="color:var(--gold);font-size:.85rem">📅 Add to Calendar</a></td><td>${s.job}</td><td>${TZHelp.range(s, false)}</td><td>${s.hours}</td>` +
+      `<td>${s.event}${addrLine(s)}${s.report ? `<br><span style="color:var(--gold-light);font-size:.85rem">Report: ${cleanReportP_(s.report)}</span>` : ""}<br><a href="#" class="add-cal" data-i="${i}" style="color:var(--gold);font-size:.85rem">📅 Add to Calendar</a></td><td>${s.job}</td><td>${TZHelp.range(s, false)}</td><td>${s.hours}</td>` +
       `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
       `<td>${money(shiftDaily(s))}</td>` +
       `<td>${ShiftStatus(s) === "Owed" ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : ShiftStatus(s) === "Scheduled" ? '<span style="color:#b8b8b8">Scheduled</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
@@ -239,6 +239,15 @@ function setupClock(shifts) {
   CLOCK_SHIFTS = shifts;
   loadMyClock();
 }
+function cleanReportP_(v){
+  var t = String(v || "").trim();
+  var m = t.match(/(\d{1,2}):(\d{2}):\d{2}/);
+  if (m && (t.indexOf("GMT") >= 0 || /^\w{3} \w{3} /.test(t))) {
+    var h = Number(m[1]); var ap = h >= 12 ? "PM" : "AM"; h = h % 12; if (h === 0) h = 12;
+    return h + ":" + m[2] + " " + ap;
+  }
+  return t;
+}
 function fmtClockTime(iso) {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -288,7 +297,7 @@ function renderClock() {
     }
     return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;flex-wrap:wrap">' +
       '<div><strong>' + shiftDate(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + ' — ' + s.event + '</strong><br>' +
-      '<span style="color:#b8b8b8">' + s.job + ' · scheduled ' + TZHelp.range(s, false) + '</span>' + (s.report ? '<br><span style="color:var(--gold-light)">Report at ' + s.report + ' — your clock starts then</span>' : '') + addrLine(s) + '<br>' + state + '</div>' +
+      '<span style="color:#b8b8b8">' + s.job + ' · scheduled ' + TZHelp.range(s, false) + '</span>' + (s.report ? '<br><span style="color:var(--gold-light)">Report at ' + cleanReportP_(s.report) + ' — your clock starts then</span>' : '') + addrLine(s) + '<br>' + state + '</div>' +
       '<div>' + btn + '</div></div>';
   }).join("") : '<p style="color:#b8b8b8">No shifts today or tomorrow — your clock buttons appear here when a shift is near.</p>';
   if (body) {

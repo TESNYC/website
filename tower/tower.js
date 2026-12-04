@@ -8,7 +8,7 @@ let crewMode = "5day";
 function setCrewMode(m){ crewMode = m; render(); }
 function crewRow(s, isOwed){
   return `<tr class="${isOwed(s)?"unpaid":""}"><td><strong>${s.first} ${s.last}</strong></td><td>${s.event}${s.client ? `<div style="color:#b8b8b8;font-size:.82rem">${esc(s.client)}</div>` : ""}</td><td>${s.job}</td>
-   <td>${TZHelp.range(s, true)}${s.report ? `<div style="color:#b8b8b8;font-size:.82rem">Report ${esc(s.report)}</div>` : ""}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
+   <td>${TZHelp.range(s, true)}${s.report ? `<div style="color:#b8b8b8;font-size:.82rem">Report ${esc(cleanReport_(s.report))}</div>` : ""}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
    <td class="owed">${money(shiftDaily(s))}</td>
    <td>${ShiftStatus(s) === "Owed" ? 'Owed (yellow)' : ShiftStatus(s) === "Scheduled" ? '<span class="sched-tag">Scheduled</span>' : '<span class="paid-tag">Paid '+ (s.paidDate||"") +'</span>'}</td>
    <td><button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`;
@@ -249,7 +249,7 @@ function render(){
 function editShift(id){
   const s = SHIFTS.find(x => x.shiftId === id); if (!s) return;
   const f = document.getElementById("shiftForm");
-  f.last.value = s.last; f.first.value = s.first; f.event.value = s.event; f.job.value = s.job; f.client.value = s.client || ""; f.report.value = s.report ? to24(s.report) : "";
+  f.last.value = s.last; f.first.value = s.first; f.event.value = s.event; f.job.value = s.job; f.client.value = s.client || ""; f.report.value = s.report ? to24(cleanReport_(s.report)) : "";
   f.city.value = s.city||""; f.start.value = s.start; f.end.value = s.end; f.hours.value = s.hours;
   f.rate.value = s.rate; f.expenses.value = s.expenses||0; f.balanceToMin.value = s.balanceToMin||0;
   f.shiftId.value = s.shiftId;
@@ -1121,6 +1121,17 @@ function fmtTime(v){
   }
   return t;
 }
+/* A Report cell the sheet stored as a time VALUE (not text) comes back
+ * from the endpoint as a raw Date string ("Sat Dec 30 1899 13:00:00
+ * GMT-0500 (Eastern Standard Time)") — pull the clean clock time out
+ * of it for display and for the Edit form. (Endpoint V47 also fixes
+ * this at the source; this keeps every screen clean regardless.) */
+function cleanReport_(v){
+  const t = String(v || "").trim();
+  const m = t.match(/(\d{1,2}):(\d{2}):\d{2}/);
+  if (m && (t.indexOf("GMT") >= 0 || /^\w{3} \w{3} /.test(t))) return fmtTime(m[1] + ":" + m[2]);
+  return t;
+}
 function to24(v){
   const t = String(v || "").trim();
   if (!t) return "";
@@ -1438,7 +1449,7 @@ async function loadStaffView(){
         <thead><tr><th>Date</th><th>Event</th><th>Job</th><th>Time</th><th>Hours</th><th>Rate</th><th>Pay</th><th>Expenses</th><th>Total</th><th>Status</th></tr></thead>
         <tbody>${shifts.length ? shifts.map(s =>
           `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>` +
-          `<td>${s.event}</td><td>${s.job}</td><td>${TZHelp.range(s, true)}${s.report ? `<div style="color:#b8b8b8;font-size:.82rem">Report ${esc(s.report)}</div>` : ""}</td><td>${s.hours}</td>` +
+          `<td>${s.event}</td><td>${s.job}</td><td>${TZHelp.range(s, true)}${s.report ? `<div style="color:#b8b8b8;font-size:.82rem">Report ${esc(cleanReport_(s.report))}</div>` : ""}</td><td>${s.hours}</td>` +
           `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
           `<td>${money(shiftDaily(s))}</td>` +
           `<td>${ShiftStatus(s) === "Owed" ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : ShiftStatus(s) === "Scheduled" ? '<span style="color:#b8b8b8">Scheduled</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
