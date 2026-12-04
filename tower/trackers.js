@@ -7,7 +7,7 @@ let trkLoaded = false;
 async function loadTrackers() {
   const notice = document.getElementById("trkNotice");
   try {
-    const [vendors, invoices] = await Promise.all([TowerSync.loadVendorPay(), TowerSync.loadInvoicesDue()]);
+    const [vendors, invoices, shiftData] = await Promise.all([TowerSync.loadVendorPay(), TowerSync.loadInvoicesDue(), TowerSync.loadShifts()]);
     trkLoaded = true;
 
     const venOpen = vendors.filter(r => !r.paidDate);
@@ -38,8 +38,28 @@ async function loadTrackers() {
         `<td><button class="ghost trk-inv-undo" data-row="${r.row}">Undo</button></td></tr>`).join("");
     }
 
-    document.getElementById("trkNet").textContent = money(invTotal - venTotal);
-    notice.textContent = "Live from Master Hours — the Vendor Pay and Invoices Due tabs. Add vendors and mark items paid from the Command Tower; undo a mistaken mark-paid right here.";
+    // Staff payroll owed — the yellow (owed) rows in Master Hours,
+    // grouped per person, biggest first. Same math as the Tower's
+    // Who We Owe (Bismark: this was missing from the trackers).
+    const allShifts = (shiftData && shiftData.shifts) || [];
+    const owedShifts = allShifts.filter(s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate);
+    const byPerson = {};
+    owedShifts.forEach(s => {
+      const name = ((s.first || "") + " " + (s.last || "")).trim() || "(unknown)";
+      (byPerson[name] = byPerson[name] || { name, shifts: 0, total: 0 });
+      byPerson[name].shifts++;
+      byPerson[name].total += shiftDaily(s);
+    });
+    const people = Object.values(byPerson).sort((a, b) => b.total - a.total);
+    const staffTotal = people.reduce((a, p) => a + p.total, 0);
+    document.getElementById("trkStaffTotal").textContent = money(staffTotal);
+    document.getElementById("trkStaffSub").textContent = owedShifts.length + " unpaid shift" + (owedShifts.length === 1 ? "" : "s") + " · " + people.length + " people";
+    document.getElementById("trkStaffBody").innerHTML = people.length ? people.map(p =>
+      `<tr><td><strong>${p.name}</strong></td><td>${p.shifts}</td><td>${money(p.total)}</td></tr>`).join("")
+      : '<tr><td colspan="3" style="color:#b8b8b8">Nobody is owed right now.</td></tr>';
+
+    document.getElementById("trkNet").textContent = money(invTotal - venTotal - staffTotal);
+    notice.textContent = "Live from Master Hours — Vendor Pay, staff payroll owed, and Invoices Due. Add vendors and mark items paid from the Command Tower; undo a mistaken mark-paid right here.";
   } catch (e) {
     notice.textContent = "Could not load the trackers: " + e.message;
   }

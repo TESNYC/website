@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Money Trackers — Command Tower — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="tower.css?v=184">
+<link rel="stylesheet" href="tower.css?v=187">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/logo-black.svg">
 <link rel="manifest" href="../manifest.json">
@@ -29,8 +29,9 @@
 
   <div class="stats">
     <div class="stat"><div class="label">Vendor Pay Owed</div><div class="value" id="trkVenTotal">—</div><div class="sub" id="trkVenSub">unpaid vendor rows</div></div>
+    <div class="stat"><div class="label">Staff Payroll Owed</div><div class="value" id="trkStaffTotal">—</div><div class="sub" id="trkStaffSub">unpaid shifts</div></div>
     <div class="stat"><div class="label">Invoices Due to Us</div><div class="value" id="trkInvTotal">—</div><div class="sub" id="trkInvSub">open client invoices</div></div>
-    <div class="stat"><div class="label">Net Open</div><div class="value" id="trkNet">—</div><div class="sub">due to us minus vendor owed</div></div>
+    <div class="stat"><div class="label">Net Open</div><div class="value" id="trkNet">—</div><div class="sub">due to us minus vendor + staff owed</div></div>
   </div>
 
   <div class="panel">
@@ -39,6 +40,15 @@
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Vendor</th><th>Event</th><th>Amount</th><th>Due</th><th>Paid</th><th>Note</th></tr></thead>
       <tbody id="trkVenBody"><tr><td colspan="6">Loading…</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <div class="panel">
+    <h2>👥 Staff Payroll Owed</h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">What we owe our own staff — the yellow rows in Master Hours. Pay and mark paid from Who We Owe in the Command Tower.</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Staff</th><th>Shifts</th><th>Amount Owed</th></tr></thead>
+      <tbody id="trkStaffBody"><tr><td colspan="3">Loading…</td></tr></tbody>
     </table></div>
   </div>
 
@@ -62,7 +72,7 @@
 <script src="firebase-config.js?v=210"></script>
 <script src="auth.js?v=210"></script>
 <script src="sync.js?v=241"></script>
-<script src="trackers.js?v=212"></script>
+<script src="trackers.js?v=213"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>
