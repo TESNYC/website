@@ -193,7 +193,7 @@
   <div class="panel" id="p-clock">
     <h2>⏰ Time Clock — To Review <span id="clkCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Staff clock-ins waiting on you. Check the punches against the schedule, adjust the hours if you need to, then <strong>Approve</strong> — the approved hours post to that shift in Master Hours and the line turns yellow, so it lands in Who We Owe. Location stamps show where they punched (tap to open the map).</p>
-      <p style="color:#b8b8b8;margin-bottom:12px">To clock someone in, tap the <strong>⏱ Clock In</strong> button next to their shift in <strong>Who's Working</strong> — a window pops up with their report time filled in.</p>
+      <p style="color:#b8b8b8;margin-bottom:12px">Clock people in and out from <strong>Who's Working</strong>: the <strong>⏱ Clock In</strong> button next to a shift opens a window with their report time filled in; once they're in, the same spot shows a <strong>⏱ Clock Out</strong> button (window pre-filled with the shift's end time). Finished punches land below for your approval.</p>
     <div id="ciOpenWrap" style="display:none;margin-bottom:14px">
       <h3 style="margin:0 0 8px;font-size:1rem">🟢 Clocked in right now <span id="ciOpenCount" style="color:#b8b8b8;font-size:.85rem"></span></h3>
       <div style="overflow-x:auto"><table>
@@ -387,6 +387,20 @@
     </div>
   </div>
 </div>
+<div id="coModal" style="display:none;position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.72);align-items:center;justify-content:center;padding:18px">
+  <div style="background:var(--card);border:1px solid var(--gold-deep);border-radius:14px;max-width:420px;width:100%;padding:18px">
+    <h3 id="coPopTitle" style="margin:0 0 4px">⏱ Clock out</h3>
+    <p id="coPopSub" style="color:#b8b8b8;margin:0 0 12px"></p>
+    <label style="display:block;margin-bottom:10px">Time out
+      <input id="coPopTime" type="time" style="width:100%">
+    </label>
+    <p id="coPopMsg" style="min-height:1.2em;margin:0 0 10px"></p>
+    <div style="display:flex;gap:10px">
+      <button id="coPopGo" type="button" style="flex:1">Clock Out</button>
+      <button id="coPopCancel" type="button" class="ghost" style="flex:1">Cancel</button>
+    </div>
+  </div>
+</div>
 <div id="panelModal" style="display:none">
   <div id="panelModalBox">
     <div id="panelModalHead"><span id="panelModalTitle"></span><button id="panelModalClose" type="button" aria-label="Close">✕</button></div>
@@ -397,11 +411,11 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
-<script src="../portal/app-login.js?v=15"></script>
-<script src="auth.js?v=226"></script>
+<script src="../portal/app-login.js?v=13"></script>
+<script src="auth.js?v=225"></script>
 <script src="sync.js?v=246"></script>
 <script src="messaging.js?v=14"></script>
-<script src="tower.js?v=278"></script>
+<script src="tower.js?v=279"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>

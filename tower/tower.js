@@ -1329,7 +1329,7 @@ async function loadOpenClocks(){
 function ciCell_(s){
   if (s.paidDate) return "";
   const open = CI_OPEN.find(o => o.shiftId === s.shiftId);
-  if (open) return '<span class="paid-tag" style="margin-right:6px">🟢 In ' + esc(fmtPunch(open.clockIn, punchZone(open))) + '</span>';
+  if (open) return '<span class="paid-tag" style="margin-right:6px">🟢 In ' + esc(fmtPunch(open.clockIn, punchZone(open))) + '</span><button class="small" style="margin-right:6px" onclick=\'clockOutPrompt("' + s.shiftId + '")\'>⏱ Clock Out</button>';
   return '<button class="small" style="margin-right:6px" onclick=\'clockInPrompt("' + s.shiftId + '")\'>⏱ Clock In</button>';
 }
 let CI_POP = null, ciPopDone_ = false;
@@ -1375,6 +1375,55 @@ async function ciPopSubmit(){
   }
 }
 document.getElementById("ciPopGo").addEventListener("click", ciPopSubmit);
+/* Clock-out from the shift row (Bismark, Dec 4, via the app chat): the
+ * mirror of the clock-in button. While a punch is open the row shows
+ * the 🟢 In tag plus a ⏱ Clock Out button; the pop-up pre-fills the
+ * shift's scheduled END time (the same scheduled-time-first pattern
+ * the clock-in pop-up uses with the report time), falling back to the
+ * current time when the shift has no end. Confirming posts through
+ * the V46 admin clockOut path — the punch lands under the staffer's
+ * own name and flows to the Time Clock review queue as Pending. */
+let CO_POP = null, coPopDone_ = false;
+function clockOutPrompt(shiftId){
+  const s = SHIFTS.find(x => x.shiftId === shiftId);
+  if (!s) return;
+  const open = CI_OPEN.find(o => o.shiftId === shiftId);
+  CO_POP = s; coPopDone_ = false;
+  document.getElementById("coPopTitle").textContent = "⏱ Clock out " + s.first + " " + s.last;
+  document.getElementById("coPopSub").textContent = (s.event || "Shift") + " · " + shiftDate(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (open ? " · in at " + fmtPunch(open.clockIn, punchZone(open)) : "");
+  const p2 = n => String(n).padStart(2, "0");
+  const mins = offerMins_(s.end);
+  const now = new Date();
+  document.getElementById("coPopTime").value = mins != null ? p2(Math.floor(mins / 60)) + ":" + p2(mins % 60) : p2(now.getHours()) + ":" + p2(now.getMinutes());
+  const msg = document.getElementById("coPopMsg"); msg.textContent = "";
+  const go = document.getElementById("coPopGo"); go.disabled = false; go.textContent = "Clock Out";
+  document.getElementById("coModal").style.display = "flex";
+}
+function closeCoPop_(){ document.getElementById("coModal").style.display = "none"; CO_POP = null; }
+async function coPopSubmit(){
+  if (coPopDone_) { closeCoPop_(); return; }
+  const s = CO_POP; if (!s) return;
+  const msg = document.getElementById("coPopMsg"), go = document.getElementById("coPopGo");
+  const say = (t, c) => { msg.textContent = t; msg.style.color = c || "#b8b8b8"; };
+  const tv = document.getElementById("coPopTime").value;
+  if (!tv) { say("Set the clock-out time first.", "#e06c5c"); return; }
+  go.disabled = true; say("Clocking out…");
+  try {
+    const d = shiftDate(s), tp = tv.split(":").map(Number);
+    const iso = TZHelp.instantISO(s.tz, d.getFullYear(), d.getMonth(), d.getDate(), tp[0] * 60 + tp[1]);
+    const res = await TowerSync.clockOut({ last: s.last, first: s.first, shiftId: s.shiftId, time: iso });
+    say("✓ " + s.first + " " + s.last + " clocked out at " + fmtPunch(res.clockOut || iso, punchZone({ shiftId: s.shiftId })) + (res && res.hours != null ? " — " + res.hours + " hrs" : "") + ", now in the Time Clock list below for your approval.", "#7fc97f");
+    coPopDone_ = true; go.disabled = false; go.textContent = "Done";
+    loadOpenClocks(); render();
+  } catch (e) {
+    say("Could not clock out: " + e.message, "#e06c5c");
+    go.disabled = false;
+  }
+}
+document.getElementById("coPopGo").addEventListener("click", coPopSubmit);
+document.getElementById("coPopCancel").addEventListener("click", closeCoPop_);
+document.getElementById("coModal").addEventListener("click", e => { if (e.target.id === "coModal") closeCoPop_(); });
+
 document.getElementById("ciPopCancel").addEventListener("click", closeCiPop_);
 document.getElementById("ciModal").addEventListener("click", e => { if (e.target.id === "ciModal") closeCiPop_(); });
 
