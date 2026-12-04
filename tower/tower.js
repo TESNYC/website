@@ -150,6 +150,7 @@ function render(){
   if (!saLoaded) { saLoaded = true; loadStaffAccounts(); }
   document.getElementById("payBody").innerHTML = Object.keys(byPerson).sort().map(k => { const p = byPerson[k];
     return `<tr><td><strong>${k}</strong></td><td>${p.n}</td><td>${p.h}</td><td>${money(p.paid)}</td><td style="color:${p.owed?'#e06c5c':'#7fc97f'};font-weight:bold">${money(p.owed)}</td></tr>`; }).join("");
+  repack_();
 }
 
 function editShift(id){
