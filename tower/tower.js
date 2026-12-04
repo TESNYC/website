@@ -1340,18 +1340,22 @@ async function sendBroadcast(){
  * sent messages with their read status next to each — and a 🆕 on
  * anything sent in the last 24 hours. */
 async function miniMessages_(rows){
-  const top = (rows || []).slice(0, 3);
+  const top = (rows || []).slice(0, 5);
   if (!top.length) { setMiniInfo_("p-messages", "Nothing sent yet"); return; }
   const lines = [];
   for (const r of top) {
     let st = "";
     try {
       const seen = await TessaMsg.seenBy(r.id);
-      const read = seen.filter(x => x.read).length;
-      st = " — read " + read + "/" + seen.length + (read < seen.length ? " · " + (seen.length - read) + " waiting" : " ✓");
+      if (!seen.length) st = " — no inbox copies";
+      else {
+        const read = seen.filter(x => x.read).length;
+        st = " — read " + read + "/" + seen.length + (read < seen.length ? " · " + (seen.length - read) + " waiting" : " ✓");
+      }
     } catch (e) {}
     const isNew = Date.now() - TessaMsg.when(r).getTime() < 24 * 3600 * 1000;
-    lines.push('<div class="mi-line">' + (isNew ? "🆕 " : "") + "<strong>" + esc(r.title || "(no subject)") + "</strong>" + st + "</div>");
+    const when = TessaMsg.when(r).toLocaleString("en-US", { month: "short", day: "numeric" });
+    lines.push('<div class="mi-line">' + (isNew ? "🆕 " : "") + "<strong>" + esc(r.title || "(no subject)") + "</strong> → " + esc(r.audienceLabel || "") + " · " + when + st + "</div>");
   }
   setMiniInfo_("p-messages", lines.join(""));
 }
