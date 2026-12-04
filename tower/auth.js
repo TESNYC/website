@@ -68,6 +68,13 @@
     if (!u || adminRouteDone || !window.PORTAL_LOGIN) return;
     if (ADMIN_EMAILS.indexOf((u.email || "").toLowerCase()) < 0) return;
     adminRouteDone = true;
+    // Flag the imminent navigation synchronously, in the same tick as
+    // the auth event: portal/app-login.js's Face ID enrollment watcher
+    // checks this before touching the native biometric plugin or
+    // presenting any dialog, so nothing races this page teardown
+    // (that race is the prime suspect for the build-42 crash right
+    // after admin sign-in — see app-login.js watchEnrollment).
+    window.__tessaNavigatingToTower = true;
     location.replace("../tower/");
   }
 

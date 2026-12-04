@@ -152,6 +152,7 @@
    * Adds the "Unlock with Face ID" button only when this device has
    * enrolled credentials and the native plugin is present. */
   async function mountUnlockButton(container, errEl) {
+   try {
     var p = plugin();
     if (!p || !container || !enrolled()) return;
     if (!(await available(p))) return;
@@ -190,6 +191,7 @@
       }
     };
     container.appendChild(btn);
+   } catch (e) { /* plugin/DOM hiccup — the password form still works */ }
   }
 
   /* Enrollment (widened Dec 3 2026, per Bismark's build-38 test): offered
@@ -211,28 +213,60 @@
   function markOffered() {
     try { sessionStorage.setItem("tessaBioOffered", "1"); } catch (e) { /* ignore */ }
   }
+  /* SETTLE DELAY (Dec 3 2026, build-42 crash fix): Bismark reported the
+   * app crashing right AFTER sign-in. The post-sign-in sequence on
+   * build 42 was: auth.js's listener routes the admin portal→Tower
+   * (location.replace, same tick as the auth event) while THIS watcher —
+   * a second listener on the same event — immediately called the
+   * native biometric plugin and presented window.confirm() into a
+   * WebView whose page was mid-teardown. A native-bridge call / JS
+   * dialog racing page navigation is the crash vector with evidence
+   * behind it (it also explains the enrollment pop-up appearing over
+   * content it should never have touched). The native plugins
+   * themselves check out: NativeBiometric.isAvailable is plain
+   * LAContext evaluation, and SocialLogin.initialize no-ops safely when
+   * a client ID is absent. So enrollment is now LAZY: it waits for the
+   * signed-in UI to fully settle, re-verifies the session and the
+   * navigation state, and only then touches the plugin or any dialog.
+   * If the page navigated (admin → Tower), this context is gone or
+   * the flag below is set, and the offer simply happens on the Tower
+   * page instead (app-login.js loads there too, and by then the UI
+   * has settled). The whole callback is wrapped so no rejection from
+   * it can escape into the bridge as an unhandled rejection. */
+  var ENROLL_SETTLE_MS = 1500;
   function watchEnrollment() {
     if (!window.firebase || !firebase.auth) return;
     firebase.auth().onAuthStateChanged(async function (u) {
-      var pending = window.__tessaPendingCreds;
-      window.__tessaPendingCreds = null;
-      if (!u) {
-        if (window.TessaAppGate) window.TessaAppGate.noteSignedOut();
-        return;
-      }
-      // Lock gate: never offer enrollment on a silent restored session —
-      // only after a deliberate sign-in from the app's login screen.
-      // Listener order vs tower/auth.js isn't guaranteed, and auth.js is
-      // what notes a sign-in as deliberate — so when the gate appears to
-      // block, give it a beat and re-check once before deciding.
-      if (window.TessaAppGate && window.TessaAppGate.blocksEnrollment()) {
-        await new Promise(function (r) { setTimeout(r, 50); });
-        if (window.TessaAppGate.blocksEnrollment()) return;
-      }
-      var p = plugin();
-      if (!p || !(await available(p))) return;
-      var label = platform() === "android" ? "fingerprint / face unlock" : "Face ID";
       try {
+        var pending = window.__tessaPendingCreds;
+        window.__tessaPendingCreds = null;
+        if (!u) {
+          if (window.TessaAppGate) window.TessaAppGate.noteSignedOut();
+          return;
+        }
+        // Lock gate: never offer enrollment on a silent restored session —
+        // only after a deliberate sign-in from the app's login screen.
+        // Listener order vs tower/auth.js isn't guaranteed, and auth.js is
+        // what notes a sign-in as deliberate — so when the gate appears to
+        // block, give it a beat and re-check once before deciding.
+        if (window.TessaAppGate && window.TessaAppGate.blocksEnrollment()) {
+          await new Promise(function (r) { setTimeout(r, 50); });
+          if (window.TessaAppGate.blocksEnrollment()) return;
+        }
+        // Settle: let routing/rendering finish before any plugin call.
+        await new Promise(function (r) { setTimeout(r, ENROLL_SETTLE_MS); });
+        // Bail if anything changed during the settle: the admin route
+        // to the Tower fired (page is being torn down — no plugin, no
+        // dialog), the session ended or switched, or the gate closed.
+        if (window.__tessaNavigatingToTower) return;
+        var cur = null;
+        try { cur = firebase.auth().currentUser; } catch (e) { return; }
+        if (!cur || cur.uid !== u.uid) return;
+        if (window.TessaAppGate && window.TessaAppGate.blocksEnrollment()) return;
+        var p = plugin();
+        if (!p || !(await available(p))) return;
+        if (window.__tessaNavigatingToTower) return;
+        var label = platform() === "android" ? "fingerprint / face unlock" : "Face ID";
         if (enrolled()) {
           if (pending && pending.email && pending.pass) {
             await p.setCredentials({ username: pending.email, password: pending.pass, server: SERVER });
@@ -299,6 +333,25 @@
  * tower/auth.js shows a plain message in the app instead of ejecting
  * the user to a browser.
  */
+/* Last-resort guard (app only): a rejected promise from a native
+ * plugin bridge call must never surface as an unhandled rejection —
+ * in a WebView that can take the page (and look like an app crash).
+ * Every plugin call site below already try/catches; this catches
+ * anything that slips through, logs it, and swallows it. */
+(function () {
+  var C = window.Capacitor;
+  if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform()) return;
+  window.addEventListener("unhandledrejection", function (ev) {
+    var r = ev && ev.reason;
+    var s = "";
+    try { s = String((r && (r.message || r.code)) || r || ""); } catch (e) { s = ""; }
+    if (/plugin|bridge|native|biometric|sociallogin/i.test(s) || (r && r.code)) {
+      try { ev.preventDefault(); } catch (e) { /* ignore */ }
+      if (window.console) console.warn("app-login: swallowed plugin rejection:", s);
+    }
+  });
+})();
+
 (function () {
   var GOOGLE_WEB_CLIENT_ID = "114829483097-seajmcct3nlc55j7nrsqo44ejvorlnnh.apps.googleusercontent.com";
   var GOOGLE_IOS_CLIENT_ID = "114829483097-1fojlqms146tk24djq5lngee4kvf0s2f.apps.googleusercontent.com"; // GoogleService-Info.plist CLIENT_ID (iOS app, registered Dec 3 2026)
@@ -320,15 +373,22 @@
   }
   async function init(p) {
     if (initialized) return;
-    await p.initialize({
-      google: {
-        webClientId: GOOGLE_WEB_CLIENT_ID,
-        iOSClientId: GOOGLE_IOS_CLIENT_ID || undefined,
-        iOSServerClientId: GOOGLE_WEB_CLIENT_ID,
-        mode: "online"
-      },
-      apple: {}
-    });
+    try {
+      await p.initialize({
+        google: {
+          webClientId: GOOGLE_WEB_CLIENT_ID,
+          iOSClientId: GOOGLE_IOS_CLIENT_ID || undefined,
+          iOSServerClientId: GOOGLE_WEB_CLIENT_ID,
+          mode: "online"
+        },
+        apple: {}
+      });
+    } catch (e) {
+      // Degrade, never crash: callers (tryNativeGoogle/Apple) catch
+      // this and show the in-app message instead.
+      initialized = false;
+      throw new Error("social-init-failed");
+    }
     initialized = true;
   }
   function randomNonce() {
