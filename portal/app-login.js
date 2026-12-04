@@ -1,7 +1,9 @@
 /* Tessa app — biometric unlock (Face ID / fingerprint) for the portal login.
  *
- * Pattern (Bismark, Dec 3 2026): the staffer signs in ONCE with email +
- * password. On the phone we then offer to enable Face ID: the credentials
+ * Pattern (Bismark, Dec 3 2026): the staffer signs in ONCE — with email +
+ * password, or with Google/Apple (in which case the account password is
+ * asked for and verified once, see watchEnrollment). On the phone we then
+ * offer to enable Face ID: the credentials
  * are stored in the device Keychain/Keystore through the native
  * NativeBiometric plugin (@capgo/capacitor-native-biometric), protected by
  * the device's biometric lock — they never touch localStorage or the web
@@ -93,30 +95,61 @@
     container.appendChild(btn);
   }
 
-  /* Enrollment: tower/auth.js stashes the just-used credentials in
-   * window.__tessaPendingCreds during an email/password sign-in. When the
-   * auth state flips to signed-in and those are present, offer enrollment
-   * (or silently refresh already-enrolled credentials if the password
-   * changed). Never prompts for Google/Apple sign-ins — there is no
-   * password to store for those. */
+  /* Enrollment (widened Dec 3 2026, per Bismark's build-38 test): offered
+   * after ANY successful sign-in inside the app — password, Google, or
+   * Apple — not just password sign-ins. tower/auth.js stashes the just-used
+   * credentials in window.__tessaPendingCreds during an email/password
+   * sign-in; those are stored directly. After a Google/Apple sign-in there
+   * are no pending credentials, so the user is asked for their account
+   * password ONCE and it is verified against the same signed-in account
+   * (reauthenticateWithCredential) before being stored — Face ID unlock
+   * itself still signs in with email+password from the Keychain, so an
+   * account with no password provider can't enroll (the alert says how to
+   * set one). Already-enrolled devices silently refresh stored credentials
+   * when a password sign-in supplies new ones. The offer is made at most
+   * once per app session (sessionStorage) so it never nags. */
+  function offeredThisSession() {
+    try { return sessionStorage.getItem("tessaBioOffered") === "1"; } catch (e) { return false; }
+  }
+  function markOffered() {
+    try { sessionStorage.setItem("tessaBioOffered", "1"); } catch (e) { /* ignore */ }
+  }
   function watchEnrollment() {
     if (!window.firebase || !firebase.auth) return;
     firebase.auth().onAuthStateChanged(async function (u) {
       var pending = window.__tessaPendingCreds;
       window.__tessaPendingCreds = null;
-      if (!u || !pending || !pending.email || !pending.pass) return;
+      if (!u) return;
       var p = plugin();
       if (!p || !(await available(p))) return;
+      var label = platform() === "android" ? "fingerprint / face unlock" : "Face ID";
       try {
         if (enrolled()) {
-          await p.setCredentials({ username: pending.email, password: pending.pass, server: SERVER });
+          if (pending && pending.email && pending.pass) {
+            await p.setCredentials({ username: pending.email, password: pending.pass, server: SERVER });
+          }
           return;
         }
-        var label = platform() === "android" ? "fingerprint / face unlock" : "Face ID";
+        if (offeredThisSession()) return;
+        markOffered();
         if (!window.confirm("Enable " + label + " on this phone? Next time you can sign in to Tessa with " + label + " instead of typing your password.")) return;
-        await p.setCredentials({ username: pending.email, password: pending.pass, server: SERVER });
+        var email = u.email || (pending && pending.email);
+        var pass = pending && pending.pass;
+        if (!email) return;
+        if (!pass) {
+          pass = window.prompt("Enter your Tessa account password once, so " + label + " can store it safely on this phone:");
+          if (!pass) return;
+          try {
+            var cred = firebase.auth.EmailAuthProvider.credential(email, pass);
+            await u.reauthenticateWithCredential(cred);
+          } catch (e) {
+            window.alert("That password didn't verify against this account, so " + label + " wasn't enabled. If your account doesn't have a password yet, use the Set/Change password button while signed in, then sign out and back in to enable " + label + ".");
+            return;
+          }
+        }
+        await p.setCredentials({ username: email, password: pass, server: SERVER });
         setEnrolled(true);
-      } catch (e) { /* declined or unavailable — password sign-in still worked */ }
+      } catch (e) { /* declined or unavailable — sign-in still worked */ }
     });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watchEnrollment);
@@ -143,20 +176,22 @@
  * with that credential — no browser, no WebView navigation.
  *
  * CLIENT IDs: Google sign-in needs the Firebase project's OAuth client
- * IDs, which live in the Firebase console (Project settings) and in
- * GoogleService-Info.plist (iOS) — neither is in this repo yet, so the
- * constants below are EMPTY placeholders. While they are empty (or the
- * plugin is absent, e.g. build 37), available() returns false and
- * tower/auth.js shows a plain "needs the app update" message in the app
- * instead of ejecting the user to a browser. Fill in:
- *   GOOGLE_WEB_CLIENT_ID — the Web client ID (also iOSServerClientId)
- *   GOOGLE_IOS_CLIENT_ID — the iOS client ID (REVERSED_CLIENT_ID from
- *                          GoogleService-Info.plist goes in Info.plist
- *                          as the URL scheme)
+ * IDs. GOOGLE_WEB_CLIENT_ID is filled (it is the public client identifier
+ * from the project's own Google sign-in flow; also iOSServerClientId).
+ * GOOGLE_IOS_CLIENT_ID is still EMPTY: no iOS app has been registered in
+ * the Firebase project yet, so no iOS OAuth client (and no
+ * GoogleService-Info.plist) exists — registering the iOS app in the
+ * Firebase console creates both, and the plist's CLIENT_ID fills this
+ * constant while its REVERSED_CLIENT_ID goes in Info.plist as the URL
+ * scheme. The plugin's iOS code only initializes Google when an iOS
+ * client ID is present, so available() requires it on iOS (Android needs
+ * only the web client ID). While a required ID is empty (or the plugin
+ * is absent), available() returns false and tower/auth.js shows a plain
+ * message in the app instead of ejecting the user to a browser.
  */
 (function () {
-  var GOOGLE_WEB_CLIENT_ID = ""; // TODO: Firebase console → Project settings → Web client ID
-  var GOOGLE_IOS_CLIENT_ID = ""; // TODO: GoogleService-Info.plist → CLIENT_ID
+  var GOOGLE_WEB_CLIENT_ID = "114829483097-seajmcct3nlc55j7nrsqo44ejvorlnnh.apps.googleusercontent.com";
+  var GOOGLE_IOS_CLIENT_ID = ""; // AWAITING Firebase console: register iOS app → GoogleService-Info.plist → CLIENT_ID
   var initialized = false;
 
   function socialPlugin() {
@@ -165,7 +200,13 @@
     return (C.Plugins && C.Plugins.SocialLogin) || null;
   }
   function available() {
-    return !!socialPlugin() && !!GOOGLE_WEB_CLIENT_ID;
+    if (!socialPlugin()) return false;
+    if (platform() === "ios") return !!GOOGLE_WEB_CLIENT_ID && !!GOOGLE_IOS_CLIENT_ID;
+    return !!GOOGLE_WEB_CLIENT_ID;
+  }
+  function platform() {
+    var C = window.Capacitor;
+    return (C && typeof C.getPlatform === "function" && C.getPlatform()) || "";
   }
   async function init(p) {
     if (initialized) return;
@@ -230,7 +271,11 @@
       await firebase.auth().signInWithCredential(cred);
       return true;
     } catch (e) {
-      if (errEl) errEl.textContent = "Apple sign-in was cancelled or didn't complete — try again, or use your email and password.";
+      if (errEl) {
+        errEl.textContent = (e && e.code === "auth/operation-not-allowed")
+          ? "Apple sign-in isn't switched on for Tessa yet — sign in with your email and password above."
+          : "Apple sign-in was cancelled or didn't complete — try again, or use your email and password.";
+      }
       return true;
     }
   }

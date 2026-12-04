@@ -236,7 +236,7 @@
       const inAppNow = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
       if (inAppNow) {
         if (window.TessaSocialLogin && await window.TessaSocialLogin.tryNativeGoogle(err)) return;
-        err.textContent = "Google sign-in inside the app arrives with tonight's app update — it can't run in your phone's browser. Until then, sign in with your email and password above.";
+        err.textContent = "Google sign-in inside the app isn't switched on yet — it can't run in your phone's browser. For now, sign in with your email and password above.";
         return;
       }
       const provider = new firebase.auth.GoogleAuthProvider();
@@ -273,7 +273,7 @@
           // ejected to the external browser and never returns). Native
           // Apple sign-in via the social-login plugin, or a plain note.
           if (window.TessaSocialLogin && await window.TessaSocialLogin.tryNativeApple(err)) return;
-          err.textContent = "Apple sign-in inside the app arrives with tonight's app update. Until then, sign in with your email and password above.";
+          err.textContent = "Apple sign-in inside the app isn't switched on yet. For now, sign in with your email and password above.";
           return;
         }
         try {
