@@ -85,6 +85,17 @@ body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outl
 #panelModalBody{padding:8px 12px 14px}
 #panelModalBody>.panel{border:none;background:transparent;margin:0;padding:6px}
 #panelModalBody .mini-sum{display:none}
+/* A panel keeps its saved mini height as an inline style (applyPanelSizes_);
+   inside the pop-up that fixed height must go, or tall content (the shift
+   form) spills past the pop-up box. (Bismark screenshot, Dec 3.) */
+#panelModalBody>.panel{height:auto!important;grid-column:auto!important}
+/* Interactive bits inside a mini card's info area (weather city picker,
+   onboarding quick-send) — compact dark controls. */
+.mini-info input,.mini-info select{background:#0f0f0f;border:1px solid #333;color:#fff;padding:6px 8px;border-radius:6px;font-size:.85rem;width:100%;min-width:0}
+.mini-info .mi-row{display:flex;gap:6px;margin-top:6px;align-items:center}
+.mini-info .mi-row>*{flex:1}
+.mini-info button{background:var(--gold);color:#111;border:none;border-radius:6px;padding:6px 10px;font-size:.82rem;font-weight:700;cursor:pointer;flex:none}
+.mini-info .mi-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Who We Owe inside the pop-up: owed.html?embed=1 hides its own header */
 html.embed header{display:none}
 @media(min-width:1024px){

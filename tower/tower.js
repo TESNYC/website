@@ -378,7 +378,8 @@ async function loadPackets(){
     const pending = docs.filter(d => d.status === "Pending");
     const done = docs.filter(d => d.status !== "Pending");
     document.getElementById("docCount").textContent = pending.length ? "(" + pending.length + " waiting approval)" : "";
-    setMiniInfo_("p-documents", pending.length ? "<strong>" + pending.length + "</strong> document" + (pending.length === 1 ? "" : "s") + " waiting for your approval" : (packets.length ? packets.length + " packet" + (packets.length === 1 ? "" : "s") + " in flight · no documents waiting" : "No packets in flight"));
+    const pktStatus = pending.length ? "<strong>" + pending.length + "</strong> document" + (pending.length === 1 ? "" : "s") + " waiting for your approval" : (packets.length ? packets.length + " packet" + (packets.length === 1 ? "" : "s") + " in flight · no documents waiting" : "No packets in flight");
+    setMiniInfo_("p-documents", pktStatus + '<div class="mini-pkt"><div class="mi-row"><input id="pktMiniName" type="text" placeholder="Full name" autocomplete="off"><input id="pktMiniEmail" type="email" placeholder="Email" autocomplete="off"></div><div class="mi-row"><button type="button" id="pktMiniSend">Send packet</button><span class="mini-pkt-status" style="flex:1"></span></div></div>');
     document.getElementById("docQueue").innerHTML = pending.length ? pending.map(d =>
       `<div class="controls" style="align-items:center">
         <span><strong>${esc(d.first)} ${esc(d.last)}</strong> — ${esc(d.docType)} <span style="color:#b8b8b8">${esc(d.timestamp)}</span>${d.note ? ' <span style="color:#b8b8b8">' + esc(d.note) + "</span>" : ""}</span>
@@ -459,6 +460,39 @@ if (pktSendBtn) pktSendBtn.addEventListener("click", async () => {
   pktSendBtn.disabled = false;
 });
 
+/* Mini-card quick actions (Bismark, Dec 3): the Onboarding box sends a
+ * packet right from the card — name + email + Send, no pop-up — by
+ * filling the real form and pressing its button, so every step (login,
+ * welcome email, inbox welcome) is the exact same code path. The
+ * Weather box's city picker drives the real city select, and its
+ * "See 4 days" button opens the full panel. */
+document.addEventListener("click", e => {
+  const openBtn = e.target.closest && e.target.closest(".mini-open");
+  if (openBtn) { const p = document.getElementById(openBtn.dataset.panel); if (p) openPanelModal(p); return; }
+  if (e.target.closest && e.target.closest("#pktMiniSend")) {
+    const nameEl = document.getElementById("pktMiniName"), emailEl = document.getElementById("pktMiniEmail");
+    const status = document.querySelector(".mini-pkt-status");
+    const name = nameEl ? nameEl.value.trim() : "", email = emailEl ? emailEl.value.trim() : "";
+    if (!name || !email) { if (status) { status.textContent = "Type the name and email first."; status.style.color = "var(--red)"; } return; }
+    document.getElementById("pktNewName").value = name;
+    document.getElementById("pktNewEmail").value = email;
+    if (status) { status.textContent = "Sending…"; status.style.color = "#b8b8b8"; }
+    document.getElementById("pktSend").click();
+    let n = 0;
+    const iv = setInterval(() => {
+      const src = document.getElementById("pktMsg"), dst = document.querySelector(".mini-pkt-status");
+      if (src && dst && src.textContent && src.textContent !== "Onboarding…") { dst.textContent = src.textContent; dst.style.color = src.style.color || "#b8b8b8"; }
+      if (++n > 24) clearInterval(iv);
+    }, 500);
+  }
+});
+document.addEventListener("change", e => {
+  if (e.target && e.target.id === "wxCityMini") {
+    const main = document.getElementById("wxCity");
+    if (main) { main.value = e.target.value; loadWeather(); }
+  }
+});
+
 const docQueueEl = document.getElementById("docQueue");
 if (docQueueEl) docQueueEl.addEventListener("click", async ev => {
   const btn = ev.target.closest(".doc-review");
@@ -537,8 +571,8 @@ async function loadInvoicesDue(){
     const paid = rows.filter(r => String(r.status).toLowerCase() === "paid");
     const openTotal = open.reduce((a, r) => a + (Number(r.amount) || 0), 0);
     document.getElementById("invDueCount").textContent = open.length
-      ? "(" + open.length + " open — " + money(openTotal) + " due to us)" : "";
-    setMiniInfo_("p-invoices", open.length ? "Oldest: <strong>" + esc(open[0].invoice || "") + "</strong> · " + esc(open[0].client || "") + " · " + money(open[0].amount) : "All caught up");
+      ? "(" + open.length + " due)" : "";
+    setMiniInfo_("p-invoices", open.length ? "" : "All caught up");
     let html = open.length ? open.map(r =>
       `<tr><td><strong>${esc(r.client)}</strong></td><td>${esc(r.invoice)}</td><td>${money(r.amount)}</td>` +
       `<td><button class="ghost inv-paid" data-row="${r.row}">Mark paid</button></td></tr>`).join("")
@@ -861,7 +895,11 @@ async function loadClocks(){
   try {
     const rows = await TowerSync.loadPendingClocks();
     document.getElementById("clkCount").textContent = rows.length ? "(" + rows.length + " waiting)" : "";
-    setMiniInfo_("p-clock", rows.length ? "<strong>" + rows.length + "</strong> punch" + (rows.length === 1 ? "" : "es") + " waiting for review" : "All punches reviewed");
+    if (rows.length) {
+      const names = [...new Set(rows.map(r => ((r.first || "") + " " + (r.last || "")).trim()).filter(Boolean))];
+      const shown = names.slice(0, 4).join(", ");
+      setMiniInfo_("p-clock", "Waiting on you: <strong>" + esc(shown) + "</strong>" + (names.length > 4 ? " +" + (names.length - 4) + " more" : "") + " · " + rows.length + " punch" + (rows.length === 1 ? "" : "es"));
+    } else setMiniInfo_("p-clock", "All punches reviewed");
     body.innerHTML = rows.length ? rows.map(r => { const z = punchZone(r); return (
       `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${fmtClockDate(r)}</td><td>${r.event}</td>` +
       `<td>${fmtPunch(r.clockIn, z)}</td><td>${fmtPunch(r.clockOut, z)}</td>` +
@@ -1126,7 +1164,12 @@ async function loadWeather(){
     }
     out.innerHTML = cards.join("") + `<p style="color:#b8b8b8;align-self:center">${esc(label)}</p>`;
     const p0 = periods.find(p => p.isDaytime);
-    if (p0) setMiniInfo_("p-weather", esc(label) + " · <strong>" + Math.round(p0.temperature) + "°</strong> " + esc(p0.shortForecast || ""));
+    if (p0) {
+      const wxOpts = Array.from(document.getElementById("wxCity").options).map(o => '<option' + (o.value === city ? " selected" : "") + ">" + esc(o.text) + "</option>").join("");
+      setMiniInfo_("p-weather", '<div class="mi-row" style="margin-top:0"><select id="wxCityMini" aria-label="Weather city">' + wxOpts + '</select></div>'
+        + '<div style="margin-top:4px">' + esc(label) + " · <strong>" + Math.round(p0.temperature) + "°</strong> " + esc(p0.shortForecast || "") + "</div>"
+        + '<div class="mi-row"><button type="button" class="mini-open" data-panel="p-weather">See 4 days →</button></div>');
+    }
   } catch(e){ out.innerHTML = '<p style="color:#e06c5c">Weather unavailable right now.</p>'; }
 }
 /* ---------- Messages (Phase 3, Step A — Nov 30, 2026) ----------
@@ -1274,9 +1317,29 @@ async function sendBroadcast(){
   } catch (e) { status.textContent = "Send failed: " + e.message; }
   btn.disabled = false;
 }
+/* Mini-card Messages line (Bismark, Dec 3): the box shows the latest
+ * sent messages with their read status next to each — and a 🆕 on
+ * anything sent in the last 24 hours. */
+async function miniMessages_(rows){
+  const top = (rows || []).slice(0, 3);
+  if (!top.length) { setMiniInfo_("p-messages", "Nothing sent yet"); return; }
+  const lines = [];
+  for (const r of top) {
+    let st = "";
+    try {
+      const seen = await TessaMsg.seenBy(r.id);
+      const read = seen.filter(x => x.read).length;
+      st = " — read " + read + "/" + seen.length + (read < seen.length ? " · " + (seen.length - read) + " waiting" : " ✓");
+    } catch (e) {}
+    const isNew = Date.now() - TessaMsg.when(r).getTime() < 24 * 3600 * 1000;
+    lines.push('<div class="mi-line">' + (isNew ? "🆕 " : "") + "<strong>" + esc(r.title || "(no subject)") + "</strong>" + st + "</div>");
+  }
+  setMiniInfo_("p-messages", lines.join(""));
+}
 function renderSentList(rows){
   const el = document.getElementById("sentList");
   if (!el) return;
+  miniMessages_(rows);
   document.getElementById("msgCount").textContent = rows.length ? "(" + rows.length + " sent)" : "";
   el.innerHTML = rows.length ? rows.map(r =>
     `<div class="sent-row" data-id="${r.id}" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer">
@@ -1798,7 +1861,18 @@ function renderOffers(){
   if (!el) return;
   const open = OFFERS.filter(o => o.status !== "closed").length;
   document.getElementById("offCount").textContent = OFFERS.length ? "(" + open + " open)" : "";
-  setMiniInfo_("p-offers", OFFERS.length ? "<strong>" + open + "</strong> offer" + (open === 1 ? "" : "s") + " open" : "No offers yet");
+  const openOffers = OFFERS.filter(o => o.status !== "closed");
+  if (!openOffers.length) setMiniInfo_("p-offers", "No offers out right now");
+  else {
+    const lines = openOffers.slice(0, 4).map(o => {
+      const resp = OFFER_RESP[o.id] || [];
+      const acc = resp.filter(r => r.response === "accepted").length;
+      const waiting = Math.max(0, (o.targets || []).length - resp.length);
+      return '<div class="mi-line"><strong>' + esc(o.event || "") + "</strong> · " + esc(o.job || "") + " · " + esc(o.dateLabel || o.dateISO || "") + " — ✓ " + acc + " in · … " + waiting + " waiting</div>";
+    });
+    if (openOffers.length > 4) lines.push("<div>+" + (openOffers.length - 4) + " more offers out</div>");
+    setMiniInfo_("p-offers", lines.join(""));
+  }
   el.innerHTML = OFFERS.length ? OFFERS.map(o => {
     const resp = OFFER_RESP[o.id] || [];
     const acc = resp.filter(r => r.response === "accepted");
@@ -2335,8 +2409,11 @@ function closePanelModal(){
     const h2 = panel.querySelector("h2");
     sum.textContent = PANEL_SUMS_[panel.id] || (h2 && /Weather/.test(h2.textContent) ? "Forecast for the selected city." : "Tap to open.");
     panel.appendChild(sum);
-    panel.addEventListener("click", () => {
+    panel.addEventListener("click", e => {
       if (document.body.classList.contains("layout-edit")) return;
+      /* Controls inside the card's info area (weather city picker,
+         onboarding quick-send) work in place — they don't open the pop-up. */
+      if (e.target.closest && e.target.closest(".mini-info input, .mini-info select, .mini-info textarea, .mini-info button, .mini-info a")) return;
       openPanelModal(panel);
     });
   });
