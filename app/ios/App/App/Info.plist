@@ -60,6 +60,17 @@
 	<string>ca-app-pub-4657968613307508~3647545354</string>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>Tessa shows a small ad banner; your choice controls whether ads are personalized.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.114829483097-1fojlqms146tk24djq5lngee4kvf0s2f</string>
+			</array>
+		</dict>
+	</array>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict><key>SKAdNetworkIdentifier</key><string>cktu23pp5c.skadnetwork</string></dict>

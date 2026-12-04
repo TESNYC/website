@@ -287,20 +287,21 @@
  * CLIENT IDs: Google sign-in needs the Firebase project's OAuth client
  * IDs. GOOGLE_WEB_CLIENT_ID is filled (it is the public client identifier
  * from the project's own Google sign-in flow; also iOSServerClientId).
- * GOOGLE_IOS_CLIENT_ID is still EMPTY: no iOS app has been registered in
- * the Firebase project yet, so no iOS OAuth client (and no
- * GoogleService-Info.plist) exists — registering the iOS app in the
- * Firebase console creates both, and the plist's CLIENT_ID fills this
- * constant while its REVERSED_CLIENT_ID goes in Info.plist as the URL
- * scheme. The plugin's iOS code only initializes Google when an iOS
- * client ID is present, so available() requires it on iOS (Android needs
- * only the web client ID). While a required ID is empty (or the plugin
- * is absent), available() returns false and tower/auth.js shows a plain
- * message in the app instead of ejecting the user to a browser.
+ * GOOGLE_IOS_CLIENT_ID was filled Dec 3 2026: the iOS app (TES OnSite,
+ * bundle com.traveleventstaffing.tessa) was registered in the Firebase
+ * project, and this is the CLIENT_ID from its GoogleService-Info.plist;
+ * the plist's REVERSED_CLIENT_ID is registered in the iOS app's
+ * Info.plist as the Google callback URL scheme, and the plist itself
+ * ships in the app bundle. The plugin's iOS code only initializes
+ * Google when an iOS client ID is present, so available() requires it
+ * on iOS (Android needs only the web client ID). While a required ID
+ * is empty (or the plugin is absent), available() returns false and
+ * tower/auth.js shows a plain message in the app instead of ejecting
+ * the user to a browser.
  */
 (function () {
   var GOOGLE_WEB_CLIENT_ID = "114829483097-seajmcct3nlc55j7nrsqo44ejvorlnnh.apps.googleusercontent.com";
-  var GOOGLE_IOS_CLIENT_ID = ""; // AWAITING Firebase console: register iOS app → GoogleService-Info.plist → CLIENT_ID
+  var GOOGLE_IOS_CLIENT_ID = "114829483097-1fojlqms146tk24djq5lngee4kvf0s2f.apps.googleusercontent.com"; // GoogleService-Info.plist CLIENT_ID (iOS app, registered Dec 3 2026)
   var initialized = false;
 
   function socialPlugin() {
@@ -357,7 +358,16 @@
       await firebase.auth().signInWithCredential(cred);
       return true;
     } catch (e) {
-      if (errEl) errEl.textContent = "Google sign-in was cancelled or didn't complete — try again, or use your email and password.";
+      if (errEl) {
+        // Only call it "cancelled" when there is no Firebase error to
+        // report — a Firebase rejection (auth/…) is a real failure with
+        // its own cause and must never be misreported as a cancellation.
+        errEl.textContent = (e && e.code === "auth/operation-not-allowed")
+          ? "Google sign-in isn't switched on for TES OnSite yet — sign in with your email and password above."
+          : (e && typeof e.code === "string" && e.code.indexOf("auth/") === 0)
+            ? "Google accepted your sign-in but TES OnSite couldn't finish it (" + e.code + ") — try again, or use your email and password."
+            : "Google sign-in was cancelled or didn't complete — try again, or use your email and password.";
+      }
       return true;
     }
   }
@@ -381,9 +391,15 @@
       return true;
     } catch (e) {
       if (errEl) {
+        // Same rule as Google: a Firebase rejection carries its own
+        // cause in e.code — surface it, never dress it up as a cancel.
         errEl.textContent = (e && e.code === "auth/operation-not-allowed")
           ? "Apple sign-in isn't switched on for TES OnSite yet — sign in with your email and password above."
-          : "Apple sign-in was cancelled or didn't complete — try again, or use your email and password.";
+          : (e && e.code === "auth/account-exists-with-different-credential")
+            ? "That Apple ID uses an email that already signs in a different way — use your email and password (or Google) above instead."
+            : (e && typeof e.code === "string" && e.code.indexOf("auth/") === 0)
+              ? "Apple accepted your sign-in but TES OnSite couldn't finish it (" + e.code + ") — try again, or use your email and password."
+              : "Apple sign-in was cancelled or didn't complete — try again, or use your email and password.";
       }
       return true;
     }
