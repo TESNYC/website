@@ -296,7 +296,7 @@ async function loadExpenses(){
     setMiniInfo_("p-expenses", rows.length ? "<strong>" + rows.length + "</strong> waiting · <strong>" + money(rows.reduce((a, r) => a + (Number(r.amount) || 0), 0)) + "</strong> to approve" : "Nothing waiting");
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr><td><strong>${r.first} ${r.last}</strong></td><td>${fmtClockDate(r)}</td><td>${r.event}</td>` +
-      `<td><strong>${money(r.amount)}</strong></td><td>${r.reason}</td><td>${r.note || ""}</td>` +
+      `<td><input type="number" class="exp-amt" data-row="${r.row}" value="${Number(r.amount) || 0}" step="0.01" min="0" style="width:104px" title="You can correct the amount before approving"></td><td><input type="text" class="exp-reason" data-row="${r.row}" value="${esc(r.reason || "")}" style="width:150px" title="You can correct the reason before approving"></td><td>${r.note || ""}</td>` +
       `<td>${r.receipt ? '<a href="' + r.receipt + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td>` +
       `<td style="white-space:nowrap"><button class="small exp-approve" data-row="${r.row}">Approve</button> ` +
       `<button class="small ghost exp-reject" data-row="${r.row}">Reject</button></td></tr>`).join("")
@@ -318,9 +318,16 @@ document.getElementById("expBody").addEventListener("click", async ev => {
   }
   btn.disabled = true; btn.textContent = approve ? "Approving…" : "Rejecting…";
   try {
-    const res = await TowerSync.reviewExpense(Number(btn.dataset.row), approve);
+    let edits;
+    if (approve) {
+      const tr = btn.closest("tr");
+      const amtEl = tr && tr.querySelector(".exp-amt");
+      const rsnEl = tr && tr.querySelector(".exp-reason");
+      edits = { amount: amtEl ? Number(amtEl.value) : undefined, reason: rsnEl ? rsnEl.value : undefined };
+    }
+    const res = await TowerSync.reviewExpense(Number(btn.dataset.row), approve, edits);
     document.getElementById("expMsg").textContent = approve
-      ? "✓ Approved — posted to the shift's expenses (now " + money(res.expensesNow) + "). Totals updated."
+      ? "✓ Approved" + (res.edited ? " at your final price " + money(res.finalAmount) : "") + " — posted to the shift's expenses (now " + money(res.expensesNow) + "). Totals updated."
       : "✓ Rejected — nothing was posted.";
     document.getElementById("expMsg").style.color = "#7fc97f";
     loadExpenses();

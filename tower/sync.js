@@ -314,8 +314,13 @@ const TowerSync = {
   async reviewClock(row, approve, hours){
     return this._post({action:"reviewClock", row, approve: !!approve, hours: Number(hours) || 0});
   },
-  async reviewExpense(row, approve){
-    return this._post({action: approve ? "approveExpense" : "rejectExpense", row});
+  async reviewExpense(row, approve, edits){
+    const body = {action: approve ? "approveExpense" : "rejectExpense", row};
+    if (approve && edits) {
+      if (edits.amount !== undefined) body.amount = edits.amount;
+      if (edits.reason !== undefined) body.reason = edits.reason;
+    }
+    return this._post(body);
   }
 };
 
