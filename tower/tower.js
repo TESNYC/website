@@ -13,9 +13,10 @@ function crewRow(s, isOwed){
    <td>${ShiftStatus(s) === "Owed" ? 'Owed (yellow)' : ShiftStatus(s) === "Scheduled" ? '<span class="sched-tag">Scheduled</span>' : '<span class="paid-tag">Paid '+ (s.paidDate||"") +'</span>'}</td>
    <td><button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`;
 }
+function localISO_(d){ return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 function selectedDay(){ const v = document.getElementById("dayPick").value; return v ? new Date(v+"T12:00:00") : new Date(); }
 function setDay(offset){ const d = new Date(); d.setDate(d.getDate()+offset);
-  document.getElementById("dayPick").value = d.toISOString().slice(0,10); render(); }
+  document.getElementById("dayPick").value = localISO_(d); render(); }
 
 let dataLoaded = false, loadFailed = false;
 async function loadData(){
@@ -74,7 +75,7 @@ async function init(){
   if (notice) notice.textContent = SYNC.mode === "live"
     ? "Your shifts and payroll live in Master Hours For Staff — this page reads them live, and saving a shift writes back to the sheet."
     : "Preview build — DEMO mode with sample rows only. The live sync endpoint is being connected; do not use this page for real payroll until the badge says LIVE.";
-  document.getElementById("dayPick").value = new Date().toISOString().slice(0,10);
+  document.getElementById("dayPick").value = localISO_(new Date());
   document.getElementById("dayPick").addEventListener("change", render);
   document.getElementById("shiftForm").addEventListener("submit", onSave);
   document.getElementById("cancelShiftBtn").addEventListener("click", onCancelShift);
