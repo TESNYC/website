@@ -16,7 +16,7 @@ results in the dev chat. The hourly board carries the unchecked items.
 - [x] ~~Who's Working: Next 5 Days view vs Single Day toggle — DONE Dec 2, Bismark confirmed: 5 day and one day forecast is there~~
 
 - [x] ~~**Cancel Shift (v0.62.0)** — Tower Edit form, red two-tap Cancel: staffer notified, row erased from Master Hours, gone from staffer's portal and Tower panels — DONE Dec 2, 1:05 PM: Bismark cancelled Lisa's Fri Dec 5 Fluegge shift himself; verified from the back end — row TES-1796165901017 gone (sheet ends at row 534, Dec 4 Briese intact), zero Fluegge rows remain~~
-- [ ] Who We Owe pop-up (tap the Payroll Owed card — opens in the Tower, no separate page): per-person sections, "Pay at Wells Fargo" button, Mark paid (two-tap)
+- [x] ~~Who We Owe pop-up (tap the Payroll Owed card — opens in the Tower, no separate page): per-person sections, "Pay at Wells Fargo" button, Mark paid (two-tap) — confirmed Dec 3: pop-up works, pay link goes to the bank, Mark paid two-tap works~~
 - [x] ~~View As: pick a staffer — pop-up preview on the laptop, inline on the phone — DONE Dec 3, Bismark confirmed: "The view as pop up works"~~
 - [x] ~~Job Weather panel loads your city's forecast — DONE Dec 1, Bismark confirmed: weather was updated (National Weather Service source)~~
 - [ ] Messages: send to one person / one zone / one event's crew; open a sent message and check seen-by
@@ -59,7 +59,10 @@ results in the dev chat. The hourly board carries the unchecked items.
 
 ## App
 
-- Nothing to test yet — the native app waits on the Apple Developer renewal (pinned). The web-app install test is under Staff Portal above.
+- [x] ~~TestFlight build 37 uploaded + processed (VALID, "Ready to Test"); internal testing group set up with Bismark on it~~ ✓ Dec 3 — Option C manual-signing pipeline; spare API key revoked after
+- [x] ~~Thursday launch decision~~ ✓ Dec 3 — Bismark: "we launched the apps today" (TestFlight build 37 live; Play internal track live since Dec 2)
+- [ ] Install "TES - Travel Event Staffing" build 37 in TestFlight and try it — ahead of the Dec 7 staff beta
+- [ ] Android: install Tessa from the Play internal-testing track on the Google phone and try it
 
 ## T10 — final Scenario A run (v0.60.0, Dec 2)
 - [ ] New welcome message in the test staffer's Messages (new copy, no emoji title)
