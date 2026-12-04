@@ -410,8 +410,23 @@ function showForcedReset() {
   [...main.children].forEach(el => {
     if (el.id !== "portalNotice" && el.id !== "resetPanel") el.style.display = "none";
   });
-  document.getElementById("resetPanel").style.display = "";
+  const panel = document.getElementById("resetPanel");
+  panel.style.display = "";
   document.getElementById("portalNotice").textContent = "Welcome — set your own password to continue.";
+  /* Privacy cover (Bismark, Dec 4 2026): "People shouldn't see
+   * anything while trying to do Face ID, change password, etc." The
+   * reset panel mounts ON the opaque cover (tesPrivacyCover, defined
+   * in portal/app-login.js and loaded before this file) — the header,
+   * the signed-in email, everything else sits behind black until the
+   * staffer has set their own password. Success reloads the page, so
+   * the cover never needs lifting here. Fallback: no cover module →
+   * the panel keeps its old in-page slot (siblings already hidden
+   * above). */
+  if (window.tesPrivacyCover) {
+    window.tesPrivacyCover.show();
+    panel.style.width = "100%";
+    window.tesPrivacyCover.stage().appendChild(panel);
+  }
 }
 
 /* Masked entry + eye toggles and the shared live rules checklist

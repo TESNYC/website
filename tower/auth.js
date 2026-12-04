@@ -236,7 +236,7 @@
   // untouched; it just gains a second way to sign in.
   function toggleSetPassPanel(u) {
     const old = document.getElementById("setPassPanel");
-    if (old) { old.remove(); return; }
+    if (old) { old.remove(); if (window.tesPrivacyCover) window.tesPrivacyCover.hide(); return; }
     const panel = document.createElement("div");
     panel.id = "setPassPanel";
     panel.style.cssText = "display:grid;gap:8px;width:100%;max-width:340px;margin-top:10px";
@@ -250,7 +250,22 @@
         '<button id="spCancel" class="ghost" style="flex:1;padding:10px">Cancel</button>' +
       '</div>' +
       '<div id="spMsg" style="min-height:1em;font-size:.9rem"></div>';
-    area.parentNode.insertBefore(panel, area.nextSibling);
+    // Privacy cover (Bismark, Dec 4 2026): "People shouldn't see
+    // anything while trying to do Face ID, change password, etc." The
+    // panel mounts ON the opaque cover (portal/app-login.js's
+    // tesPrivacyCover, loaded before this file on every page that uses
+    // it) — the signed-in header with his email, payroll, everything
+    // sits behind black while the panel is up. The cover lifts when
+    // the panel closes (Cancel, or toggling the header button, whose
+    // re-render after a successful change also closes it). Fallback:
+    // no cover module → the panel keeps its old in-page slot.
+    if (window.tesPrivacyCover) {
+      window.tesPrivacyCover.show();
+      panel.style.cssText = "display:grid;gap:10px;width:100%;max-width:360px;background:#131313;border:1px solid #7a5f24;border-radius:14px;padding:18px";
+      window.tesPrivacyCover.stage().appendChild(panel);
+    } else {
+      area.parentNode.insertBefore(panel, area.nextSibling);
+    }
     const msg = document.getElementById("spMsg");
     // Masked entry + eye toggles, and the live rules checklist gating
     // the submit button (Dec 4 2026). Cancel just closes the panel —
@@ -263,7 +278,7 @@
       submit: document.getElementById("spGo"),
       container: document.getElementById("spRules")
     });
-    document.getElementById("spCancel").onclick = () => panel.remove();
+    document.getElementById("spCancel").onclick = () => { panel.remove(); if (window.tesPrivacyCover) window.tesPrivacyCover.hide(); };
     document.getElementById("spGo").onclick = async () => {
       const pw = document.getElementById("spNew").value;
       const pw2 = document.getElementById("spConfirm").value;

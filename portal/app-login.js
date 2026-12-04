@@ -23,6 +23,74 @@
  * sign in with a password on this phone replaces the stored credentials
  * only after their own successful sign-in + opt-in.
  */
+/* TES OnSite — PRIVACY COVER for sensitive flows (Bismark, Dec 4 2026).
+ *
+ * His screenshot: the "Enable Face ID on this phone?" offer floated
+ * over his fully visible Tower — signed-in email, payroll card, shift
+ * data all readable behind it. His words: "People shouldn't see
+ * anything while trying to do Face ID, change password, etc."
+ *
+ * So every sensitive flow now happens on this cover: a full-viewport,
+ * fully OPAQUE black screen (the TES seal centered on it) that sits
+ * above EVERYTHING on the page — header, signed-in email badge,
+ * payroll numbers, names, shifts — while a sensitive dialog or panel
+ * is presented on top of it. The flows covered: the Face ID enable
+ * offer, the Face ID enrollment password dialog, the Face ID scan
+ * itself (the cover stays underneath the native system scan UI, so a
+ * cancelled scan lands back on black, not on data), Change password,
+ * Set a password (tower/auth.js), and the first-login forced reset
+ * (portal/portal.js). Universal: portal AND Tower pages, app AND
+ * desktop — this module is deliberately NOT app-gated.
+ *
+ * Mechanics: reference-counted show()/hide() so nested holds (the
+ * enrollment flow holds the cover from the offer through the scan,
+ * while each dialog inside it takes its own hold) stack safely; the
+ * cover element leaves the DOM only when the last hold releases, and
+ * the page underneath is then exactly as it was. Dialogs/panels mount
+ * into stage() — a centered column under the seal — so they paint on
+ * the cover by construction, never beside or behind it.
+ * Consumers must pair every show() with a hide(). */
+(function () {
+  var count = 0;
+  var el = null;
+  var stageEl = null;
+  function ensure() {
+    if (el) return el;
+    el = document.createElement("div");
+    el.id = "tesPrivacyCover";
+    el.setAttribute("role", "dialog");
+    el.setAttribute("aria-modal", "true");
+    el.setAttribute("aria-label", "Private verification");
+    el.style.cssText = "position:fixed;inset:0;width:100%;height:100%;background:#000;background-color:#000;opacity:1;z-index:9000;display:flex;overflow:auto";
+    stageEl = document.createElement("div");
+    stageEl.style.cssText = "margin:auto;width:100%;max-width:430px;padding:24px 20px;display:flex;flex-direction:column;align-items:center;gap:16px";
+    var seal = document.createElement("img");
+    seal.src = "../assets/logo-black.svg";
+    seal.alt = "Travel Event Staffing";
+    seal.style.cssText = "width:96px;height:96px";
+    stageEl.appendChild(seal);
+    el.appendChild(stageEl);
+    return el;
+  }
+  function show() {
+    count++;
+    if (count === 1) { ensure(); document.body.appendChild(el); }
+  }
+  function hide() {
+    if (count > 0) count--;
+    if (count === 0 && el && el.parentNode) el.parentNode.removeChild(el);
+  }
+  /* The centered column dialogs/panels mount into. Call show() first —
+   * stage() alone does not raise the cover. */
+  function stage() { ensure(); return stageEl; }
+  window.tesPrivacyCover = {
+    show: show,
+    hide: hide,
+    stage: stage,
+    isUp: function () { return count > 0; }
+  };
+})();
+
 /* TES OnSite app — LOCK GATE (Bismark, Dec 3 2026, build-42 correction).
  *
  * What he saw on build 42: tap the app → it walked straight in on the
@@ -279,6 +347,11 @@
     btn.textContent = platform() === "android" ? "Unlock with fingerprint / Face ID" : "Unlock with Face ID";
     btn.onclick = async function () {
       if (errEl) errEl.textContent = "";
+      // Privacy cover (Dec 4 2026): the Face ID scan is a sensitive
+      // flow — the opaque cover is up underneath the native scan UI
+      // for its whole duration, and lifts when the flow ends.
+      var cover = window.tesPrivacyCover;
+      if (cover) cover.show();
       try {
         // EXPLICIT SCAN FIRST, on every platform (Dec 4 2026, his
         // 8:48 AM field report): this used to skip verifyIdentity on
@@ -305,6 +378,8 @@
             ? "Face ID sign-in didn't match your current password — sign in with your password once, and Face ID will update itself."
             : "Biometric sign-in was cancelled or didn't match — sign in with your password instead.";
         }
+      } finally {
+        if (cover) cover.hide();
       }
     };
     container.appendChild(btn);
@@ -332,8 +407,14 @@
    * one retry after a wrong password). */
   function askExistingPassword(label, note) {
     return new Promise(function (resolve) {
-      var overlay = document.createElement("div");
-      overlay.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px";
+      // Privacy cover (Dec 4 2026): the card mounts ON the opaque
+      // cover — the old version floated over a translucent dim of the
+      // live page, leaving payroll/names readable behind it. The
+      // dialog takes its own cover hold; the enrollment flow holds
+      // another across the whole verification, so the cover never
+      // dips between the offer, this dialog, and the scan.
+      var cover = window.tesPrivacyCover;
+      if (cover) cover.show();
       var card = document.createElement("div");
       card.style.cssText = "background:#131313;border:1px solid #7a5f24;border-radius:14px;padding:18px;max-width:360px;width:100%;display:grid;gap:10px";
       var text = document.createElement("div");
@@ -385,8 +466,16 @@
       card.appendChild(wrap);
       card.appendChild(rulesBox);
       card.appendChild(row);
-      overlay.appendChild(card);
-      document.body.appendChild(overlay);
+      if (cover) cover.stage().appendChild(card);
+      else {
+        // Fallback only (the cover module lives in this same file):
+        // a fully OPAQUE fixed shell — never a translucent dim.
+        var shell = document.createElement("div");
+        shell.style.cssText = "position:fixed;inset:0;background:#000;background-color:#000;z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px";
+        shell.appendChild(card);
+        document.body.appendChild(shell);
+        card.__tesShell = shell;
+      }
       // Live rules checklist, display-only (see the header comment):
       // same helper + rendering as Set/Change password, but Save is
       // never disabled by it — reauthentication is the gate here.
@@ -395,7 +484,12 @@
       if (window.tesAttachPasswordRules) {
         window.tesAttachPasswordRules({ pw: input, container: rulesBox, displayOnly: true });
       }
-      var done = function (v) { overlay.remove(); resolve(v); };
+      var done = function (v) {
+        if (card.__tesShell) card.__tesShell.remove();
+        card.remove();
+        if (cover) cover.hide();
+        resolve(v);
+      };
       cancel.onclick = function () { done(null); };
       ok.onclick = function () { done(input.value || null); };
       input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); done(input.value || null); } });
@@ -432,6 +526,61 @@
   function clearOffered() {
     try { sessionStorage.removeItem("tessaBioOffered"); } catch (e) { /* ignore */ }
   }
+  /* The "Enable Face ID?" offer (Dec 4 2026): this was a
+   * window.confirm() floating over the fully visible signed-in page —
+   * Bismark's screenshot showed his email, payroll card and shift
+   * data readable behind it ("People shouldn't see anything while
+   * trying to do Face ID, change password, etc."). It is now an
+   * in-page dialog mounted on the opaque privacy cover, like the
+   * enrollment password dialog. Resolves true (enable) / false (not
+   * now). Declining the OFFER itself still never signs anyone out —
+   * the kick-out rule starts only once he accepts and the
+   * verification dialog opens (see enrollmentKickOut). Takes its own
+   * cover hold; watchEnrollment holds another across the whole flow,
+   * so the cover stays up through the dialog and the scan. */
+  function askEnableBiometric(label) {
+    return new Promise(function (resolve) {
+      var cover = window.tesPrivacyCover;
+      if (cover) cover.show();
+      var card = document.createElement("div");
+      card.style.cssText = "background:#131313;border:1px solid #7a5f24;border-radius:14px;padding:18px;max-width:360px;width:100%;display:grid;gap:10px";
+      var text = document.createElement("div");
+      text.style.cssText = "font-size:.95rem;color:#f2f2f2";
+      text.textContent = "Enable " + label + " on this phone? Next time you can sign in to TES OnSite with " + label + " instead of typing your password.";
+      card.appendChild(text);
+      var row = document.createElement("div");
+      row.style.cssText = "display:flex;gap:8px";
+      var ok = document.createElement("button");
+      ok.type = "button";
+      ok.textContent = "Enable " + label;
+      ok.style.cssText = "flex:1;padding:12px";
+      var cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "ghost";
+      cancel.textContent = "Not now";
+      cancel.style.cssText = "flex:1;padding:12px";
+      row.appendChild(ok);
+      row.appendChild(cancel);
+      card.appendChild(row);
+      if (cover) cover.stage().appendChild(card);
+      else {
+        var shell = document.createElement("div");
+        shell.style.cssText = "position:fixed;inset:0;background:#000;background-color:#000;z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px";
+        shell.appendChild(card);
+        document.body.appendChild(shell);
+        card.__tesShell = shell;
+      }
+      var done = function (v) {
+        if (card.__tesShell) card.__tesShell.remove();
+        card.remove();
+        if (cover) cover.hide();
+        resolve(v);
+      };
+      ok.onclick = function () { done(true); };
+      cancel.onclick = function () { done(false); };
+    });
+  }
+
   /* ENROLLMENT VERIFICATION KICK-OUT (Bismark, Dec 4 2026): he
    * cancelled the enrollment password dialog and the app left him
    * signed in at the Tower — "It still let me in. It should have
@@ -526,66 +675,80 @@
         }
         if (offeredThisSession()) return;
         markOffered();
-        if (!window.confirm("Enable " + label + " on this phone? Next time you can sign in to TES OnSite with " + label + " instead of typing your password.")) return;
-        var email = u.email || (pending && pending.email);
-        var pass = pending && pending.pass;
-        if (!email) return;
-        if (!pass) {
-          pass = await askExistingPassword(label);
-          // Cancel / empty / dismissed = verification refused → out
-          // (see enrollmentKickOut). NOT a silent return anymore.
-          if (!pass) { await enrollmentKickOut(); return; }
-          var verified = false;
-          for (var attempt = 1; attempt <= 2 && !verified; attempt++) {
-            try {
-              var cred = firebase.auth.EmailAuthProvider.credential(email, pass);
-              await u.reauthenticateWithCredential(cred);
-              verified = true;
-            } catch (e) {
-              if (attempt === 1) {
-                // ONE retry, inside the dialog, with the failure
-                // stated in plain words. Cancelling the retry is a
-                // refusal too → out.
-                pass = await askExistingPassword(label, "That password didn't match this account. One more try — if it doesn't verify, you'll be signed out.");
-                if (!pass) { await enrollmentKickOut(); return; }
+        // PRIVACY COVER (Dec 4 2026): held across the WHOLE
+        // verification — the offer, the password dialog, and the
+        // native scan — so at no point is the signed-in page (email,
+        // payroll, shifts) visible behind any of it. Each dialog
+        // takes its own nested hold as well; this umbrella hold is
+        // what keeps the cover in place underneath the system scan
+        // UI and in the gaps between steps. Released in the finally,
+        // on every path: decline, kick-out, failure, success.
+        window.tesPrivacyCover.show();
+        try {
+          if (!(await askEnableBiometric(label))) return; // declined the offer itself — never a sign-out
+          var email = u.email || (pending && pending.email);
+          var pass = pending && pending.pass;
+          if (!email) return;
+          if (!pass) {
+            pass = await askExistingPassword(label);
+            // Cancel / empty / dismissed = verification refused → out
+            // (see enrollmentKickOut). NOT a silent return anymore.
+            if (!pass) { await enrollmentKickOut(); return; }
+            var verified = false;
+            for (var attempt = 1; attempt <= 2 && !verified; attempt++) {
+              try {
+                var cred = firebase.auth.EmailAuthProvider.credential(email, pass);
+                await u.reauthenticateWithCredential(cred);
+                verified = true;
+              } catch (e) {
+                if (attempt === 1) {
+                  // ONE retry, inside the dialog, with the failure
+                  // stated in plain words. Cancelling the retry is a
+                  // refusal too → out.
+                  pass = await askExistingPassword(label, "That password didn't match this account. One more try — if it doesn't verify, you'll be signed out.");
+                  if (!pass) { await enrollmentKickOut(); return; }
+                }
               }
             }
+            if (!verified) {
+              window.alert("That password didn't verify against this account, so " + label + " wasn't enabled — and you've been signed out. Sign back in to try again. If your account doesn't have a password yet, sign in, use the Set/Change password button first, then enable " + label + ".");
+              await enrollmentKickOut();
+              return;
+            }
           }
-          if (!verified) {
-            window.alert("That password didn't verify against this account, so " + label + " wasn't enabled — and you've been signed out. Sign back in to try again. If your account doesn't have a password yet, sign in, use the Set/Change password button first, then enable " + label + ".");
+          // ENROLLMENT SCAN (Dec 4 2026, his 8:48 AM field report):
+          // the password verified, but no Face ID ever appeared — "the
+          // screen recognition was just a pop up — nothing happened
+          // like with other apps where it shows and sounds when you
+          // use face recognition." Enrollment now PROVES the biometric
+          // works before anything is stored: the native verifyIdentity
+          // presents the real system scan (animation + success
+          // confirmation), and only on success do the credentials go
+          // into the Keychain. A cancelled/failed scan is verification
+          // not completed — the same kick-out as cancelling the
+          // password dialog (his 8:32 ruling). This sits on the shared
+          // tail of BOTH first-time enrollment paths (password-dialog
+          // verified above, and pending credentials from a password
+          // sign-in); the already-enrolled silent refresh returned
+          // earlier and never prompts a scan. The privacy cover stays
+          // up underneath the scan (the umbrella hold above).
+          try {
+            await p.verifyIdentity({
+              reason: "Enable " + label + " for TES OnSite",
+              title: "Biometric sign-in",
+              subtitle: "TES OnSite — Travel Event Staffing",
+              description: "Verify it's you to enable " + label
+            });
+          } catch (e) {
+            window.alert(label + " wasn't completed, so it wasn't enabled — and you've been signed out. Sign back in to try again.");
             await enrollmentKickOut();
             return;
           }
+          await p.setCredentials({ username: email, password: pass, server: SERVER });
+          setEnrolled(true);
+        } finally {
+          window.tesPrivacyCover.hide();
         }
-        // ENROLLMENT SCAN (Dec 4 2026, his 8:48 AM field report):
-        // the password verified, but no Face ID ever appeared — "the
-        // screen recognition was just a pop up — nothing happened
-        // like with other apps where it shows and sounds when you
-        // use face recognition." Enrollment now PROVES the biometric
-        // works before anything is stored: the native verifyIdentity
-        // presents the real system scan (animation + success
-        // confirmation), and only on success do the credentials go
-        // into the Keychain. A cancelled/failed scan is verification
-        // not completed — the same kick-out as cancelling the
-        // password dialog (his 8:32 ruling). This sits on the shared
-        // tail of BOTH first-time enrollment paths (password-dialog
-        // verified above, and pending credentials from a password
-        // sign-in); the already-enrolled silent refresh returned
-        // earlier and never prompts a scan.
-        try {
-          await p.verifyIdentity({
-            reason: "Enable " + label + " for TES OnSite",
-            title: "Biometric sign-in",
-            subtitle: "TES OnSite — Travel Event Staffing",
-            description: "Verify it's you to enable " + label
-          });
-        } catch (e) {
-          window.alert(label + " wasn't completed, so it wasn't enabled — and you've been signed out. Sign back in to try again.");
-          await enrollmentKickOut();
-          return;
-        }
-        await p.setCredentials({ username: email, password: pass, server: SERVER });
-        setEnrolled(true);
       } catch (e) { /* declined or unavailable — sign-in still worked */ }
     });
   }
