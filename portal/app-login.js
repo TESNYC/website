@@ -41,8 +41,9 @@
  * sign-in that follows is by definition deliberate (the restored
  * session is gone), and auth.js reports it via noteDeliberate(),
  * which lifts the gate for the rest of this app session
- * (sessionStorage, so in-session portal→Tower navigation and returns
- * don't re-lock; a cold open is a new session and locks again).
+ * (sessionStorage flag, read by the enrollment watcher on later
+ * pages). The gate itself arms ONLY on this portal page — see the
+ * PORTAL ONLY note at the activation site below (Dec 4 2026).
  * Signing out clears the flag, so the next open locks too.
  *
  * Why not the alternatives: keeping the session and merely covering
@@ -73,7 +74,21 @@
   var active = false;      // gate is up: login/lock screen is showing
   var sawFirst = false;    // first auth event of this page load seen
   var deliberate = false;  // a deliberate sign-in lifted the gate
-  if (isApp() && !unlockedStored()) {
+  /* PORTAL ONLY (Dec 4 2026, logout-bug fix): the gate arms ONLY on the
+   * portal page (window.PORTAL_LOGIN) — the app's front door, and the
+   * only page a cold open can land on (capacitor server.url). It must
+   * NEVER arm on a Tower page: this module's state resets on every page
+   * load and its only cross-page memory is sessionStorage, which iOS
+   * WKWebView does not guarantee across full-page navigations. When
+   * app-login.js started loading on Tower pages (for Face ID
+   * enrollment), a Tower page load that found the flag missing re-armed
+   * the gate and intercept() signed out a perfectly valid session that
+   * had just routed in from the portal — Bismark landed on the Tower
+   * login form despite never signing out. On Tower pages the gate now
+   * stays inert: no intercept, no sign-out. (A signed-out Tower page in
+   * the app is handled by tower/auth.js bouncing to the portal login —
+   * the app never shows the Tower's own login form.) */
+  if (isApp() && !unlockedStored() && window.PORTAL_LOGIN) {
     active = true;
     document.documentElement.classList.add("app-gate");
   }
@@ -85,6 +100,7 @@
      * no admin routing, no towerOnAuth data load). The follow-up null
      * event renders the login form. */
     intercept: function (u) {
+      if (!window.PORTAL_LOGIN) return false; // Tower pages: never (see above)
       if (!active || sawFirst) return false;
       sawFirst = true;
       if (!u) return false;

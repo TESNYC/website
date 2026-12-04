@@ -64,6 +64,27 @@
   // this can never fire on a Tower page and loop.
   const ADMIN_EMAILS = ["bismark@traveleventstaffing.com"];
   let adminRouteDone = false;
+
+  // App front-door rule (Bismark, Dec 4 2026): "The app should not have
+  // nothing to do with looking like the command tower." Inside the app
+  // (Capacitor only), a Tower page must NEVER present the Tower's own
+  // login form — if the app arrives at a Tower page signed out (sign-out
+  // tap, expired session, whatever the cause), it bounces back to the
+  // app's front door, the portal login screen (big centered seal, Apple
+  // / Face ID buttons). Desktop is untouched: the Tower login there
+  // keeps its current look and behavior exactly. The portal page itself
+  // sets window.PORTAL_LOGIN, so this can never fire there and loop.
+  let appBouncedToPortal = false;
+  function inNativeApp() {
+    return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+  }
+  function bounceAppTowerSignedOut(u) {
+    if (u || appBouncedToPortal || window.PORTAL_LOGIN) return;
+    if (!inNativeApp()) return;
+    appBouncedToPortal = true;
+    window.__tessaBouncedToPortal = true; // observable for tests/diagnostics
+    location.replace("../portal/");
+  }
   function routeAdminFromPortal(u) {
     if (!u || adminRouteDone || !window.PORTAL_LOGIN) return;
     if (ADMIN_EMAILS.indexOf((u.email || "").toLowerCase()) < 0) return;
@@ -211,6 +232,13 @@
     // the Face ID unlock button belong to the staff portal / app login
     // screen only — the Tower's own gate keeps its existing buttons.
     const isPortal = !!window.PORTAL_LOGIN;
+    if (!isPortal && inNativeApp()) {
+      // In the app, the Tower login form is never presented — not even
+      // for one frame before the bounce (bounceAppTowerSignedOut fires
+      // on the first signed-out auth event). Show a plain note instead.
+      area.innerHTML = '<div style="color:var(--mut);font-size:.9rem">Opening the TES OnSite login…</div>';
+      return;
+    }
     area.innerHTML =
       '<div style="display:grid;gap:10px;width:100%;max-width:340px">' +
         '<input id="authEmail" type="email" placeholder="Email (your username)" autocomplete="username">' +
@@ -361,13 +389,17 @@
       if (el) el.textContent = friendly(e);
     });
     firebase.auth().onAuthStateChanged(u => {
-      // App lock gate (portal/app-login.js — TES OnSite app ONLY): on a
-      // cold open, a restored session is intercepted and signed out
+      // App lock gate (portal/app-login.js — TES OnSite app ONLY, and
+      // only ever armed on the PORTAL page): on a cold open at the
+      // portal, a restored session is intercepted and signed out
       // before anything signed-in renders, routes, or loads — the
       // first thing seen in the app is the login/lock screen, and only
       // a deliberate sign-in from it lifts the gate (noteDeliberate
-      // below). TessaAppGate is absent on Tower pages and inert in
-      // browsers, so desktop behavior is unchanged.
+      // below). The gate module also loads on Tower pages (for Face ID
+      // enrollment) but NEVER arms there — intercept() returns false —
+      // so a session arriving from the portal can never be signed out
+      // by it (Dec 4 2026 logout bug). In browsers the module is inert,
+      // so desktop behavior is unchanged.
       if (window.TessaAppGate && window.TessaAppGate.intercept(u)) {
         if (first) { first = false; resolveReady(null); }
         return;
@@ -378,6 +410,9 @@
       try { render(); } catch (e) { console.error("auth render", e); }
       if (u && window.TessaAppGate) window.TessaAppGate.noteDeliberate();
       if (first) { first = false; resolveReady(u); }
+      // App front-door rule: a signed-out Tower page in the app bounces
+      // to the portal login instead of showing the Tower login form.
+      bounceAppTowerSignedOut(u);
       routeAdminFromPortal(u);
       if (typeof window.towerOnAuth === "function") {
         try { window.towerOnAuth(u); } catch (e) { console.error("towerOnAuth", e); }
