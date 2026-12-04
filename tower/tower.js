@@ -704,9 +704,18 @@ let layoutEdit = false, layoutLoaded = false;
  * localStorage AND in the Tower Settings tab via saveLayout, so they
  * follow his account like the panel order does. */
 const SIZES_KEY = "tesTowerSizes";
+/* BISMARK'S DEFAULT LAYOUT — set by him Dec 3, 2026 ("this to be the
+ * default layout forever... if anyone changes and I say go back to
+ * default it goes to this"). Captured verbatim from his saved Tower
+ * Settings that night. Reset layout restores THIS — never the factory
+ * arrangement. Do not edit these constants unless he re-arranges and
+ * says to make the new one the default. */
+const DEFAULT_LAYOUT_ORDER_ = ["p-stats","p-working","p-weather","p-vendor","p-offers","vaPanel","p-trips","p-shiftform","p-documents","viewas","p-pickups","p-messages","p-clock","p-chats","p-cancels","p-expenses","accounts","p-invoices","p-payroll"];
+const DEFAULT_LAYOUT_SIZES_ = {"p-offers":{"w":1,"h":1},"p-shiftform":{"w":1,"h":1},"p-clock":{"w":2,"h":2},"p-weather":{"w":1,"h":2},"p-documents":{"w":1,"h":2},"p-trips":{"w":2,"h":2},"p-messages":{"w":2,"h":1},"p-invoices":{"w":1,"h":1},"p-pickups":{"w":2,"h":2},"p-vendor":{"w":2,"h":1},"p-expenses":{"w":2,"h":2},"p-cancels":{"w":1,"h":1},"p-chats":{"w":2,"h":1}};
 const SIZE_W2_ = { "p-weather": 2, "p-shiftform": 2, "p-clock": 2, "p-offers": 2 };
 let panelSizes = {};
 try { panelSizes = JSON.parse(localStorage.getItem(SIZES_KEY) || "{}") || {}; } catch(e) { panelSizes = {}; }
+if (!Object.keys(panelSizes).length) panelSizes = JSON.parse(JSON.stringify(DEFAULT_LAYOUT_SIZES_));
 function sizeFor_(id){
   const s = panelSizes[id];
   return {
@@ -795,7 +804,7 @@ async function syncLayoutFromServer_(){
       applyLayoutOrder_(res.order);
       try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(res.order)); } catch(e) {}
     }
-    if (res && res.sizes && typeof res.sizes === "object") {
+    if (res && res.sizes && typeof res.sizes === "object" && Object.keys(res.sizes).length) {
       panelSizes = res.sizes;
       try { localStorage.setItem(SIZES_KEY, JSON.stringify(panelSizes)); } catch(e) {}
       applyPanelSizes_();
@@ -908,7 +917,7 @@ function layoutResizeStart_(ev){
       g.addEventListener("pointerdown", layoutResizeStart_);
     }
   });
-  try { applyLayoutOrder_(JSON.parse(localStorage.getItem(LAYOUT_KEY) || "[]")); } catch(e) {}
+  try { const savedOrder_ = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "[]"); applyLayoutOrder_(savedOrder_.length ? savedOrder_ : DEFAULT_LAYOUT_ORDER_); } catch(e) { applyLayoutOrder_(DEFAULT_LAYOUT_ORDER_); }
   const editBtn = document.getElementById("layoutEditBtn");
   const resetBtn = document.getElementById("layoutResetBtn");
   if (editBtn) editBtn.addEventListener("click", () => {
@@ -920,11 +929,13 @@ function layoutResizeStart_(ev){
     if (msg) msg.textContent = layoutEdit ? "Drag a box by its gold strip — it lands where you drop it, and the order saves itself." : "";
   });
   if (resetBtn) resetBtn.addEventListener("click", async () => {
-    if (!resetBtn.dataset.armed) { resetBtn.dataset.armed = "1"; resetBtn.textContent = "Tap again to reset"; return; }
-    try { localStorage.removeItem(LAYOUT_KEY); } catch(e) {}
-    panelSizes = {};
-    try { localStorage.removeItem(SIZES_KEY); } catch(e) {}
-    try { await TowerSync.saveLayout([], {}); } catch(e) {}
+    if (!resetBtn.dataset.armed) { resetBtn.dataset.armed = "1"; resetBtn.textContent = "Tap again — back to your default"; return; }
+    // Reset = BISMARK'S default layout (Dec 3, 2026), restored on this
+    // device and on his account, so every device goes back to it.
+    try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(DEFAULT_LAYOUT_ORDER_)); } catch(e) {}
+    panelSizes = JSON.parse(JSON.stringify(DEFAULT_LAYOUT_SIZES_));
+    try { localStorage.setItem(SIZES_KEY, JSON.stringify(panelSizes)); } catch(e) {}
+    try { await TowerSync.saveLayout(DEFAULT_LAYOUT_ORDER_, JSON.parse(JSON.stringify(DEFAULT_LAYOUT_SIZES_))); } catch(e) {}
     location.reload();
   });
 })();
