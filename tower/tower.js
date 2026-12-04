@@ -467,6 +467,13 @@ if (pktSendBtn) pktSendBtn.addEventListener("click", async () => {
  * welcome email, inbox welcome) is the exact same code path. The
  * Weather box's city picker drives the real city select, and its
  * "See 4 days" button opens the full panel. */
+/* Clicking a date field opens the month calendar picker (Bismark,
+ * Dec 3) — not just the little icon at the edge. Applies to every
+ * date input on the page: shift date, paid date, due dates, day pick. */
+document.addEventListener("click", e => {
+  const inp = e.target.closest && e.target.closest('input[type="date"]');
+  if (inp && inp.showPicker) { try { inp.showPicker(); } catch (err) {} }
+});
 document.addEventListener("click", e => {
   const openBtn = e.target.closest && e.target.closest(".mini-open");
   if (openBtn) { const p = document.getElementById(openBtn.dataset.panel); if (p) openPanelModal(p); return; }
