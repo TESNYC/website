@@ -2,6 +2,7 @@
 const money = n => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const isOwed = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
 let loaded = false;
+let lastGroups_ = {};
 
 async function loadOwed() {
   const notice = document.getElementById("owedNotice");
@@ -19,6 +20,7 @@ async function loadOwed() {
       byPerson[k].total += shiftDaily(s);
     });
     const people = Object.keys(byPerson).sort((a, b) => byPerson[b].total - byPerson[a].total);
+    lastGroups_ = byPerson;
     const grand = owed.reduce((a, s) => a + shiftDaily(s), 0);
 
     document.getElementById("owedTotal").textContent = money(grand);
@@ -52,6 +54,30 @@ async function loadOwed() {
   }
 }
 
+/* Payment notification (Bismark, Dec 3): when someone is marked paid,
+ * they hear about it — email until they have the app, then the app
+ * (portal inbox + push). TessaMsg already routes it that way. The
+ * message carries the total, the event for each shift, and a thank-you. */
+async function notifyPaid_(name, first, last, grp, paidDate) {
+  const data = await TowerSync.loadStaffLogins();
+  const rows = (data && (data.logins || data.rows)) || data || [];
+  const norm = x => String(x || "").trim().toLowerCase();
+  const row = rows.find(r => norm(r.last) === norm(last) && norm(r.first) === norm(first));
+  if (!row || !row.email) return "no email on file, so no notification went out";
+  const lines = grp.shifts.slice().sort((a, b) => shiftDate(a) - shiftDate(b)).map(s =>
+    "• " + shiftDate(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+    + " — " + s.event + (s.job ? " · " + s.job : "") + " — " + money(shiftDaily(s))).join("\n");
+  const body = "Hi " + first + " — good news, you've been paid.\n\n"
+    + "Total sent: " + money(grp.total) + " for " + grp.shifts.length + " shift" + (grp.shifts.length === 1 ? "" : "s")
+    + ", paid " + paidDate + " through Wells Fargo.\n\n" + lines
+    + "\n\nYou can see these shifts in your staff portal under My Shifts — they now show as paid."
+    + "\n\nThank you for your help — we appreciate you.";
+  const r = await TessaMsg.send({ recipients: [{ email: row.email, name }], title: "You've been paid", body, kind: "pay", audienceLabel: name });
+  if (r && r.pushed) return "they got it in the app";
+  if (r && r.emailed) return "emailed to " + row.email;
+  return "left in their portal inbox";
+}
+
 /* Mark paid: first tap arms the button, second tap confirms — no accidents. */
 document.getElementById("owedList").addEventListener("click", async ev => {
   const btn = ev.target.closest(".markpaid");
@@ -65,11 +91,19 @@ document.getElementById("owedList").addEventListener("click", async ev => {
   }
   btn.disabled = true;
   btn.textContent = "Marking paid…";
+  const grp = lastGroups_[btn.dataset.name];
   try {
     const res = await TowerSync.markPaid(btn.dataset.last, btn.dataset.first);
-    notice.textContent = res.marked
-      ? "✓ " + res.name + " marked paid — " + res.marked + " shift" + (res.marked === 1 ? "" : "s") + ", paid date " + res.paidDate + ", highlight cleared in Master Hours."
-      : "No yellow rows found for " + res.name + " — nothing was changed.";
+    if (res.marked && grp) {
+      let note = "";
+      try { note = await notifyPaid_(res.name || btn.dataset.name, btn.dataset.first, btn.dataset.last, grp, res.paidDate); }
+      catch (e) { note = "the payment notification could not be sent (" + e.message + ")"; }
+      notice.textContent = "✓ " + res.name + " marked paid — " + res.marked + " shift" + (res.marked === 1 ? "" : "s") + ", paid date " + res.paidDate + ", highlight cleared in Master Hours. Notification: " + note + ".";
+    } else {
+      notice.textContent = res.marked
+        ? "✓ " + res.name + " marked paid — " + res.marked + " shift" + (res.marked === 1 ? "" : "s") + ", paid date " + res.paidDate + ", highlight cleared in Master Hours."
+        : "No yellow rows found for " + res.name + " — nothing was changed.";
+    }
     loadOwed();
   } catch (e) {
     notice.textContent = "Could not mark paid: " + e.message;
