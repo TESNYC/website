@@ -44,7 +44,42 @@
     return (e && e.message) || String(e);
   }
 
-  // Panel for the "Set a password" button (signed-in, no password provider).
+  function hasPasswordProvider(u) {
+    return (u.providerData || []).some(p => p.providerId === "password");
+  }
+
+  // Resilient insertion (Dec 3 2026, second attempt): the first version
+  // only rendered the button inside render()'s innerHTML when providerData
+  // had no 'password' provider — so if the account DOES have a password
+  // provider (or the header is rebuilt / a stale cached page runs), the
+  // button silently never appears and there is no way to (re)set a typed
+  // password from the UI. Now: the button is ALWAYS present for a signed-in
+  // user ("Set a password" when none is linked, "Change password" when one
+  // is), and a MutationObserver re-inserts it if anything rebuilds the
+  // auth area without it.
+  let authAreaWatched = false;
+  function ensureSetPassButton() {
+    const u = window.TowerAuth.user;
+    if (!u || !area) return;
+    if (document.getElementById("authSetPass")) return;
+    const out = document.getElementById("authOut");
+    if (!out) return; // signed-in header not rendered yet; render() will add it
+    const b = document.createElement("button");
+    b.className = "small ghost";
+    b.id = "authSetPass";
+    b.textContent = hasPasswordProvider(u) ? "Change password" : "Set a password";
+    b.onclick = () => toggleSetPassPanel(u);
+    out.parentNode.insertBefore(b, out);
+    out.parentNode.insertBefore(document.createTextNode(" "), out);
+  }
+  function watchAuthArea() {
+    if (authAreaWatched || !area || typeof MutationObserver !== "function") return;
+    authAreaWatched = true;
+    const obs = new MutationObserver(() => { ensureSetPassButton(); });
+    obs.observe(area, { childList: true });
+  }
+
+  // Panel for the "Set a password" button (signed-in users).
   // Rendered as a sibling under the header auth area so it survives the
   // auth-area re-renders. Links an email/password credential to the SAME
   // account via linkWithCredential — the account, role and approvals are
@@ -56,7 +91,7 @@
     panel.id = "setPassPanel";
     panel.style.cssText = "display:grid;gap:8px;width:100%;max-width:340px;margin-top:10px";
     panel.innerHTML =
-      '<div style="font-size:.9rem;color:var(--mut)">Set a password for <b>' + u.email + '</b> so you can also sign in by typing it — for example in the mobile app.</div>' +
+      '<div style="font-size:.9rem;color:var(--mut)">' + (hasPasswordProvider(u) ? 'Change the password for ' : 'Set a password for ') + '<b>' + u.email + '</b> so you can sign in by typing it — for example in the mobile app.</div>' +
       '<input id="spNew" type="password" placeholder="New password (6+ characters)" autocomplete="new-password">' +
       '<input id="spConfirm" type="password" placeholder="Type it again" autocomplete="new-password">' +
       '<div style="display:flex;gap:6px">' +
@@ -75,25 +110,40 @@
       if (pw !== pw2) { msg.textContent = "The two passwords don't match — type the same one in both boxes."; return; }
       msg.style.color = "var(--mut)";
       msg.textContent = "Setting your password…";
-      try {
+      const reauthGoogle = async () => {
+        const hasGoogle = (u.providerData || []).some(p => p.providerId === "google.com");
+        if (!hasGoogle) return false;
+        await u.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+        return true;
+      };
+      const applyPassword = async () => {
+        if (hasPasswordProvider(u)) { await u.updatePassword(pw); return "updated"; }
         try {
           await u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+          return "linked";
         } catch (e) {
+          // providerData can be stale: if a password provider actually
+          // exists, linking refuses — fall back to updating it instead.
+          if (((e && e.code) || "").includes("provider-already-linked")) { await u.updatePassword(pw); return "updated"; }
+          throw e;
+        }
+      };
+      try {
+        let how;
+        try { how = await applyPassword(); }
+        catch (e) {
           // Stale session: re-authenticate with Google (the provider this
           // account was created with — desktop popup flow) and retry once.
           if (!((e && e.code) || "").includes("requires-recent-login")) throw e;
-          const hasGoogle = (u.providerData || []).some(p => p.providerId === "google.com");
-          if (!hasGoogle) throw e;
-          await u.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
-          await u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+          if (!(await reauthGoogle())) throw e;
+          how = await applyPassword();
         }
         try { await u.reload(); } catch (e) { /* provider list refreshes on next sign-in regardless */ }
         msg.style.color = "#7bc47f";
-        msg.textContent = "Password set — you can now sign in with your email and password in the app.";
+        msg.textContent = (how === "updated" ? "Password updated" : "Password set") + " — you can now sign in with your email and password in the app.";
         document.getElementById("spNew").value = "";
         document.getElementById("spConfirm").value = "";
-        const b = document.getElementById("authSetPass");
-        if (b) b.remove();
+        render(); // refresh the header (button label now reflects the password provider)
       } catch (e) {
         msg.style.color = "#e06c5c";
         msg.textContent = friendly(e);
@@ -116,13 +166,14 @@
       // on every page that loads this file (staff portal + Tower, where
       // the admin lands after the portal routes him). Users who already
       // have a password never see it.
-      const hasPass = (u.providerData || []).some(p => p.providerId === "password");
+      const hasPass = hasPasswordProvider(u);
       area.innerHTML = '<span class="badge">Signed in: ' + u.email + '</span> ' +
-        (hasPass ? '' : '<button class="small ghost" id="authSetPass">Set a password</button> ') +
+        '<button class="small ghost" id="authSetPass">' + (hasPass ? 'Change password' : 'Set a password') + '</button> ' +
         '<button class="small ghost" id="authOut">Sign out</button>';
       document.getElementById("authOut").onclick = () => window.TowerAuth.signOut();
       const spBtn = document.getElementById("authSetPass");
       if (spBtn) spBtn.onclick = () => toggleSetPassPanel(u);
+      watchAuthArea();
       return;
     }
     const allowUp = !!window.TOWER_ALLOW_SIGNUP;
