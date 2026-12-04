@@ -92,6 +92,12 @@ body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outl
 /* Mini cards have a fixed height from the saved layout — clip anything
    taller instead of spilling onto the cards below. */
 .panel.mini{overflow:hidden}
+/* Client search/type dropdown (Bismark, Dec 3) — one shared list that
+   drops under whichever Client field is active. */
+.client-pick{position:fixed;z-index:5000;background:#151515;border:1px solid var(--gold-deep);border-radius:10px;padding:4px;max-height:240px;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+.client-pick .cp-item{display:block;width:100%;text-align:left;background:none;border:none;color:#fff;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:.92rem}
+.client-pick .cp-item:hover{background:#2a2a2a;color:var(--gold-light)}
+.client-pick .cp-none{color:#8a8a8a;padding:8px 10px;font-size:.85rem}
 /* Interactive bits inside a mini card's info area (weather city picker,
    onboarding quick-send) — compact dark controls. */
 .mini-info input,.mini-info select{background:#0f0f0f;border:1px solid #333;color:#fff;padding:6px 8px;border-radius:6px;font-size:.85rem;width:100%;min-width:0}

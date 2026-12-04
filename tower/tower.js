@@ -28,6 +28,7 @@ async function loadData(){
       let fromList = [];
       try { fromList = await TowerSync.getClients(); } catch (e) {}
       clEl.innerHTML = [...new Set([...fromList, ...SHIFTS.map(s => s.client).filter(Boolean)])].sort().map(c => `<option value="${esc(c)}">`).join("");
+      clientListCache_ = [...new Set([...fromList, ...SHIFTS.map(s => s.client).filter(Boolean)])].sort();
     }
     const n = document.getElementById("authNotice");
     if (n) n.textContent = "Live — showing your real shifts and payroll from Master Hours For Staff (loaded " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + "). Saving a shift writes back to the sheet.";
@@ -475,6 +476,49 @@ document.addEventListener("click", e => {
   const inp = e.target.closest && e.target.closest('input[type="date"]');
   if (inp && inp.showPicker) { try { inp.showPicker(); } catch (err) {} }
 });
+/* Client search/type bar (Bismark, Dec 3): clicking a Client field
+ * drops the full client list; typing filters it; tapping a name fills
+ * the field. Replaces the native datalist, which never showed him the
+ * list. One shared dropdown, positioned under the active field. */
+let clientListCache_ = null;
+async function clientList_(){
+  if (clientListCache_) return clientListCache_;
+  let fromList = [];
+  try { fromList = await TowerSync.getClients(); } catch (e) {}
+  const fromShifts = (typeof SHIFTS !== "undefined" ? SHIFTS : []).map(s => s.client).filter(Boolean);
+  clientListCache_ = [...new Set([...fromList, ...fromShifts])].sort();
+  return clientListCache_;
+}
+let cpEl_ = null, cpInput_ = null;
+function closeClientPick_(){ if (cpEl_) { cpEl_.remove(); cpEl_ = null; cpInput_ = null; } }
+function positionClientPick_(input){
+  if (!cpEl_) return;
+  const r = input.getBoundingClientRect();
+  cpEl_.style.left = r.left + "px"; cpEl_.style.top = (r.bottom + 4) + "px"; cpEl_.style.width = r.width + "px";
+}
+function renderClientPick_(input, names){
+  if (!cpEl_) return;
+  const q = input.value.trim().toLowerCase();
+  const hits = names.filter(n => !q || n.toLowerCase().indexOf(q) >= 0).slice(0, 12);
+  cpEl_.innerHTML = hits.length ? hits.map(n => `<button type="button" class="cp-item">${esc(n)}</button>`).join("") : '<div class="cp-none">No match — what you typed will be used as-is</div>';
+  cpEl_.querySelectorAll(".cp-item").forEach(b => b.addEventListener("mousedown", ev => { ev.preventDefault(); input.value = b.textContent; closeClientPick_(); input.dispatchEvent(new Event("change", { bubbles: true })); }));
+}
+async function openClientPick_(input){
+  const names = await clientList_();
+  if (cpInput_ !== input || !cpEl_) { closeClientPick_(); cpInput_ = input; cpEl_ = document.createElement("div"); cpEl_.className = "client-pick"; document.body.appendChild(cpEl_); }
+  renderClientPick_(input, names); positionClientPick_(input);
+}
+function wireClientPick_(input){
+  if (!input || input.dataset.cpWired) return;
+  input.dataset.cpWired = "1";
+  input.removeAttribute("list"); input.setAttribute("autocomplete", "off");
+  input.addEventListener("focus", () => openClientPick_(input));
+  input.addEventListener("input", () => openClientPick_(input));
+  input.addEventListener("blur", () => setTimeout(() => { if (cpInput_ === input) closeClientPick_(); }, 150));
+}
+document.addEventListener("click", e => { if (cpEl_ && cpInput_ && e.target !== cpInput_ && !cpEl_.contains(e.target)) closeClientPick_(); });
+window.addEventListener("resize", closeClientPick_);
+document.querySelectorAll('#shiftForm input[name="client"], #venForm input[name="client"]').forEach(wireClientPick_);
 document.addEventListener("click", e => {
   const openBtn = e.target.closest && e.target.closest(".mini-open");
   if (openBtn) { const p = document.getElementById(openBtn.dataset.panel); if (p) openPanelModal(p); return; }
@@ -559,6 +603,7 @@ async function loadVendors(){
       + open.slice(0, 3).map(r => '<div class="mi-line"><strong>' + esc(r.vendor) + "</strong>" + (r.event ? " · " + esc(r.event) : "") + " — " + money(r.amount) + (r.dueDate ? " · due " + esc(r.dueDate) : "") + "</div>").join("")
       + (open.length > 3 ? "<div>+" + (open.length - 3) + " more</div>" : "")
       + '<div class="mini-ven"><div class="mi-row"><input id="venMiniName" type="text" placeholder="Vendor" autocomplete="off"><input id="venMiniAmt" type="number" step="0.01" min="0" placeholder="Amount $"></div><div class="mi-row"><input id="venMiniEvent" type="text" placeholder="Event (optional)" autocomplete="off"><input id="venMiniClient" type="text" list="clientNames" placeholder="Client" autocomplete="off"></div><div class="mi-row"><button type="button" id="venMiniAdd">Add vendor payment</button><span class="mini-ven-status" style="flex:1"></span></div></div>');
+    wireClientPick_(document.getElementById("venMiniClient"));
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr${r.paidDate ? "" : ' style="background:rgba(247,213,123,.08)"'}><td><strong>${r.vendor}</strong></td><td>${r.event || ""}${r.client ? `<div style="color:#b8b8b8;font-size:.82rem">${esc(r.client)}</div>` : ""}</td>` +
       `<td>${money(r.amount)}</td><td>${r.dueDate || "—"}</td><td>${r.paidDate || "—"}</td><td>${r.note || ""}</td>` +
