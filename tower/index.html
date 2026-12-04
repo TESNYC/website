@@ -148,12 +148,12 @@
   <div class="panel" id="p-shiftform">
     <h2>➕ Create / Edit Shift</h2>
     <form class="shift" id="shiftForm">
-      <label>Last name <input name="last" list="staffLastNames" autocomplete="off" required></label>
-      <label>First name <input name="first" list="staffFirstNames" autocomplete="off" required></label>
-      <label>Date <input name="date" type="date" required></label>
-      <label>Event <input name="event" required></label>
+      <label>Last name <input name="last" list="staffLastNames" autocomplete="off"></label>
+      <label>First name <input name="first" list="staffFirstNames" autocomplete="off"></label>
+      <label>Date <input name="date" type="date"></label>
+      <label>Event <input name="event"></label>
       <label>Client <input name="client" list="clientNames" placeholder="Who is this job for?"></label>
-      <label>Job <input name="job" required></label>
+      <label>Job <input name="job"></label>
       <datalist id="staffLastNames"></datalist><datalist id="staffFirstNames"></datalist><datalist id="clientNames"></datalist>
       <label>City <select name="city">
         <option value="">Select a city…</option>
@@ -165,10 +165,9 @@
       <label>Start <input name="start" placeholder="9:00 AM — or blank if TBD"></label>
       <label>End <input name="end" placeholder="5:00 PM — or blank if TBD"></label>
       <label>Hours <input name="hours" type="number" step="0.25" min="0"></label>
-      <label>Pay rate ($) <input name="rate" type="number" step="0.01" min="0" required></label>
+      <label>Pay rate ($) <input name="rate" type="number" step="0.01" min="0"></label>
       <label>Expenses ($) <input name="expenses" type="number" step="0.01" min="0" value="0"></label>
       <label>Balance to min ($) <input name="balanceToMin" type="number" step="0.01" min="0" value="0"></label>
-      <label>Paid date <input name="paidDate" type="date"></label>
       <label style="align-self:end"><input type="checkbox" name="owedFlag" style="width:auto"> Already worked — we owe them (yellow)</label>
       <label>Shift time zone
         <select name="tz">
@@ -410,7 +409,7 @@
 <script src="auth.js?v=225"></script>
 <script src="sync.js?v=246"></script>
 <script src="messaging.js?v=14"></script>
-<script src="tower.js?v=274"></script>
+<script src="tower.js?v=275"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>

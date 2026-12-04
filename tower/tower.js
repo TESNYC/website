@@ -252,7 +252,7 @@ function editShift(id){
   f.last.value = s.last; f.first.value = s.first; f.event.value = s.event; f.job.value = s.job; f.client.value = s.client || ""; f.report.value = s.report ? to24(s.report) : "";
   f.city.value = s.city||""; f.start.value = s.start; f.end.value = s.end; f.hours.value = s.hours;
   f.rate.value = s.rate; f.expenses.value = s.expenses||0; f.balanceToMin.value = s.balanceToMin||0;
-  f.paidDate.value = s.paidDate||""; f.shiftId.value = s.shiftId;
+  f.shiftId.value = s.shiftId;
   f.owedFlag.checked = !!s.owed;
   f.tz.value = s.tz || "America/New_York"; f.siteAddress.value = s.siteAddress || "";
   f.siteRadius.value = s.siteRadius || ""; f.siteLat.value = s.siteLat || ""; f.siteLng.value = s.siteLng || "";
@@ -303,16 +303,38 @@ async function geocodeSite(addr, city){
 
 async function onSave(e){
   e.preventDefault();
-  const f = e.target, d = new Date(f.date.value + "T12:00:00");
+  const f = e.target;
   // One tap, one shift: the save takes a few seconds, and a second tap
   // used to mint a fresh shift ID and write a duplicate row (Ryan's
   // Dec 5 Europa 2 shift, Nov 30 2026). The button stays disabled
   // until the save finishes.
   const btn = f.querySelector('button[type="submit"]');
   if (btn.disabled) return;
-  btn.disabled = true; btn.textContent = "Saving…";
+  const msg = document.getElementById("saveMsg");
+  // Plain-words check first (Dec 4): the browser's built-in required
+  // blocking used to swallow Save taps silently when a field above
+  // the fold was empty. Every tap now either saves or says exactly
+  // what is missing, and the message scrolls into view.
+  const missing = [];
+  if (!f.last.value.trim()) missing.push("Last name");
+  if (!f.first.value.trim()) missing.push("First name");
+  if (!f.date.value) missing.push("Date");
+  if (!f.event.value.trim()) missing.push("Event");
+  if (!f.job.value.trim()) missing.push("Job");
+  if (!f.rate.value) missing.push("Pay rate");
+  if (missing.length) {
+    msg.textContent = "Not saved \u2014 still needed: " + missing.join(", ") + ".";
+    msg.scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  const d = new Date(f.date.value + "T12:00:00");
+  btn.disabled = true; btn.textContent = "Saving\u2026";
   try { await saveShiftFromForm(f, d); }
-  finally { btn.disabled = false; btn.textContent = "Save Shift"; }
+  catch (err) { msg.textContent = "Save failed: " + err.message; }
+  finally {
+    btn.disabled = false; btn.textContent = "Save Shift";
+    if (msg.textContent) msg.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
 }
 
 async function saveShiftFromForm(f, d){
@@ -321,18 +343,13 @@ async function saveShiftFromForm(f, d){
     month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(), event: f.event.value.trim(), client: f.client.value.trim(), report: f.report.value ? fmtTime(f.report.value) : "", job: f.job.value.trim(),
     city: f.city.value.trim(), start: f.start.value.trim(), end: f.end.value.trim(),
     hours: Number(f.hours.value), rate: Number(f.rate.value), expenses: Number(f.expenses.value)||0,
-    balanceToMin: Number(f.balanceToMin.value)||0, paidDate: f.paidDate.value || "",
+    balanceToMin: Number(f.balanceToMin.value)||0, paidDate: oldShift ? (oldShift.paidDate || "") : "",
     owed: f.owedFlag.checked,
     tz: f.tz.value, siteAddress: f.siteAddress.value.trim(), siteRadius: Number(f.siteRadius.value)||500,
     siteLat: Number(f.siteLat.value)||0, siteLng: Number(f.siteLng.value)||0 };
-  // A future shift cannot already be paid. A Paid date on one is a
-  // stray tap on the date field (it happened to Ryan's Dec 5 shift —
-  // the row saved as Paid instead of Scheduled/green). Stop and say
-  // so instead of writing the wrong state.
-  if (shift.paidDate) {
-    const today = new Date(); today.setHours(0,0,0,0);
-    if (d > today) { document.getElementById("saveMsg").textContent = "Not saved: this shift is in the future but has a Paid date (" + shift.paidDate + "). Clear the Paid date so it saves as Scheduled."; return; }
-  }
+  // Paid date field removed (Bismark, Dec 4): paying happens only
+  // through Mark paid; edits carry the existing paid date through
+  // untouched, so an edit can never silently un-pay a shift.
   let geoNote = "";
   if (shift.siteAddress && (!shift.siteLat || f.dataset.siteAddr !== shift.siteAddress)) {
     const g = await geocodeSite(shift.siteAddress, shift.city);
