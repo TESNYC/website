@@ -67,3 +67,15 @@ body.locked select,
 body.locked textarea {
   font-size: 16px;
 }
+
+/* App lock gate (Bismark, Dec 3 2026 — build-42 correction): inside the
+ * TES OnSite app, a cold open shows the LOGIN/lock screen first; portal
+ * content must never be visible behind it, not even for a frame. The
+ * inline head script in index.html (app only) puts .app-gate on <html>
+ * before first paint, and portal/app-login.js lifts it only after a
+ * deliberate sign-in. This rule therefore wins over the auth layer's
+ * body.locked toggling while the gate is up. Browsers never get the
+ * class, so desktop rendering is untouched. */
+html.app-gate #pageMain {
+  display: none !important;
+}
