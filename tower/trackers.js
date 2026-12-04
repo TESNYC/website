@@ -41,7 +41,10 @@ async function loadTrackers() {
     // Staff payroll owed — the yellow (owed) rows in Master Hours,
     // grouped per person, biggest first. Same math as the Tower's
     // Who We Owe (Bismark: this was missing from the trackers).
-    const allShifts = (shiftData && shiftData.shifts) || [];
+    // The endpoint's shifts action returns the bare array (the Tower
+    // handles both shapes; this card originally assumed the wrapped
+    // {shifts:[...]} shape and so read zero shifts — fixed Dec 4).
+    const allShifts = Array.isArray(shiftData) ? shiftData : ((shiftData && shiftData.shifts) || []);
     const owedShifts = allShifts.filter(s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate);
     const byPerson = {};
     owedShifts.forEach(s => {
