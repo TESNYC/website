@@ -107,12 +107,21 @@
   // Live checklist + submit gating for a new-password + confirm pair.
   // opts: { pw, confirm, submit, container } — container gets the
   // checklist; submit is disabled until every rule passes.
+  // Display-only mode (opts.displayOnly, no confirm field): renders
+  // just the four password rules — no "Both fields match" row — and
+  // NEVER gates the submit button. Used by the Face ID enrollment
+  // dialog (portal/app-login.js), which asks for an EXISTING password:
+  // the checklist is shown live so the rules are visible, but an
+  // existing password that predates the rules must not be blocked —
+  // there, correctness (reauthentication) is what gates.
   window.tesAttachPasswordRules = function (opts) {
     const pw = opts.pw, cf = opts.confirm, btn = opts.submit, box = opts.container;
-    if (!pw || !cf || !box) return null;
+    if (!pw || !box) return null;
+    if (!cf && !opts.displayOnly) return null;
     box.innerHTML = "";
+    const rules = cf ? PW_RULES : PW_RULES.filter(r => r.key !== "match");
     const rows = {};
-    PW_RULES.forEach(r => {
+    rules.forEach(r => {
       const d = document.createElement("div");
       d.style.cssText = "font-size:.85rem;color:var(--mut)";
       d.textContent = "✗ " + r.label;
@@ -120,19 +129,19 @@
       rows[r.key] = d;
     });
     const update = () => {
-      const chk = window.tesPasswordCheck(pw.value, cf.value);
-      PW_RULES.forEach(r => {
+      const chk = window.tesPasswordCheck(pw.value, cf ? cf.value : pw.value);
+      rules.forEach(r => {
         rows[r.key].textContent = (chk.results[r.key] ? "✓ " : "✗ ") + r.label;
         rows[r.key].style.color = chk.results[r.key] ? "#7bc47f" : "var(--mut)";
       });
-      if (btn) {
+      if (btn && !opts.displayOnly) {
         btn.disabled = !chk.ok;
         btn.style.opacity = chk.ok ? "1" : "0.5";
       }
       return chk;
     };
     pw.addEventListener("input", update);
-    cf.addEventListener("input", update);
+    if (cf) cf.addEventListener("input", update);
     update();
     return update;
   };

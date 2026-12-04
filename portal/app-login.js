@@ -280,18 +280,21 @@
     btn.onclick = async function () {
       if (errEl) errEl.textContent = "";
       try {
-        // On iOS, reading the Keychain item itself triggers the Face ID
-        // prompt (the item is biometric-protected), so a separate
-        // verifyIdentity call would double-prompt. Android needs the
-        // explicit verify step first.
-        if (platform() !== "ios") {
-          await p.verifyIdentity({
-            reason: "Sign in to TES OnSite",
-            title: "Biometric sign-in",
-            subtitle: "TES OnSite — Travel Event Staffing",
-            description: "Verify it's you to sign in"
-          });
-        }
+        // EXPLICIT SCAN FIRST, on every platform (Dec 4 2026, his
+        // 8:48 AM field report): this used to skip verifyIdentity on
+        // iOS, relying on the Keychain read itself to present the
+        // Face ID prompt — in practice he never saw the system scan
+        // at all, just a pop-up and then nothing. The sequence is
+        // now always: verifyIdentity (the real iOS/Android biometric
+        // UI plays, with its success confirmation) → read the stored
+        // credentials → sign in. If the scan is cancelled or fails,
+        // no credentials are read and no sign-in is attempted.
+        await p.verifyIdentity({
+          reason: "Sign in to TES OnSite",
+          title: "Biometric sign-in",
+          subtitle: "TES OnSite — Travel Event Staffing",
+          description: "Verify it's you to sign in"
+        });
         var creds = await p.getCredentials({ server: SERVER });
         if (!creds || !creds.username || !creds.password) throw new Error("no-credentials");
         await firebase.auth().signInWithEmailAndPassword(creds.username, creds.password);
@@ -313,14 +316,20 @@
    * IN PLAIN TEXT (Bismark's screenshot). Never again: an in-page
    * dialog with a MASKED field and an eye toggle. This asks for the
    * EXISTING password (verified against the account before anything
-   * is stored), so: no rules checklist, no confirmation field —
-   * masked + eye only. The dialog itself just resolves the typed
-   * value, or null on Cancel / empty submit. What null MEANS is the
-   * caller's business — and for the enrollment caller it means the
-   * verification was refused, which ends the session (see
-   * enrollmentKickOut in watchEnrollment). `note` is an optional
-   * plain-words line shown above the field (used for the one retry
-   * after a wrong password). */
+   * is stored), so: no confirmation field — masked + eye only. The
+   * password RULES are shown under the field as a live checklist
+   * (Dec 4 2026: "Also doesn't show the rules for the password") via
+   * the shared helper in tower/auth.js (tesAttachPasswordRules,
+   * display-only mode — identical rendering to the set/change
+   * flows), but they do NOT gate Save: this is an existing password,
+   * possibly older than the rules, and what gates here is the
+   * password being CORRECT (reauthentication). The dialog itself
+   * just resolves the typed value, or null on Cancel / empty submit.
+   * What null MEANS is the caller's business — and for the enrollment
+   * caller it means the verification was refused, which ends the
+   * session (see enrollmentKickOut in watchEnrollment). `note` is an
+   * optional plain-words line shown above the field (used for the
+   * one retry after a wrong password). */
   function askExistingPassword(label, note) {
     return new Promise(function (resolve) {
       var overlay = document.createElement("div");
@@ -358,6 +367,8 @@
       };
       wrap.appendChild(input);
       wrap.appendChild(eye);
+      var rulesBox = document.createElement("div");
+      rulesBox.style.cssText = "display:grid;gap:2px";
       var row = document.createElement("div");
       row.style.cssText = "display:flex;gap:8px";
       var ok = document.createElement("button");
@@ -372,9 +383,18 @@
       row.appendChild(ok);
       row.appendChild(cancel);
       card.appendChild(wrap);
+      card.appendChild(rulesBox);
       card.appendChild(row);
       overlay.appendChild(card);
       document.body.appendChild(overlay);
+      // Live rules checklist, display-only (see the header comment):
+      // same helper + rendering as Set/Change password, but Save is
+      // never disabled by it — reauthentication is the gate here.
+      // auth.js loads after this file but long before any dialog can
+      // open; if the helper is somehow absent the dialog still works.
+      if (window.tesAttachPasswordRules) {
+        window.tesAttachPasswordRules({ pw: input, container: rulesBox, displayOnly: true });
+      }
       var done = function (v) { overlay.remove(); resolve(v); };
       cancel.onclick = function () { done(null); };
       ok.onclick = function () { done(input.value || null); };
@@ -398,7 +418,11 @@
    * once per app session (sessionStorage) so it never nags. The password
    * ask itself is a verification gate, not an opt-out: cancelling it, or
    * failing it twice, signs the user out (Dec 4 2026 — enrollmentKickOut
-   * below). */
+   * below). Verification has TWO steps, both mandatory before anything
+   * is stored: the password reauthenticates, then the native biometric
+   * scan must actually complete (verifyIdentity — the real system Face
+   * ID UI, per his 8:48 AM report that enrollment never showed it); a
+   * cancelled/failed scan signs him out the same way. */
   function offeredThisSession() {
     try { return sessionStorage.getItem("tessaBioOffered") === "1"; } catch (e) { return false; }
   }
@@ -419,6 +443,9 @@
    *  - A wrong password (reauthentication fails) gets ONE retry
    *    inside the dialog; a second failure — or cancelling the
    *    retry — also ends the session, after a plain-words message.
+   *  - The biometric scan that follows the password (verifyIdentity)
+   *    is part of the same verification: cancelled or failed → the
+   *    same sign-out, after a plain-words message.
    * Signing out is all it takes to land on the app login: on the
    * portal the null auth event renders the login form, and on a
    * Tower page tower/auth.js bounces a signed-out app page to the
@@ -529,6 +556,33 @@
             await enrollmentKickOut();
             return;
           }
+        }
+        // ENROLLMENT SCAN (Dec 4 2026, his 8:48 AM field report):
+        // the password verified, but no Face ID ever appeared — "the
+        // screen recognition was just a pop up — nothing happened
+        // like with other apps where it shows and sounds when you
+        // use face recognition." Enrollment now PROVES the biometric
+        // works before anything is stored: the native verifyIdentity
+        // presents the real system scan (animation + success
+        // confirmation), and only on success do the credentials go
+        // into the Keychain. A cancelled/failed scan is verification
+        // not completed — the same kick-out as cancelling the
+        // password dialog (his 8:32 ruling). This sits on the shared
+        // tail of BOTH first-time enrollment paths (password-dialog
+        // verified above, and pending credentials from a password
+        // sign-in); the already-enrolled silent refresh returned
+        // earlier and never prompts a scan.
+        try {
+          await p.verifyIdentity({
+            reason: "Enable " + label + " for TES OnSite",
+            title: "Biometric sign-in",
+            subtitle: "TES OnSite — Travel Event Staffing",
+            description: "Verify it's you to enable " + label
+          });
+        } catch (e) {
+          window.alert(label + " wasn't completed, so it wasn't enabled — and you've been signed out. Sign back in to try again.");
+          await enrollmentKickOut();
+          return;
         }
         await p.setCredentials({ username: email, password: pass, server: SERVER });
         setEnrolled(true);
