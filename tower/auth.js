@@ -315,6 +315,21 @@
           if (!(await reauthGoogle())) throw e;
           how = await applyPassword();
         }
+        // Must Reset bookkeeping (Bismark, Dec 4 2026): a COMPLETED
+        // password change clears the requirement through the same
+        // mechanism no matter which door it came through — not only
+        // the portal's forced first-login panel. Without this call, a
+        // Must Reset staffer who changed their password here (the
+        // header button is live while the portal page is still
+        // loading) kept the flag and was asked to set a password again
+        // on every later sign-in, forever. The endpoint scopes the
+        // clear to the caller's own email (token) and no-ops for
+        // accounts with no Staff Logins record, so this is safe for
+        // admins and Google-only accounts too. Best-effort: if the
+        // call itself fails, the forced panel is the backstop — it
+        // re-presents on the next sign-in and retries the clear when
+        // the change is completed there.
+        try { if (window.TowerSync && typeof TowerSync.passwordResetDone === "function") await TowerSync.passwordResetDone(); } catch (e) { /* backstop: forced panel retries */ }
         try { await u.reload(); } catch (e) { /* provider list refreshes on next sign-in regardless */ }
         msg.style.color = "#7bc47f";
         msg.textContent = (how === "updated" ? "Password updated" : "Password set") + " — you can now sign in with your email and password in the app.";
