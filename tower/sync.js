@@ -242,6 +242,60 @@ window.TessaBoot = window.TessaBoot || (() => {
   return { show, hide, error, isUp: () => up };
 })();
 
+/* ---------- On-device data cache (Dec 4, 2026 — the speed fix) ----------
+ * Measured before building this (Dec 4, from the build VM): a bare
+ * no-op request to the sync endpoint takes 2.5–3.3 s round trip and
+ * the public board action 3.6–4.2 s — the Apps Script front door
+ * (redirect + spin-up) dominates before any sheet work starts, and
+ * the 2026 shifts payload is 369 rows / ~125 KB of JSON on top. A
+ * cold network load therefore cannot reliably beat Bismark's
+ * 5-second bar, so the everyday path no longer waits on it:
+ *
+ * After a successful load, the dataset is cached on the device
+ * (localStorage, tagged with the owner's email + a timestamp). The
+ * next sign-in FOR THE SAME USER paints the complete cached dataset
+ * at once — never partial data — and refreshes in the background;
+ * the pages label cached data with its "as of" time until the
+ * refresh lands. A failed refresh keeps the cached data and says so.
+ *
+ * Privacy rules (the cache holds payroll, so they are strict):
+ *  - It is only ever READ after Firebase auth has confirmed the
+ *    signed-in user, and only when the entry's email matches that
+ *    user. A different user's leftover entry is purged on sight.
+ *  - A DELIBERATE sign-out (the Sign out button — TowerAuth.signOut
+ *    in auth.js) wipes it: payroll must not survive sign-out on a
+ *    shared device. The app lock / cold-open gate sign the session
+ *    out WITHOUT going through that path, so the cache survives a
+ *    lock — it sits behind the same Face ID / password re-entry as
+ *    the Keychain credentials, is never rendered before a deliberate
+ *    sign-in, and is purged the moment a different user signs in.
+ *  - Every successful endpoint WRITE that can change shift data
+ *    busts it (see the wrap at the bottom of this file), so a number
+ *    Bismark just changed is never repainted from a stale cache.
+ * window.TessaCache = { get, set, drop, wipe } */
+window.TessaCache = window.TessaCache || (() => {
+  const PREFIX = "tesCache.v1.";
+  function get(name) {
+    try {
+      const raw = localStorage.getItem(PREFIX + name);
+      if (!raw) return null;
+      const e = JSON.parse(raw);
+      if (!e || typeof e.at !== "number" || !e.email || !("data" in e)) return null;
+      return e;
+    } catch (err) { return null; }
+  }
+  function set(name, email, data) {
+    try {
+      localStorage.setItem(PREFIX + name, JSON.stringify({
+        email: String(email || "").toLowerCase(), at: Date.now(), data
+      }));
+    } catch (err) { /* storage full or blocked — the cache is an optimization, never a failure */ }
+  }
+  function drop(name) { try { localStorage.removeItem(PREFIX + name); } catch (err) { /* ignore */ } }
+  function wipe() { drop("towerShifts"); drop("myShifts"); }
+  return { get, set, drop, wipe };
+})();
+
 /* OWED RULE (verified with Bismark 2026-11-29): in Master Hours, a shift is
    OWED when its whole row is highlighted pale yellow (sheet color
    rgb 1, 0.95, 0.8). The Paid date column alone does NOT decide it.
@@ -460,6 +514,16 @@ const TowerSync = {
     // Staff: {shiftId, time (ISO), lat, lng, acc} — location optional.
     return this._post(Object.assign({action:"clockIn"}, payload));
   },
+  async adminClockIn(payload){
+    // Admin (Tower, endpoint V46+): {last, first, shiftId, tab, time
+    // (ISO)} — the endpoint resolves the staffer's Staff Logins record
+    // and logs the punch under THE STAFFER's email, so their portal
+    // sees the open punch and can clock out against it. The response
+    // carries forEmail so the Tower can prove the punch landed on the
+    // right person (absent on a pre-V46 endpoint).
+    return this._post(Object.assign({action:"clockIn"}, payload));
+  },
+  async loadOpenClocks(){ return this._get({action:"openClocks"}); },
   async clockOut(payload){
     return this._post(Object.assign({action:"clockOut"}, payload));
   },
@@ -488,6 +552,40 @@ const TowerSync = {
   if (typeof orig !== "function") return;
   TowerSync[name] = function (...args) { return window.TessaBusy.wrap(orig.apply(this, args)); };
 });
+
+/* Cache busting on writes (Dec 4, 2026): any successful write that
+ * can change shift data drops the on-device cache, so the next load
+ * is a real network load and a just-changed number is never
+ * repainted stale. The allowlist is the _post actions that provably
+ * never touch a shift row (mail, alerts, password flags, layout,
+ * documents, coordination/trip status, vendor/invoice tabs, clock
+ * punches — punches change the clock log, not shift rows; the hours
+ * land on a shift only via reviewClock, which is NOT allowlisted). */
+const TES_CACHE_SAFE_POSTS_ = {
+  sendMail: 1, staffAlert: 1, passwordResetDone: 1, markTempPassword: 1,
+  saveLayout: 1, submitDocument: 1, reviewDocument: 1, coordScrub: 1,
+  tripStatus: 1, driverNotified: 1, noShowTrigger: 1, markTripsNotified: 1,
+  saveVendor: 1, markVendorPaid: 1, markInvoicePaid: 1, unmarkInvoicePaid: 1,
+  clockIn: 1, clockOut: 1, onboardStaff: 1
+};
+function tesBustCache_() { if (window.TessaCache) window.TessaCache.wipe(); }
+["saveShift", "markPaid", "cancelShift"].forEach(name => {
+  const orig = TowerSync[name];
+  if (typeof orig !== "function") return;
+  TowerSync[name] = async function (...args) {
+    const r = await orig.apply(this, args);
+    tesBustCache_();
+    return r;
+  };
+});
+{
+  const origPost = TowerSync._post;
+  TowerSync._post = async function (body) {
+    const r = await origPost.call(this, body);
+    if (!body || !TES_CACHE_SAFE_POSTS_[body.action]) tesBustCache_();
+    return r;
+  };
+}
 
 /* ---------- Shift time zones ----------
  * A shift's Start/End in Master Hours are the EVENT's local time, and the
@@ -524,6 +622,14 @@ window.TZHelp = (() => {
       return p ? p.value : "";
     } catch (e) { return ""; }
   }
+  /* ISO instant for a wall-clock time on a given calendar date in a
+   * given IANA zone (admin clock-in: Bismark picks a date + time in
+   * the SHIFT's zone; the endpoint stores instants). mo0 is 0-based. */
+  function instantISO(zone, y, mo0, d, mins){
+    const z = zone || "America/New_York";
+    const naive = Date.UTC(y, mo0, d, Math.floor(mins / 60), mins % 60);
+    return new Date(naive - offsetMs(z, new Date(naive))).toISOString();
+  }
   function range(s, boss){
     // Staff never see time zones at all — just their local time, plain.
     // The zone abbreviation is a boss-view tool (Tower / Who We Owe
@@ -541,7 +647,7 @@ window.TZHelp = (() => {
     const label = abbr(s, sm, 0);
     return s.start + " – " + s.end + (label ? " " + label : "");
   }
-  return { range };
+  return { range, instantISO };
 })();
 
 /* ---------- Shift status ----------

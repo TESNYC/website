@@ -36,12 +36,34 @@ function loadData(){
   loadPromise_ = loadData_().finally(() => { loadPromise_ = null; });
   return loadPromise_;
 }
+function cacheTimeStr_(ms){ return new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
 async function loadData_(){
   const boot = bootPending && window.TessaBoot;
   if (boot) window.TessaBoot.show();
+  /* Speed fix (Dec 4, 2026): paint the on-device cache first when it
+   * belongs to the signed-in user — the boot screen lifts onto
+   * COMPLETE cached cards (never partial), and the network load
+   * below becomes a background refresh that swaps in fresh numbers
+   * when it lands. The notice says "as of <time>" until it does, so
+   * the freshness on screen is always honest. A different user's
+   * leftover cache is purged on sight and never painted. */
+  const myEmail = ((window.TowerAuth && window.TowerAuth.user && window.TowerAuth.user.email) || "").toLowerCase();
+  let cachePaintAt = 0;
+  if (!dataLoaded && window.TessaCache) {
+    const c = window.TessaCache.get("towerShifts");
+    if (c && myEmail && c.email !== myEmail) window.TessaCache.drop("towerShifts");
+    else if (c && myEmail && Array.isArray(c.data) && c.data.length) {
+      SHIFTS = c.data; dataLoaded = true; cachePaintAt = c.at;
+      render();
+      const n0 = document.getElementById("authNotice");
+      if (n0) n0.textContent = "Showing your real shifts and payroll from Master Hours For Staff as of " + cacheTimeStr_(cachePaintAt) + " — refreshing…";
+      if (boot) { bootPending = false; window.TessaBoot.hide(); }
+    }
+  }
   const owedEl = document.getElementById("statOwed");
-  if (owedEl && !dataLoaded) { owedEl.textContent = "Loading…"; document.getElementById("statOwedSub").textContent = "Reading Master Hours (first load can take ~15 seconds)"; }
+  if (owedEl && !dataLoaded) { owedEl.textContent = "Loading…"; document.getElementById("statOwedSub").textContent = "Reading Master Hours…"; }
   try { SHIFTS = await TowerSync.loadShifts(); dataLoaded = true; loadFailed = false;
+    if (window.TessaCache && myEmail) window.TessaCache.set("towerShifts", myEmail, SHIFTS);
     const n = document.getElementById("authNotice");
     if (n) n.textContent = "Live — showing your real shifts and payroll from Master Hours For Staff (loaded " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + "). Saving a shift writes back to the sheet.";
     /* Paint the cards the moment the shifts land (Dec 4, 2026). The
@@ -61,6 +83,14 @@ async function loadData_(){
     }
   }
   catch(e){
+    if (cachePaintAt) {
+      /* The refresh failed but the cached cards are on screen: keep
+       * them (loadFailed stays false, so render() keeps the real
+       * numbers) and say plainly, with the data's age, in the notice.
+       * No boot error screen — there is good data to look at. */
+      const n = document.getElementById("authNotice");
+      if (n) n.textContent = "Couldn't refresh just now (" + e.message + ") — showing your shifts and payroll as of " + cacheTimeStr_(cachePaintAt) + ".";
+    } else {
     SHIFTS = []; loadFailed = true;
     const n = document.getElementById("authNotice");
     if (n) {
@@ -79,6 +109,7 @@ async function loadData_(){
      * above still gets the same message, behind the screen, so the
      * state is consistent if the screen is ever lifted manually.) */
     if (boot) window.TessaBoot.error("Couldn't load your shifts and payroll just now (" + e.message + ").", () => { loadFailed = false; loadData(); });
+    }
   }
   // The clock panel may have painted before the shifts arrived; repaint
   // it now so each punch picks up its shift's time zone.
@@ -90,21 +121,37 @@ window.towerOnAuth = function(user){
   // is the admin's homepage only.
   if (user && (user.email || "").toLowerCase() !== "bismark@traveleventstaffing.com") { location.replace("../portal/"); return; }
   if (SYNC.mode === "live" && user && !dataLoaded) loadData();
-  if (SYNC.mode === "live" && user && !expLoaded) { expLoaded = true; loadExpenses(); }
-  if (SYNC.mode === "live" && user && !docLoaded) { docLoaded = true; loadPackets(); }
-  if (SYNC.mode === "live" && user && !venLoaded) { venLoaded = true; loadVendors(); }
-  if (SYNC.mode === "live" && user && !invLoaded) { invLoaded = true; loadInvoicesDue(); }
-  if (SYNC.mode === "live" && user && !layoutLoaded) { layoutLoaded = true; syncLayoutFromServer_(); }
   const lc = document.getElementById("layoutCtrls");
   if (lc) lc.style.display = user ? "flex" : "none";
-  if (SYNC.mode === "live" && user && !clkLoaded) { clkLoaded = true; loadClocks(); }
-  if (SYNC.mode === "live" && user && !msgLoaded) { msgLoaded = true; initMessaging(); }
-  if (SYNC.mode === "live" && user && !chatLoaded) { chatLoaded = true; initChats(); }
-  if (SYNC.mode === "live" && user && !puLoaded) { puLoaded = true; loadPickups(); }
-  if (SYNC.mode === "live" && user && !tbLoaded) { tbLoaded = true; loadTripsBoard(); }
-  if (SYNC.mode === "live" && user && !offersLoaded) { offersLoaded = true; initOffers(); }
-  if (SYNC.mode === "live" && user && !cancelsLoaded) { cancelsLoaded = true; initCancels(); }
-  if (SYNC.mode === "live" && user && !bossCalLoaded) { bossCalLoaded = true; setupBossCal_(); }
+  /* Speed fix (Dec 4, 2026): the panel loads used to fire in the
+   * same breath as the shifts load — a dozen Apps Script calls
+   * bursting at once, all competing with the ONE call the boot
+   * screen waits on (browsers cap connections per host, and Apps
+   * Script executions contend). They now start when the shifts load
+   * settles — paint or failure — and each panel keeps its own
+   * loading state until its data lands, exactly as it did when the
+   * burst made it wait anyway. If the data is already in (or the
+   * load already failed), the panels start immediately. */
+  const startPanels_ = () => {
+    if (SYNC.mode === "live" && user && !expLoaded) { expLoaded = true; loadExpenses(); }
+    if (SYNC.mode === "live" && user && !docLoaded) { docLoaded = true; loadPackets(); }
+    if (SYNC.mode === "live" && user && !venLoaded) { venLoaded = true; loadVendors(); }
+    if (SYNC.mode === "live" && user && !invLoaded) { invLoaded = true; loadInvoicesDue(); }
+    if (SYNC.mode === "live" && user && !layoutLoaded) { layoutLoaded = true; syncLayoutFromServer_(); }
+    if (SYNC.mode === "live" && user && !clkLoaded) { clkLoaded = true; loadClocks(); }
+    if (SYNC.mode === "live" && user && !ciLoaded) { ciLoaded = true; initAdminClockIn(); }
+    if (SYNC.mode === "live" && user && !msgLoaded) { msgLoaded = true; initMessaging(); }
+    if (SYNC.mode === "live" && user && !chatLoaded) { chatLoaded = true; initChats(); }
+    if (SYNC.mode === "live" && user && !puLoaded) { puLoaded = true; loadPickups(); }
+    if (SYNC.mode === "live" && user && !tbLoaded) { tbLoaded = true; loadTripsBoard(); }
+    if (SYNC.mode === "live" && user && !offersLoaded) { offersLoaded = true; initOffers(); }
+    if (SYNC.mode === "live" && user && !cancelsLoaded) { cancelsLoaded = true; initCancels(); }
+    if (SYNC.mode === "live" && user && !bossCalLoaded) { bossCalLoaded = true; setupBossCal_(); }
+  };
+  if (SYNC.mode === "live" && user) {
+    if (dataLoaded || loadFailed || !loadPromise_) startPanels_();
+    else loadPromise_.then(startPanels_, startPanels_);
+  }
   if (SYNC.mode === "live" && !user) {
     /* Signed out: no black screen over the login form, and the next
      * sign-in's first load boots behind black again. */
@@ -1075,6 +1122,7 @@ async function loadClocks(){
       `<td style="white-space:nowrap"><button class="small clk-approve" data-row="${r.row}">Approve</button> ` +
       `<button class="small ghost clk-reject" data-row="${r.row}">Reject</button></td></tr>`); }).join("")
       : '<tr><td colspan="8" style="color:#b8b8b8">Nothing waiting — all caught up.</td></tr>';
+    loadOpenClocks();
   } catch(e) {
     body.innerHTML = '<tr><td colspan="8">Could not load the time clock: ' + e.message + '</td></tr>';
   }
@@ -1108,6 +1156,148 @@ document.getElementById("clkBody").addEventListener("click", async ev => {
     btn.disabled = false; delete btn.dataset.armed; btn.textContent = approve ? "Approve" : "Reject";
   }
 });
+
+/* ---------- Admin clock-in (endpoint V46, Dec 4 2026) ----------
+ * Bismark clocks a staffer in from the Tower when they can't punch
+ * in themselves (his ask: "How do I clock someone in from my side?"
+ * — before this, the only path was asking Muse in chat). Same
+ * bubble picker as View As / Job Offers (datalist does nothing on
+ * iOS). Shifts come from the loaded SHIFTS; date + time pre-fill
+ * from the shift's report time (fallback: start time) in the shift's
+ * own zone and stay editable. Two-tap confirm, like Approve. The
+ * endpoint logs the punch under the staffer's OWN email, so their
+ * portal sees the open punch and can clock out against it; the
+ * punch then waits in the review queue below exactly like a
+ * staff-submitted one. */
+let ciLoaded = false, CI_DIR = [], CI_PERSON = null, CI_OPEN = [];
+function ciShiftOf_(){
+  const sel = document.getElementById("ciShift");
+  const id = sel ? sel.value : "";
+  return SHIFTS.find(s => s.shiftId === id) || null;
+}
+function ciShiftsFor_(person){
+  return SHIFTS.filter(s => s.shiftId
+    && s.last.toLowerCase() === String(person.last).toLowerCase()
+    && s.first.toLowerCase() === String(person.first).toLowerCase())
+    .slice().sort((a, b) => shiftDate(a) - shiftDate(b));
+}
+function renderCiDrop(){
+  const drop = document.getElementById("ciDrop");
+  const inp = document.getElementById("ciName");
+  if (!drop || !inp) return;
+  const q = inp.value.trim().toLowerCase();
+  const matches = CI_DIR.filter(r => r.name.toLowerCase().includes(q)).slice(0, 40);
+  drop.innerHTML = matches.length ? matches.map(r =>
+    `<div onmousedown="ciChoose('${r.email.replace(/'/g, "\\'")}')" style="padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line)">${esc(r.name)}${r.zone ? ` <span style="color:#b8b8b8;font-size:.85em">· ${esc(r.zone)}</span>` : ""}</div>`).join("")
+    : '<div style="padding:10px 12px;color:#b8b8b8">No one matches that name.</div>';
+}
+function ciChoose(email){
+  const rec = CI_DIR.find(r => r.email === email) || null;
+  const inp = document.getElementById("ciName");
+  if (inp) inp.value = rec ? rec.name : "";
+  const drop = document.getElementById("ciDrop");
+  if (drop) drop.style.display = "none";
+  CI_PERSON = rec;
+  ciFillShifts_();
+}
+function ciFillShifts_(){
+  const sel = document.getElementById("ciShift");
+  if (!sel) return;
+  const btn = document.getElementById("ciBtn");
+  if (btn) { delete btn.dataset.armed; btn.textContent = "Clock In"; }
+  const msg = document.getElementById("ciMsg");
+  if (msg) msg.textContent = "";
+  if (!CI_PERSON) { sel.innerHTML = '<option value="">Pick a staffer first</option>'; return; }
+  const mine = ciShiftsFor_(CI_PERSON);
+  if (!mine.length) { sel.innerHTML = '<option value="">No shifts on file for ' + esc(CI_PERSON.name) + '</option>'; return; }
+  sel.innerHTML = mine.map(s => {
+    const d = shiftDate(s);
+    const lbl = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+      + " — " + (s.event || "") + (s.job ? " · " + s.job : "")
+      + (s.report ? " · report " + s.report : (s.start ? " · starts " + s.start : ""));
+    return '<option value="' + esc(s.shiftId) + '">' + esc(lbl) + '</option>';
+  }).join("");
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const pick = mine.find(s => shiftDate(s).getTime() === today.getTime())
+    || mine.find(s => shiftDate(s) >= today) || mine[mine.length - 1];
+  sel.value = pick.shiftId;
+  ciFillFromShift_();
+}
+function ciFillFromShift_(){
+  const s = ciShiftOf_();
+  if (!s) return;
+  const d = shiftDate(s);
+  const p2 = n => String(n).padStart(2, "0");
+  document.getElementById("ciDate").value = d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+  const mins = offerMins_(s.report) != null ? offerMins_(s.report) : offerMins_(s.start);
+  document.getElementById("ciTime").value = mins != null ? p2(Math.floor(mins / 60)) + ":" + p2(mins % 60) : "";
+}
+async function loadOpenClocks(){
+  const wrap = document.getElementById("ciOpenWrap");
+  const body = document.getElementById("clkOpenBody");
+  if (!wrap || !body) return;
+  try { CI_OPEN = await TowerSync.loadOpenClocks(); }
+  catch (e) { CI_OPEN = []; wrap.style.display = "none"; return; }
+  document.getElementById("ciOpenCount").textContent = CI_OPEN.length ? "(" + CI_OPEN.length + ")" : "";
+  wrap.style.display = CI_OPEN.length ? "" : "none";
+  body.innerHTML = CI_OPEN.map(r => { const z = punchZone(r); return (
+    `<tr><td><strong>${esc(r.first)} ${esc(r.last)}</strong></td><td>${fmtClockDate(r)}</td><td>${esc(r.event)}</td>` +
+    `<td>${fmtPunch(r.clockIn, z)}</td>` +
+    `<td>In: ${locLink(r.inLoc)}${r.inFence ? "<br>" + fenceBadge(r.inFence) : ""}</td></tr>`); }).join("");
+}
+async function ciSubmit(){
+  const msg = document.getElementById("ciMsg");
+  const btn = document.getElementById("ciBtn");
+  const say = (t, c) => { msg.textContent = t; msg.style.color = c || "#b8b8b8"; };
+  if (!CI_PERSON) { say("Pick the staffer first — tap the name box and choose them from the list.", "#e06c5c"); return; }
+  const s = ciShiftOf_();
+  if (!s) { say("Pick their shift first.", "#e06c5c"); return; }
+  const dv = document.getElementById("ciDate").value, tv = document.getElementById("ciTime").value;
+  if (!dv || !tv) { say("Set the date and the clock-in time.", "#e06c5c"); return; }
+  const open = CI_OPEN.find(x => x.shiftId === s.shiftId);
+  if (open) { say(CI_PERSON.first + " is already clocked in on that shift (in at " + fmtPunch(open.clockIn, punchZone(open)) + ") — they clock out first.", "#e06c5c"); return; }
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = "1";
+    btn.textContent = "Tap again to clock in";
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = "Clock In"; } }, 6000);
+    say("Tap Clock In again to confirm: " + CI_PERSON.name + " · " + (s.event || "shift") + " · in at " + tv + ".", "#b8b8b8");
+    return;
+  }
+  delete btn.dataset.armed;
+  btn.textContent = "Clock In";
+  btn.disabled = true;
+  say("Clocking in…", "#b8b8b8");
+  try {
+    const dp = dv.split("-").map(Number), tp = tv.split(":").map(Number);
+    const iso = TZHelp.instantISO(s.tz, dp[0], dp[1] - 1, dp[2], tp[0] * 60 + tp[1]);
+    const res = await TowerSync.adminClockIn({ last: CI_PERSON.last, first: CI_PERSON.first, shiftId: s.shiftId, tab: SYNC.yearTab, time: iso });
+    if (res && res.forEmail && res.forEmail.toLowerCase() !== CI_PERSON.email.toLowerCase()) {
+      say("⚠ The punch was recorded under " + res.forEmail + " instead of " + CI_PERSON.name + " — flag it to Muse before relying on it.", "#e06c5c");
+    } else if (res && !res.forEmail) {
+      say("⚠ Recorded — but the endpoint update (V46) isn't live yet, so this punch may be sitting under your account instead of " + CI_PERSON.first + "'s, and their portal won't see it. Don't rely on it until the update lands.", "#e0a458");
+    } else {
+      say("✓ " + CI_PERSON.name + " clocked in at " + fmtPunch(res.clockIn, punchZone({ shiftId: s.shiftId })) + " — see “Clocked in right now” below; " + CI_PERSON.first + " can clock out from their portal.", "#7fc97f");
+    }
+    loadOpenClocks();
+  } catch (e) {
+    say("Could not clock in: " + e.message, "#e06c5c");
+  }
+  btn.disabled = false;
+}
+async function initAdminClockIn(){
+  const inp = document.getElementById("ciName");
+  const drop = document.getElementById("ciDrop");
+  if (!inp || !drop) return;
+  CI_DIR = await staffDirectory().catch(() => []);
+  const showPicker = () => { renderCiDrop(); drop.style.display = ""; };
+  inp.addEventListener("focus", showPicker);
+  inp.addEventListener("input", () => { CI_PERSON = null; showPicker(); });
+  inp.addEventListener("blur", () => { setTimeout(() => { drop.style.display = "none"; }, 150); });
+  document.getElementById("ciShift").addEventListener("change", ciFillFromShift_);
+  document.getElementById("ciBtn").addEventListener("click", ciSubmit);
+  loadOpenClocks();
+}
 
 /* ---------- Staff Pages — View As (admin back door, read-only) ---------- */
 /* ONE bubble that does both: click it and the name list drops down to

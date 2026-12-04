@@ -224,6 +224,25 @@ function bustShiftsCache_(tabName) {
   } catch (e) { /* ignore */ }
 }
 
+function staffRecordByName_(last, first) {
+  // V46 (Dec 4 2026): resolve a staffer's Staff Logins record by name —
+  // the admin clock-in path. Only an APPROVED record counts: without
+  // one the staffer has no working portal to see the punch in.
+  // Returns {email, last, first, role, status} or null.
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Staff Logins");
+  if (!sh) return null;
+  var vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) {
+    if (String(vals[i][1] || "").toLowerCase() === String(last || "").toLowerCase()
+      && String(vals[i][2] || "").toLowerCase() === String(first || "").toLowerCase()) {
+      if (String(vals[i][4] || "").toLowerCase() !== "approved") return null;
+      return { email: String(vals[i][0] || ""), last: String(vals[i][1] || ""), first: String(vals[i][2] || ""), role: String(vals[i][3] || "staff"), status: String(vals[i][4] || "") };
+    }
+  }
+  return null;
+}
+
 function staffRecordFor_(email) {
   // Signups are NOT automatic: Bismark approves every account in the
   // "Staff Logins" tab of Master Hours (Email | Last | First | Role | Status)
@@ -1040,7 +1059,7 @@ function vendorSheet_() {
   var sh = ss.getSheetByName("Vendor Pay");
   if (!sh) {
     sh = ss.insertSheet("Vendor Pay");
-    sh.getRange(1, 1, 1, 6).setValues([["Vendor", "Event", "Amount", "Due Date", "Paid Date", "Note"]]);
+    sh.getRange(1, 1, 1, 7).setValues([["Vendor", "Event", "Amount", "Due Date", "Paid Date", "Note", "Client"]]);
   }
   return sh;
 }
@@ -1052,7 +1071,7 @@ function readVendors_() {
     var r = vals[i];
     if (!r[0] && !r[2]) continue;
     out.push({ row: i + 1, vendor: String(r[0] || ""), event: String(r[1] || ""), amount: num_(r[2]),
-      dueDate: fmtDate_(r[3]), paidDate: fmtDate_(r[4]), note: String(r[5] || "") });
+      dueDate: fmtDate_(r[3]), paidDate: fmtDate_(r[4]), note: String(r[5] || ""), client: String(r[6] || "") });
   }
   return out;
 }
@@ -1822,6 +1841,12 @@ function doGet(e) {
     if (p.action === "pendingClocks") {
       return json_(readClockLog_().filter(function (x) { return x.status === "Pending"; }));
     }
+    if (p.action === "openClocks") {
+      // V46: sessions still Open (clocked in, not yet out) — the
+      // Tower's "Clocked in right now" list. Admin-gated like
+      // pendingClocks (same section of doGet).
+      return json_(readClockLog_().filter(function (x) { return x.status === "Open"; }));
+    }
     if (p.action === "staffView") {
       // Admin back door: exactly what a staffer's portal page shows them —
       // their shifts (with owed flags) and their expense submissions.
@@ -2208,13 +2233,30 @@ function doPost(e) {
       // clock-in, Pending at clock-out, and nothing touches Master Hours
       // until Bismark approves — approval posts the hours and marks the
       // shift yellow (owed), so it flows into Who We Owe.
+      // V46 (Dec 4 2026): an admin may clock a staffer in/out from the
+      // Tower — body.last/body.first then name the STAFFER, whose Staff
+      // Logins record supplies the name AND the email the punch is
+      // logged under. Logging under the staffer's own email is what
+      // lets their portal see the open punch and clock out against it,
+      // and the duplicate-open check below runs against the staffer's
+      // sessions, never the admin's. (Before V46 the admin path logged
+      // the punch under the ADMIN's email: invisible to the staffer,
+      // un-clock-out-able by them, and the duplicate check missed.)
       var isBossC = ADMIN_EMAILS.indexOf(email) >= 0;
       var recC = staffRecordFor_(email);
       if (!isBossC && (!recC || String(recC.status).toLowerCase() !== "approved")) {
         return json_({ error: "unauthorized", detail: "account not approved for the time clock" });
       }
-      var cLast = isBossC ? String(body.last || "") : recC.last;
-      var cFirst = isBossC ? String(body.first || "") : recC.first;
+      var cEmail = email, cLast, cFirst;
+      if (isBossC && (String(body.last || "") || String(body.first || ""))) {
+        var recT = staffRecordByName_(String(body.last || ""), String(body.first || ""));
+        if (!recT || !recT.email) throw new Error("No approved staff login on file for " + (String(body.first || "") + " " + String(body.last || "")).trim() + " — they need one before you can clock them in.");
+        cEmail = recT.email; cLast = recT.last; cFirst = recT.first;
+      } else if (isBossC) {
+        cLast = String(body.last || ""); cFirst = String(body.first || "");
+      } else {
+        cLast = recC.last; cFirst = recC.first;
+      }
       var cTab = body.tab || "2026";
       var ssC = SpreadsheetApp.openById(SHEET_ID);
       var shC = ssC.getSheetByName(cTab);
@@ -2222,20 +2264,20 @@ function doPost(e) {
       var cRow = findShiftRowById_(shC, body.shiftId || "");
       if (!cRow) throw new Error("Shift not found: " + (body.shiftId || ""));
       var cVals = shC.getRange(cRow, 1, 1, 23).getValues()[0];
-      if (!isBossC && (String(cVals[0]).toLowerCase() !== cLast.toLowerCase() || String(cVals[1]).toLowerCase() !== cFirst.toLowerCase())) {
+      if (String(cVals[0]).toLowerCase() !== cLast.toLowerCase() || String(cVals[1]).toLowerCase() !== cFirst.toLowerCase()) {
         throw new Error("That shift belongs to someone else.");
       }
       var logC = clockLog_();
-      var sessions = readClockLog_().filter(function (x) { return x.shiftId === String(body.shiftId || "") && x.email.toLowerCase() === email.toLowerCase(); });
+      var sessions = readClockLog_().filter(function (x) { return x.shiftId === String(body.shiftId || "") && x.email.toLowerCase() === cEmail.toLowerCase(); });
       var openS = null;
       sessions.forEach(function (x) { if (x.status === "Open") openS = x; });
       if (body.action === "clockIn") {
         if (openS) throw new Error("You are already clocked in for this shift.");
         var inIso = String(body.time || new Date().toISOString());
         var fenceIn = fenceStr_(body, cVals);
-        logC.appendRow([new Date(), email, cLast, cFirst, fmtDate_(new Date(inIso)), String(cVals[5] || ""), String(body.shiftId || ""), cTab, inIso, "", locStr_(body), "", "", "Open", fenceIn, "", String(cVals[19] || "")]);
+        logC.appendRow([new Date(), cEmail, cLast, cFirst, fmtDate_(new Date(inIso)), String(cVals[5] || ""), String(body.shiftId || ""), cTab, inIso, "", locStr_(body), "", "", "Open", fenceIn, "", String(cVals[19] || "")]);
         SpreadsheetApp.flush();
-        return json_({ ok: true, status: "Open", clockIn: inIso, fence: fenceIn });
+        return json_({ ok: true, status: "Open", clockIn: inIso, fence: fenceIn, forEmail: cEmail, forName: (cFirst + " " + cLast).trim() });
       }
       // clockOut
       if (!openS) throw new Error("No open clock-in for this shift.");
@@ -2249,7 +2291,7 @@ function doPost(e) {
       var fenceOut = fenceStr_(body, cVals);
       logC.getRange(openS.row, 16).setValue(fenceOut);
       SpreadsheetApp.flush();
-      return json_({ ok: true, status: "Pending", clockOut: outIso, hours: hrsC, fence: fenceOut });
+      return json_({ ok: true, status: "Pending", clockOut: outIso, hours: hrsC, fence: fenceOut, forEmail: cEmail });
     }
     if (body.action === "tripStatus") {
       // Trip cards (V22): a greeter/driver works their own pickup
@@ -2405,25 +2447,37 @@ function doPost(e) {
         SpreadsheetApp.flush();
         return json_({ ok: true, status: "Rejected " + todayA });
       }
-      var newExp = addToShiftExpenses_(String(aVals[7] || "2026"), String(aVals[6] || ""), num_(aVals[8]));
+      // Edit-then-approve (Bismark, Dec 3): the boss may correct the
+      // amount or reason in the queue first — the FINAL values are
+      // what get approved and posted.
+      var finalAmt = num_(aVals[8]);
+      var edited = false;
+      if (body.amount !== undefined && body.amount !== null && String(body.amount) !== "") {
+        var reqAmt = num_(body.amount);
+        if (reqAmt !== finalAmt) { logSh.getRange(aRow, 9).setValue(reqAmt); finalAmt = reqAmt; edited = true; }
+      }
+      if (body.reason !== undefined && String(body.reason || "") !== String(aVals[9] || "")) {
+        logSh.getRange(aRow, 10).setValue(String(body.reason || "")); edited = true;
+      }
+      var newExp = addToShiftExpenses_(String(aVals[7] || "2026"), String(aVals[6] || ""), finalAmt);
       // Approving an expense makes it owed: mark the shift's row yellow
       // (the owed rule), even if the shift itself was already paid, so
       // Who We Owe picks the amount up in that staffer's total.
       var shA = SpreadsheetApp.openById(SHEET_ID).getSheetByName(String(aVals[7] || "2026"));
       var rowA = shA ? findShiftRowById_(shA, String(aVals[6] || "")) : 0;
       if (rowA) shA.getRange(rowA, 1, 1, 18).setBackground(YELLOW);
-      logSh.getRange(aRow, 13).setValue("Approved " + todayA);
+      logSh.getRange(aRow, 13).setValue("Approved " + todayA + (edited ? " (edited at approval)" : ""));
       SpreadsheetApp.flush();
       bustShiftsCache_(String(aVals[7] || "2026"));
-      return json_({ ok: true, status: "Approved " + todayA, expensesNow: newExp });
+      return json_({ ok: true, status: "Approved " + todayA, expensesNow: newExp, finalAmount: finalAmt, edited: edited });
     }
     if (body.action === "saveVendor") {
       if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
       var vsh = vendorSheet_();
-      var vRow = [String(body.vendor || ""), String(body.event || ""), num_(body.amount), String(body.dueDate || ""), String(body.paidDate || ""), String(body.note || "")];
+      var vRow = [String(body.vendor || ""), String(body.event || ""), num_(body.amount), String(body.dueDate || ""), String(body.paidDate || ""), String(body.note || ""), String(body.client || "")];
       if (!vRow[0]) throw new Error("Vendor name is required.");
       var vTarget = Number(body.row) || 0;
-      if (vTarget >= 2) vsh.getRange(vTarget, 1, 1, 6).setValues([vRow]);
+      if (vTarget >= 2) vsh.getRange(vTarget, 1, 1, 7).setValues([vRow]);
       else { vsh.appendRow(vRow); vTarget = vsh.getLastRow(); }
       SpreadsheetApp.flush();
       return json_({ ok: true, row: vTarget });

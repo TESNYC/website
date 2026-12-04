@@ -194,6 +194,36 @@
   <div class="panel" id="p-clock">
     <h2>⏰ Time Clock — To Review <span id="clkCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Staff clock-ins waiting on you. Check the punches against the schedule, adjust the hours if you need to, then <strong>Approve</strong> — the approved hours post to that shift in Master Hours and the line turns yellow, so it lands in Who We Owe. Location stamps show where they punched (tap to open the map).</p>
+    <div id="ciBox" style="border:1px solid var(--gold-deep);border-radius:12px;padding:12px;margin-bottom:14px">
+      <h3 style="margin:0 0 6px;font-size:1rem">➕ Clock someone in</h3>
+      <p style="color:#b8b8b8;margin:0 0 10px">For when a staffer can't punch in themselves. Pick the person and their shift — the time starts at their report time and you can change it. The punch lands under <strong>their</strong> name: they see it in their portal and can clock out there, and it waits for your approval below once they clock out.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <label style="flex:1 1 190px;min-width:0">Staffer
+          <span style="position:relative;display:block">
+            <input id="ciName" type="text" placeholder="Tap or type a name…" autocomplete="off" style="width:100%">
+            <span id="ciDrop" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:30;max-height:240px;overflow-y:auto;background:var(--card);border:1px solid var(--gold-deep);border-radius:10px;margin-top:4px;box-shadow:0 10px 30px rgba(0,0,0,.55)"></span>
+          </span>
+        </label>
+        <label style="flex:2 1 240px;min-width:0">Their shift
+          <select id="ciShift" style="width:100%"><option value="">Pick a staffer first</option></select>
+        </label>
+        <label style="flex:0 1 165px;min-width:0">Date
+          <input id="ciDate" type="date" style="width:100%">
+        </label>
+        <label style="flex:0 1 130px;min-width:0">Time in
+          <input id="ciTime" type="time" style="width:100%">
+        </label>
+        <button id="ciBtn" type="button" style="flex:0 0 auto">Clock In</button>
+      </div>
+      <p id="ciMsg" style="margin-top:8px"></p>
+    </div>
+    <div id="ciOpenWrap" style="display:none;margin-bottom:14px">
+      <h3 style="margin:0 0 8px;font-size:1rem">🟢 Clocked in right now <span id="ciOpenCount" style="color:#b8b8b8;font-size:.85rem"></span></h3>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Staff</th><th>Date</th><th>Event</th><th>In</th><th>Location</th></tr></thead>
+        <tbody id="clkOpenBody"></tbody>
+      </table></div>
+    </div>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Staff</th><th>Date</th><th>Event</th><th>In</th><th>Out</th><th>Location</th><th>Hours</th><th></th></tr></thead>
       <tbody id="clkBody"><tr><td colspan="8">Loading…</td></tr></tbody>
@@ -377,10 +407,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
 <script src="../portal/app-login.js?v=13"></script>
-<script src="auth.js?v=223"></script>
-<script src="sync.js?v=244"></script>
+<script src="auth.js?v=224"></script>
+<script src="sync.js?v=246"></script>
 <script src="messaging.js?v=14"></script>
-<script src="tower.js?v=271"></script>
+<script src="tower.js?v=273"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
