@@ -280,9 +280,14 @@
    * dialog with a MASKED field and an eye toggle. This asks for the
    * EXISTING password (verified against the account before anything
    * is stored), so: no rules checklist, no confirmation field —
-   * masked + eye only. Cancel resolves null and changes nothing;
-   * cancelling never signs the user out. */
-  function askExistingPassword(label) {
+   * masked + eye only. The dialog itself just resolves the typed
+   * value, or null on Cancel / empty submit. What null MEANS is the
+   * caller's business — and for the enrollment caller it means the
+   * verification was refused, which ends the session (see
+   * enrollmentKickOut in watchEnrollment). `note` is an optional
+   * plain-words line shown above the field (used for the one retry
+   * after a wrong password). */
+  function askExistingPassword(label, note) {
     return new Promise(function (resolve) {
       var overlay = document.createElement("div");
       overlay.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px";
@@ -291,6 +296,13 @@
       var text = document.createElement("div");
       text.style.cssText = "font-size:.95rem;color:#f2f2f2";
       text.textContent = "Enter your TES OnSite account password once, so " + label + " can store it safely on this phone:";
+      card.appendChild(text);
+      if (note) {
+        var noteEl = document.createElement("div");
+        noteEl.style.cssText = "font-size:.9rem;color:#e8b64c";
+        noteEl.textContent = note;
+        card.appendChild(noteEl);
+      }
       var wrap = document.createElement("span");
       wrap.style.cssText = "position:relative;display:block";
       var input = document.createElement("input");
@@ -325,7 +337,6 @@
       cancel.style.cssText = "flex:1;padding:12px";
       row.appendChild(ok);
       row.appendChild(cancel);
-      card.appendChild(text);
       card.appendChild(wrap);
       card.appendChild(row);
       overlay.appendChild(card);
@@ -350,12 +361,47 @@
    * account with no password provider can't enroll (the alert says how to
    * set one). Already-enrolled devices silently refresh stored credentials
    * when a password sign-in supplies new ones. The offer is made at most
-   * once per app session (sessionStorage) so it never nags. */
+   * once per app session (sessionStorage) so it never nags. The password
+   * ask itself is a verification gate, not an opt-out: cancelling it, or
+   * failing it twice, signs the user out (Dec 4 2026 — enrollmentKickOut
+   * below). */
   function offeredThisSession() {
     try { return sessionStorage.getItem("tessaBioOffered") === "1"; } catch (e) { return false; }
   }
   function markOffered() {
     try { sessionStorage.setItem("tessaBioOffered", "1"); } catch (e) { /* ignore */ }
+  }
+  function clearOffered() {
+    try { sessionStorage.removeItem("tessaBioOffered"); } catch (e) { /* ignore */ }
+  }
+  /* ENROLLMENT VERIFICATION KICK-OUT (Bismark, Dec 4 2026): he
+   * cancelled the enrollment password dialog and the app left him
+   * signed in at the Tower — "It still let me in. It should have
+   * kicked me out." In his model that dialog is a VERIFICATION step,
+   * not an optional extra: no verification, no entry. So in the
+   * enrollment flow ONLY:
+   *  - Cancel / empty submit / any dismissal of the password dialog
+   *    ends the session (sign out → app login screen).
+   *  - A wrong password (reauthentication fails) gets ONE retry
+   *    inside the dialog; a second failure — or cancelling the
+   *    retry — also ends the session, after a plain-words message.
+   * Signing out is all it takes to land on the app login: on the
+   * portal the null auth event renders the login form, and on a
+   * Tower page tower/auth.js bounces a signed-out app page to the
+   * portal login (the Tower's own login form never shows in the
+   * app). The offered-flag is cleared so the next deliberate
+   * sign-in offers the verification again — the escape hatch is
+   * declining the "Enable Face ID?" offer itself, BEFORE the
+   * verification dialog opens; once he says yes to enabling, the
+   * password must verify or he's out.
+   * SCOPE GUARD: this applies ONLY to this enrollment verification
+   * dialog. Cancelling Change password / Set password / any other
+   * dialog still never signs anyone out (his earlier ruling), and
+   * desktop never reaches here (no plugin → no enrollment). */
+  async function enrollmentKickOut() {
+    clearOffered();
+    try { if (window.TessaAppGate) window.TessaAppGate.noteSignedOut(); } catch (e) { /* ignore */ }
+    try { await firebase.auth().signOut(); } catch (e) { /* the login form / portal bounce still follows */ }
   }
   /* SETTLE DELAY (Dec 3 2026, build-42 crash fix): Bismark reported the
    * app crashing right AFTER sign-in. The post-sign-in sequence on
@@ -425,12 +471,28 @@
         if (!email) return;
         if (!pass) {
           pass = await askExistingPassword(label);
-          if (!pass) return;
-          try {
-            var cred = firebase.auth.EmailAuthProvider.credential(email, pass);
-            await u.reauthenticateWithCredential(cred);
-          } catch (e) {
-            window.alert("That password didn't verify against this account, so " + label + " wasn't enabled. If your account doesn't have a password yet, use the Set/Change password button while signed in, then sign out and back in to enable " + label + ".");
+          // Cancel / empty / dismissed = verification refused → out
+          // (see enrollmentKickOut). NOT a silent return anymore.
+          if (!pass) { await enrollmentKickOut(); return; }
+          var verified = false;
+          for (var attempt = 1; attempt <= 2 && !verified; attempt++) {
+            try {
+              var cred = firebase.auth.EmailAuthProvider.credential(email, pass);
+              await u.reauthenticateWithCredential(cred);
+              verified = true;
+            } catch (e) {
+              if (attempt === 1) {
+                // ONE retry, inside the dialog, with the failure
+                // stated in plain words. Cancelling the retry is a
+                // refusal too → out.
+                pass = await askExistingPassword(label, "That password didn't match this account. One more try — if it doesn't verify, you'll be signed out.");
+                if (!pass) { await enrollmentKickOut(); return; }
+              }
+            }
+          }
+          if (!verified) {
+            window.alert("That password didn't verify against this account, so " + label + " wasn't enabled — and you've been signed out. Sign back in to try again. If your account doesn't have a password yet, sign in, use the Set/Change password button first, then enable " + label + ".");
+            await enrollmentKickOut();
             return;
           }
         }
