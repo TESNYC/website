@@ -341,7 +341,7 @@ async function saveShiftFromForm(f, d){
   const oldShift = f.shiftId.value ? (SHIFTS.find(s => s.shiftId === f.shiftId.value) || null) : null;
   const shift = { shiftId: f.shiftId.value || ("TES-" + Date.now()), last: f.last.value.trim(), first: f.first.value.trim(),
     month: MONTHS[d.getMonth()], day: d.getDate(), year: d.getFullYear(), event: f.event.value.trim(), client: f.client.value.trim(), report: f.report.value ? fmtTime(f.report.value) : "", job: f.job.value.trim(),
-    city: f.city.value.trim(), start: f.start.value.trim(), end: f.end.value.trim(),
+    city: f.city.value.trim(), start: fmtTime(f.start.value), end: fmtTime(f.end.value),
     hours: Number(f.hours.value), rate: Number(f.rate.value), expenses: Number(f.expenses.value)||0,
     balanceToMin: Number(f.balanceToMin.value)||0, paidDate: oldShift ? (oldShift.paidDate || "") : "",
     owed: f.owedFlag.checked,
@@ -1097,6 +1097,41 @@ function fmtPunch(iso, zone) {
     ab = p ? p.value : "";
   } catch (e) {}
   return t + (ab ? " " + ab : "");
+}
+/* Time format helpers (restored Dec 4, BUG-019): fmtTime and to24 were
+ * lost from the shared files in a refactor, which broke Save Shift
+ * ("Can't find variable: fmtTime") whenever a Report time was typed.
+ * They live in tower.js itself now so no other file's cleanup can
+ * strand them again. fmtTime normalizes anything typed — "8:30 AM",
+ * "10am", "14:30" — to the sheet's one format, "8:30 AM"; text it
+ * cannot parse (e.g. "TBD") passes through untouched. to24 is the
+ * reverse, for filling the form when editing. */
+function fmtTime(v){
+  const t = String(v || "").trim();
+  if (!t) return "";
+  const m = t.match(/^(\d{1,2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\.?$/);
+  if (m) {
+    let h = Number(m[1]); if (h === 0) h = 12;
+    return h + ":" + (m[2] || "00") + " " + m[3].toUpperCase() + "M";
+  }
+  const m24 = t.match(/^(\d{1,2}):(\d{2})$/);
+  if (m24) {
+    let h = Number(m24[1]); const ap = h >= 12 ? "PM" : "AM"; h = h % 12; if (h === 0) h = 12;
+    return h + ":" + m24[2] + " " + ap;
+  }
+  return t;
+}
+function to24(v){
+  const t = String(v || "").trim();
+  if (!t) return "";
+  const m = t.match(/^(\d{1,2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\.?$/);
+  if (m) {
+    let h = Number(m[1]) % 12; if (m[3].toUpperCase() === "P") h += 12;
+    return String(h).padStart(2, "0") + ":" + (m[2] || "00");
+  }
+  const m24 = t.match(/^(\d{1,2}):(\d{2})$/);
+  if (m24) return String(Number(m24[1])).padStart(2, "0") + ":" + m24[2];
+  return t;
 }
 /* The endpoint sends log dates as raw Date strings ("Tue Dec 01 2026
  * 03:00:00 GMT-0500 (Eastern Standard Time)") — render a clean calendar
