@@ -1185,9 +1185,17 @@ async function loadWeather(){
     const p0 = periods.find(p => p.isDaytime);
     if (p0) {
       const wxOpts = Array.from(document.getElementById("wxCity").options).map(o => '<option' + (o.value === city ? " selected" : "") + ">" + esc(o.text) + "</option>").join("");
+      const wxDays = [];
+      for (let i = 0; i < periods.length && wxDays.length < 4; i++) {
+        if (!periods[i].isDaytime) continue;
+        wxDays.push({ p: periods[i], night: periods[i + 1] && !periods[i + 1].isDaytime ? periods[i + 1] : null });
+      }
+      const rainOf = p => p.probabilityOfPrecipitation && p.probabilityOfPrecipitation.value != null ? p.probabilityOfPrecipitation.value : null;
+      const t0 = wxDays[0];
       setMiniInfo_("p-weather", '<div class="mi-row" style="margin-top:0"><select id="wxCityMini" aria-label="Weather city">' + wxOpts + '</select></div>'
-        + '<div style="margin-top:4px"><span style="font-size:1.5rem;vertical-align:-4px">' + wxIcon_(p0.shortForecast) + "</span> " + esc(label) + " · <strong>" + Math.round(p0.temperature) + "°</strong> " + esc(p0.shortForecast || "") + "</div>"
-        + '<div class="mi-row"><button type="button" class="mini-open" data-panel="p-weather">See 4 days →</button></div>');
+        + '<div style="margin-top:6px;display:flex;gap:10px;align-items:center"><span style="font-size:2.4rem;line-height:1">' + wxIcon_(t0.p.shortForecast) + '</span><div><div>' + esc(label) + ' · <strong style="font-size:1.15rem">' + Math.round(t0.p.temperature) + '°</strong></div><div>' + esc(t0.p.shortForecast || "") + '</div><div style="color:#8a8a8a;font-size:.8rem">Low ' + (t0.night ? Math.round(t0.night.temperature) + "°" : "—") + (rainOf(t0.p) != null ? " · Rain " + rainOf(t0.p) + "%" : "") + (t0.p.windSpeed ? " · Wind " + esc(t0.p.windSpeed) : "") + "</div></div></div>"
+        + wxDays.slice(1).map(d => '<div class="mi-line" style="margin-top:5px">' + wxIcon_(d.p.shortForecast) + " <strong>" + esc(d.p.name) + "</strong> " + Math.round(d.p.temperature) + "° / " + (d.night ? Math.round(d.night.temperature) + "°" : "—") + (rainOf(d.p) != null ? " · 💧" + rainOf(d.p) + "%" : "") + " — " + esc(d.p.shortForecast || "") + "</div>").join("")
+        + '<div class="mi-row"><button type="button" class="mini-open" data-panel="p-weather">Full forecast →</button></div>');
     }
   } catch(e){ out.innerHTML = '<p style="color:#e06c5c">Weather unavailable right now.</p>'; }
 }

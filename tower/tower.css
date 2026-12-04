@@ -89,6 +89,9 @@ body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outl
    inside the pop-up that fixed height must go, or tall content (the shift
    form) spills past the pop-up box. (Bismark screenshot, Dec 3.) */
 #panelModalBody>.panel{height:auto!important;grid-column:auto!important}
+/* Mini cards have a fixed height from the saved layout — clip anything
+   taller instead of spilling onto the cards below. */
+.panel.mini{overflow:hidden}
 /* Interactive bits inside a mini card's info area (weather city picker,
    onboarding quick-send) — compact dark controls. */
 .mini-info input,.mini-info select{background:#0f0f0f;border:1px solid #333;color:#fff;padding:6px 8px;border-radius:6px;font-size:.85rem;width:100%;min-width:0}
