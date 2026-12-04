@@ -181,12 +181,26 @@
     /* Called by tower/auth.js after it acts on a signed-in event that
      * was NOT intercepted. Inside the app that can only be a deliberate
      * sign-in from the lock screen (password form, Face ID unlock, or
-     * native Google/Apple). Lifts the gate for this app session. */
+     * native Google/Apple) — or, on a Tower page, the live session
+     * that arrived through the portal gate this app session (the app
+     * cold-opens only on the portal; a Tower page is reachable solely
+     * past it). The deliberate flag is recorded ALWAYS, and only the
+     * gate-LIFTING side effects are conditional on the gate being
+     * armed. Dec 4 2026 (dead "Enable Face ID" tap): this used to
+     * early-return when the gate wasn't armed, so the flag could
+     * never be (re)set — not after a kick-out + re-sign-in on the
+     * portal (gate already lifted, noteSignedOut had cleared the
+     * flag), and never on a Tower page (the gate never arms there,
+     * and the sessionStorage proof does not always survive the
+     * portal→Tower navigation in WKWebView). blocksEnrollment() then
+     * stayed true for the rest of the page load and the enrollment
+     * watcher silently suppressed the Face ID offer forever — the
+     * button Bismark tapped did nothing, on every repeat attempt. */
     noteDeliberate: function () {
-      if (!active) return;
       deliberate = true;
-      active = false;
       try { sessionStorage.setItem(KEY, "1"); } catch (e) { /* ignore */ }
+      if (!active) return;
+      active = false;
       document.documentElement.classList.remove("app-gate");
       resetIdleTimer(); // signing in is activity: fresh idle window
     },
