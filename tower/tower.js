@@ -492,6 +492,25 @@ document.addEventListener("click", e => {
       if (++n > 24) clearInterval(iv);
     }, 500);
   }
+  if (e.target.closest && e.target.closest("#venMiniAdd")) {
+    const nameEl = document.getElementById("venMiniName"), amtEl = document.getElementById("venMiniAmt"), evEl = document.getElementById("venMiniEvent");
+    const status = document.querySelector(".mini-ven-status");
+    const name = nameEl ? nameEl.value.trim() : "", amt = amtEl ? amtEl.value : "";
+    if (!name || !(Number(amt) > 0)) { if (status) { status.textContent = "Type the vendor and the amount first."; status.style.color = "var(--red)"; } return; }
+    const f = document.getElementById("venForm");
+    f.vendor.value = name; f.amount.value = amt; f.event.value = evEl ? evEl.value.trim() : ""; f.dueDate.value = ""; f.note.value = "";
+    if (status) { status.textContent = "Saving…"; status.style.color = "#b8b8b8"; }
+    f.requestSubmit();
+    let n = 0;
+    const iv = setInterval(() => {
+      const src = document.getElementById("venMsg"), dst = document.querySelector(".mini-ven-status");
+      if (src && dst && src.textContent && src.textContent !== "Saving…") {
+        dst.textContent = src.textContent; dst.style.color = src.style.color || "#b8b8b8";
+        if (src.textContent.indexOf("✓ Saved") === 0) { ["venMiniName", "venMiniAmt", "venMiniEvent"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; }); }
+      }
+      if (++n > 24) clearInterval(iv);
+    }, 500);
+  }
 });
 document.addEventListener("change", e => {
   if (e.target && e.target.id === "wxCityMini") {
@@ -527,7 +546,10 @@ async function loadVendors(){
     const openTotal = open.reduce((a, r) => a + (Number(r.amount) || 0), 0);
     document.getElementById("venCount").textContent = rows.length
       ? "(" + open.length + " unpaid — " + money(openTotal) + " owed)" : "";
-    setMiniInfo_("p-vendor", open.length ? "<strong>" + open.length + "</strong> unpaid · <strong>" + money(openTotal) + "</strong> owed to vendors" : "All vendors paid");
+    setMiniInfo_("p-vendor", "Balance owed: <strong>" + money(openTotal) + "</strong>" + (open.length ? " · " + open.length + " unpaid" : " · all vendors paid")
+      + open.slice(0, 3).map(r => '<div class="mi-line"><strong>' + esc(r.vendor) + "</strong>" + (r.event ? " · " + esc(r.event) : "") + " — " + money(r.amount) + (r.dueDate ? " · due " + esc(r.dueDate) : "") + "</div>").join("")
+      + (open.length > 3 ? "<div>+" + (open.length - 3) + " more</div>" : "")
+      + '<div class="mini-ven"><div class="mi-row"><input id="venMiniName" type="text" placeholder="Vendor" autocomplete="off"><input id="venMiniAmt" type="number" step="0.01" min="0" placeholder="Amount $"></div><div class="mi-row"><input id="venMiniEvent" type="text" placeholder="Event (optional)" autocomplete="off"><button type="button" id="venMiniAdd">Add</button></div><div class="mi-row"><span class="mini-ven-status" style="flex:1"></span></div></div>');
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr${r.paidDate ? "" : ' style="background:rgba(247,213,123,.08)"'}><td><strong>${r.vendor}</strong></td><td>${r.event || ""}</td>` +
       `<td>${money(r.amount)}</td><td>${r.dueDate || "—"}</td><td>${r.paidDate || "—"}</td><td>${r.note || ""}</td>` +

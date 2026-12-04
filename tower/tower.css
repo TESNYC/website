@@ -106,7 +106,7 @@ html.embed header{display:none}
   .panel.mini>*:not(h2):not(.layout-handle):not(.mini-sum):not(.layout-resize):not(.mini-info){display:none!important}
   .panel.mini h2{margin-bottom:4px}
   .mini-sum{display:none!important}
-  .mini-info{display:block;color:#a3a3a3;font-size:.86rem;line-height:1.5;margin-top:2px}
+  .panel.mini .mini-info{display:block;color:#a3a3a3;font-size:.86rem;line-height:1.5;margin-top:2px}
   .mini-info strong{color:var(--gold-light)}
 }
 
