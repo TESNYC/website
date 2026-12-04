@@ -55,5 +55,15 @@ body.locked #authArea > div {
 body.locked #authArea input {
   text-align: center;
   padding: 12px;
-  font-size: 1rem;
+  font-size: 16px;
+}
+
+/* iOS auto-zoom fix (Bismark's screenshot, Dec 3 2026): the auth inputs
+ * had NO explicit font-size, so they rendered under 16px and iOS zoomed
+ * the whole login page in on tap, clipping both sides and never zooming
+ * back. Any input/select/textarea at 16px+ never triggers that zoom. */
+body.locked input,
+body.locked select,
+body.locked textarea {
+  font-size: 16px;
 }

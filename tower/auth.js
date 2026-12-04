@@ -80,6 +80,19 @@
     const hint = document.getElementById("authHint");
     document.getElementById("authGoogle").onclick = async () => {
       err.textContent = "";
+      // Inside the app, the web popup/redirect flows CANNOT complete:
+      // window.open and cross-host WebView navigations are ejected to the
+      // external browser (no server.allowNavigation for the Firebase auth
+      // domain / Google), so the OAuth round-trip never returns to the
+      // app. In the app: native plugin sign-in (portal/app-login.js) or a
+      // plain explanation — never the web flow. (Diagnosed Dec 3 2026
+      // from Bismark's iPhone: Google tap landed him in Chrome.)
+      const inAppNow = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+      if (inAppNow) {
+        if (window.TessaSocialLogin && await window.TessaSocialLogin.tryNativeGoogle(err)) return;
+        err.textContent = "Google sign-in inside the app arrives with tonight's app update — it can't run in your phone's browser. Until then, sign in with your email and password above.";
+        return;
+      }
       const provider = new firebase.auth.GoogleAuthProvider();
       try {
         await firebase.auth().signInWithPopup(provider);
@@ -96,10 +109,10 @@
     if (isPortal) {
       // Sign in with Apple — real Firebase OAuth (apple.com provider).
       // In a browser: popup first, redirect fallback (same pattern as
-      // Google). Inside the Capacitor app a popup window can't reliably
-      // post back into the WKWebView, so the app goes straight to the
-      // redirect flow; getRedirectResult() in the init block below
-      // surfaces its result/error on return. NOTE: this only completes
+      // Google). Inside the Capacitor app the web flows are never used
+      // (they get ejected to the external browser — see the Google
+      // handler); the app branch below uses the native plugin instead.
+      // NOTE: the browser flow only completes
       // once the Apple provider is enabled in the Firebase console with
       // an Apple Services ID + key (Apple-side setup) — until then
       // Firebase answers operation-not-allowed and friendly() says so.
@@ -110,9 +123,11 @@
         provider.addScope("name");
         const inApp = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
         if (inApp) {
-          err.textContent = "Opening Apple sign-in…";
-          try { await firebase.auth().signInWithRedirect(provider); }
-          catch (e) { err.textContent = friendly(e); }
+          // Same rule as Google: no web redirect inside the app (it gets
+          // ejected to the external browser and never returns). Native
+          // Apple sign-in via the social-login plugin, or a plain note.
+          if (window.TessaSocialLogin && await window.TessaSocialLogin.tryNativeApple(err)) return;
+          err.textContent = "Apple sign-in inside the app arrives with tonight's app update. Until then, sign in with your email and password above.";
           return;
         }
         try {

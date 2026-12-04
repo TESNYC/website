@@ -124,3 +124,120 @@
 
   window.TessaAppLogin = { mountUnlockButton: mountUnlockButton };
 })();
+
+/* Tessa app — NATIVE Google / Apple sign-in (staged Dec 3 2026).
+ *
+ * Why this exists: inside the Capacitor app, Firebase's web flows cannot
+ * work. signInWithPopup opens the Firebase auth handler with window.open,
+ * which iOS hands to the external browser; the signInWithRedirect fallback
+ * navigates the WebView to firebaseapp.com / accounts.google.com, and
+ * because capacitor.config.json has no server.allowNavigation for those
+ * hosts, iOS ejects those navigations to the external browser too. Either
+ * way the OAuth round-trip can never post back into the app's WebView, so
+ * the user lands in Chrome/Safari (on whatever tab was open there — in
+ * Bismark's case a stale, revoked TestFlight invitation page) and the app
+ * never signs in. Google additionally blocks OAuth from embedded WebView
+ * user agents outright. The durable fix is the native plugin
+ * @capgo/capacitor-social-login: the OS presents its own Google/Apple
+ * sign-in sheet, the plugin returns an ID token, and Firebase signs in
+ * with that credential — no browser, no WebView navigation.
+ *
+ * CLIENT IDs: Google sign-in needs the Firebase project's OAuth client
+ * IDs, which live in the Firebase console (Project settings) and in
+ * GoogleService-Info.plist (iOS) — neither is in this repo yet, so the
+ * constants below are EMPTY placeholders. While they are empty (or the
+ * plugin is absent, e.g. build 37), available() returns false and
+ * tower/auth.js shows a plain "needs the app update" message in the app
+ * instead of ejecting the user to a browser. Fill in:
+ *   GOOGLE_WEB_CLIENT_ID — the Web client ID (also iOSServerClientId)
+ *   GOOGLE_IOS_CLIENT_ID — the iOS client ID (REVERSED_CLIENT_ID from
+ *                          GoogleService-Info.plist goes in Info.plist
+ *                          as the URL scheme)
+ */
+(function () {
+  var GOOGLE_WEB_CLIENT_ID = ""; // TODO: Firebase console → Project settings → Web client ID
+  var GOOGLE_IOS_CLIENT_ID = ""; // TODO: GoogleService-Info.plist → CLIENT_ID
+  var initialized = false;
+
+  function socialPlugin() {
+    var C = window.Capacitor;
+    if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform()) return null;
+    return (C.Plugins && C.Plugins.SocialLogin) || null;
+  }
+  function available() {
+    return !!socialPlugin() && !!GOOGLE_WEB_CLIENT_ID;
+  }
+  async function init(p) {
+    if (initialized) return;
+    await p.initialize({
+      google: {
+        webClientId: GOOGLE_WEB_CLIENT_ID,
+        iOSClientId: GOOGLE_IOS_CLIENT_ID || undefined,
+        iOSServerClientId: GOOGLE_WEB_CLIENT_ID,
+        mode: "online"
+      },
+      apple: {}
+    });
+    initialized = true;
+  }
+  function randomNonce() {
+    var a = new Uint8Array(16);
+    crypto.getRandomValues(a);
+    return Array.from(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+  async function sha256hex(text) {
+    try {
+      var buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+    } catch (e) { return null; }
+  }
+
+  /* Returns true when the native flow handled the tap (success OR a
+   * user-visible failure), false when native sign-in is unavailable and
+   * the caller should fall back. Throws nothing. */
+  async function tryNativeGoogle(errEl) {
+    var p = socialPlugin();
+    if (!p || !available()) return false;
+    try {
+      await init(p);
+      var res = await p.login({ provider: "google", options: {} });
+      var idToken = res && res.result && res.result.idToken;
+      if (!idToken) throw new Error("no-id-token");
+      var cred = firebase.auth.GoogleAuthProvider.credential(idToken);
+      await firebase.auth().signInWithCredential(cred);
+      return true;
+    } catch (e) {
+      if (errEl) errEl.textContent = "Google sign-in was cancelled or didn't complete — try again, or use your email and password.";
+      return true;
+    }
+  }
+
+  async function tryNativeApple(errEl) {
+    var p = socialPlugin();
+    if (!p) return false;
+    try {
+      await init(p);
+      var rawNonce = randomNonce();
+      var hashed = await sha256hex(rawNonce);
+      var res = await p.login({
+        provider: "apple",
+        options: { scopes: ["email", "name"], nonce: hashed || rawNonce }
+      });
+      var idToken = res && res.result && res.result.idToken;
+      if (!idToken) throw new Error("no-id-token");
+      var provider = new firebase.auth.OAuthProvider("apple.com");
+      var cred = provider.credential({ idToken: idToken, rawNonce: rawNonce });
+      await firebase.auth().signInWithCredential(cred);
+      return true;
+    } catch (e) {
+      if (errEl) errEl.textContent = "Apple sign-in was cancelled or didn't complete — try again, or use your email and password.";
+      return true;
+    }
+  }
+
+  window.TessaSocialLogin = {
+    available: available,
+    tryNativeGoogle: tryNativeGoogle,
+    tryNativeApple: tryNativeApple
+  };
+})();
