@@ -588,6 +588,14 @@ async function clientList_(){
   clientListCache_ = [...new Set([...fromList, ...fromShifts])].sort();
   return clientListCache_;
 }
+/* The bubble must open INSTANTLY with a useful list, even before the
+ * endpoint answers (Apps Script cold calls take seconds): seed names
+ * + clients already on loaded shifts + the cached endpoint list. */
+const CLIENT_SEED_ = ["Akorn", "Aerom\u00e9xico", "Big Wave Events", "Bschool Travel", "FIDE", "On Location", "Samsung", "UFC", "Ultimate Transportation", "Zuffa Boxing"];
+function clientListSync_(){
+  const fromShifts = (typeof SHIFTS !== "undefined" ? SHIFTS : []).map(s => s.client).filter(Boolean);
+  return [...new Set([...(clientListCache_ || []), ...fromShifts, ...CLIENT_SEED_])].sort();
+}
 let cpEl_ = null, cpInput_ = null;
 function closeClientPick_(){ if (cpEl_) { cpEl_.remove(); cpEl_ = null; cpInput_ = null; } }
 function positionClientPick_(input){
@@ -602,21 +610,23 @@ function renderClientPick_(input, names){
   cpEl_.innerHTML = hits.length ? hits.map(n => `<button type="button" class="cp-item">${esc(n)}</button>`).join("") : '<div class="cp-none">No match — what you typed will be used as-is</div>';
   cpEl_.querySelectorAll(".cp-item").forEach(b => b.addEventListener("mousedown", ev => { ev.preventDefault(); input.value = b.textContent; closeClientPick_(); input.dispatchEvent(new Event("change", { bubbles: true })); }));
 }
-async function openClientPick_(input){
-  const names = await clientList_();
+function openClientPick_(input){
   if (cpInput_ !== input || !cpEl_) { closeClientPick_(); cpInput_ = input; cpEl_ = document.createElement("div"); cpEl_.className = "client-pick"; document.body.appendChild(cpEl_); }
-  renderClientPick_(input, names); positionClientPick_(input);
+  renderClientPick_(input, clientListSync_()); positionClientPick_(input);
+  if (!clientListCache_) clientList_().then(() => { if (cpEl_ && cpInput_ === input) { renderClientPick_(input, clientListSync_()); positionClientPick_(input); } }).catch(() => {});
 }
 function wireClientPick_(input){
   if (!input || input.dataset.cpWired) return;
   input.dataset.cpWired = "1";
   input.removeAttribute("list"); input.setAttribute("autocomplete", "off");
   input.addEventListener("focus", () => openClientPick_(input));
+  input.addEventListener("click", () => openClientPick_(input));
   input.addEventListener("input", () => openClientPick_(input));
   input.addEventListener("blur", () => setTimeout(() => { if (cpInput_ === input) closeClientPick_(); }, 150));
 }
 document.addEventListener("click", e => { if (cpEl_ && cpInput_ && e.target !== cpInput_ && !cpEl_.contains(e.target)) closeClientPick_(); });
 window.addEventListener("resize", closeClientPick_);
+document.addEventListener("scroll", e => { if (cpEl_ && !(e.target && e.target.closest && e.target.closest(".client-pick"))) closeClientPick_(); }, true);
 document.querySelectorAll('#shiftForm input[name="client"], #venForm input[name="client"]').forEach(wireClientPick_);
 document.addEventListener("click", e => {
   const openBtn = e.target.closest && e.target.closest(".mini-open");
