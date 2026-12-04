@@ -11,6 +11,14 @@
  * screen asks the phone to verify the user, reads the credentials back
  * out of the Keychain, and signs in with them.
  *
+ * AUTOMATIC UNLOCK (Dec 4 2026): once Face ID is established, the
+ * scan starts BY ITSELF when the login/lock screen arrives (cold
+ * open, or the 3-minute timeout lock) — no button tap first. A
+ * failed/cancelled scan leaves the full login screen (with the
+ * button as manual retry); a deliberate sign-out lands on the login
+ * screen WITHOUT an automatic scan. See the gate's AUTO FACE ID
+ * note and maybeAutoUnlock below.
+ *
  * This file only does anything inside the native app (Capacitor). In a
  * regular browser it stays completely inert. It also only activates after
  * the native plugin ships in a TestFlight / Play build — on the current
@@ -142,6 +150,20 @@
   var active = false;      // gate is up: login/lock screen is showing
   var sawFirst = false;    // first auth event of this page load seen
   var deliberate = false;  // a deliberate sign-in lifted the gate
+  /* AUTO FACE ID UNLOCK (Bismark, Dec 4 2026): "Once you have
+   * established Face ID, it should be automatic to open with Face
+   * ID, and then if not, go to this screen." A login-screen ARRIVAL
+   * — a cold open, or the 3-minute timeout lock landing — arms ONE
+   * automatic unlock attempt, which the biometric module consumes
+   * (consumeAutoUnlock below) when the signed-out auth event lands:
+   * the scan starts on its own, and only a failed or cancelled scan
+   * leaves him on the full login screen (the manual "Unlock with
+   * Face ID" button stays as the retry). A DELIBERATE sign-out is
+   * NOT an arrival: it disarms, so the login screen he chose to land
+   * on never ambushes him with a scan — the next cold open or lock
+   * re-arms. See noteSignedOut for the distinction. */
+  var SKIP_KEY = "tessaSkipAutoUnlock";
+  var autoUnlockArmed = false;
   /* PORTAL ONLY (Dec 4 2026, logout-bug fix): the gate arms ONLY on the
    * portal page (window.PORTAL_LOGIN) — the app's front door, and the
    * only page a cold open can land on (capacitor server.url). It must
@@ -159,6 +181,19 @@
   if (isApp() && !unlockedStored() && window.PORTAL_LOGIN) {
     active = true;
     document.documentElement.classList.add("app-gate");
+    // A cold open is an auto-unlock arrival — UNLESS the previous
+    // page in this app session was a deliberate sign-out that bounced
+    // here (Tower page → portal): that sign-out left a one-shot
+    // marker (see noteSignedOut), consumed here. (sessionStorage is
+    // the same best-effort cross-page memory the unlocked flag above
+    // already relies on; if it doesn't survive the bounce, the worst
+    // case is one scan prompt after a Tower sign-out.)
+    var skipAuto = false;
+    try {
+      skipAuto = sessionStorage.getItem(SKIP_KEY) === "1";
+      if (skipAuto) sessionStorage.removeItem(SKIP_KEY);
+    } catch (e) { /* ignore */ }
+    autoUnlockArmed = !skipAuto;
   }
   window.TessaAppGate = {
     /* Called by tower/auth.js on EVERY auth-state event, before it
@@ -199,6 +234,11 @@
     noteDeliberate: function () {
       deliberate = true;
       try { sessionStorage.setItem(KEY, "1"); } catch (e) { /* ignore */ }
+      autoUnlockArmed = false; // any pending arrival is over
+      // A deliberate sign-in ends the "just signed out on purpose"
+      // episode: clear its one-shot marker so it can never suppress
+      // the auto-scan on a LATER lock or cold open.
+      try { sessionStorage.removeItem(SKIP_KEY); } catch (e) { /* ignore */ }
       if (!active) return;
       active = false;
       document.documentElement.classList.remove("app-gate");
@@ -211,10 +251,36 @@
     blocksEnrollment: function () {
       return isApp() && !deliberate && !unlockedStored();
     },
-    /* Explicit sign-out: the next cold open must lock again. */
+    /* Called on every signed-out auth event (and directly by the
+     * enrollment kick-out). Two kinds of arrival at the login screen:
+     *  - GATE-initiated (active: the cold-open intercept or the
+     *    timeout lock signed the session out): an auto-unlock
+     *    arrival. The attempt was armed by whoever raised the gate —
+     *    the arm at page load, or lockNow() — and is deliberately
+     *    NOT re-armed here: this handler can run more than once for
+     *    a single arrival, and a consumed attempt must stay consumed
+     *    (a cancelled auto-scan never re-prompts).
+     *  - DELIBERATE (the gate had been lifted; the user tapped Sign
+     *    out, or the enrollment verification kicked the session
+     *    out): disarm, and leave the one-shot marker so that if this
+     *    sign-out bounces the app to a fresh portal load (Tower page
+     *    → portal), that load doesn't auto-scan either. */
     noteSignedOut: function () {
       deliberate = false;
       try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+      if (!active) {
+        autoUnlockArmed = false;
+        try { sessionStorage.setItem(SKIP_KEY, "1"); } catch (e) { /* ignore */ }
+      }
+    },
+    /* The biometric module asks once per signed-out auth event:
+     * true exactly once per armed arrival, then disarmed — so a
+     * failed or cancelled auto-scan never re-prompts in a loop; the
+     * manual "Unlock with Face ID" button is the retry. */
+    consumeAutoUnlock: function () {
+      if (!autoUnlockArmed) return false;
+      autoUnlockArmed = false;
+      return true;
     }
   };
 
@@ -279,6 +345,7 @@
     if (window.PORTAL_LOGIN) {
       active = true;
       sawFirst = true; // intercept() is for cold opens; we sign out directly here
+      autoUnlockArmed = true; // a lock landing is an auto-unlock arrival
       document.documentElement.classList.add("app-gate");
       try {
         var p = firebase.auth().signOut();
@@ -286,6 +353,10 @@
       } catch (e) { /* the login form still renders on the null event */ }
     } else {
       window.__tessaForegroundLock = true; // observable for tests/diagnostics
+      // The portal load this lands on is a lock arrival: clear any
+      // stale deliberate-sign-out marker so it can't suppress the
+      // auto-scan there (the gate arms on that load with no marker).
+      try { sessionStorage.removeItem(SKIP_KEY); } catch (e) { /* ignore */ }
       location.replace("../portal/");
     }
   }
@@ -344,6 +415,87 @@
     } catch (e) { return false; }
   }
 
+  /* One unlock attempt — the exact sequence the manual button has
+   * always run: privacy cover up → native verifyIdentity scan → read
+   * the Keychain credentials → sign in. Shared by the "Unlock with
+   * Face ID" button and the AUTOMATIC attempt on a login-screen
+   * arrival (maybeAutoUnlock below), so the two can never drift
+   * apart. Re-entry guarded: a manual tap during an in-flight
+   * attempt (e.g. the automatic one) is ignored instead of stacking
+   * a second scan on top of it. */
+  var unlockInFlight = false;
+  var lastUnlockErrEl = null; // err element from the latest mountUnlockButton
+  async function attemptUnlock(errEl) {
+    if (unlockInFlight) return;
+    var p = plugin();
+    if (!p || !enrolled()) return;
+    unlockInFlight = true;
+    // Privacy cover (Dec 4 2026): the Face ID scan is a sensitive
+    // flow — the opaque cover is up underneath the native scan UI
+    // for its whole duration, and lifts when the flow ends. During
+    // an AUTOMATIC attempt this is also what guarantees the
+    // login-first rule: the scan runs over black, never over content.
+    var cover = window.tesPrivacyCover;
+    if (cover) cover.show();
+    try {
+      // EXPLICIT SCAN FIRST, on every platform (Dec 4 2026, his
+      // 8:48 AM field report): this used to skip verifyIdentity on
+      // iOS, relying on the Keychain read itself to present the
+      // Face ID prompt — in practice he never saw the system scan
+      // at all, just a pop-up and then nothing. The sequence is
+      // now always: verifyIdentity (the real iOS/Android biometric
+      // UI plays, with its success confirmation) → read the stored
+      // credentials → sign in. If the scan is cancelled or fails,
+      // no credentials are read and no sign-in is attempted.
+      await p.verifyIdentity({
+        reason: "Sign in to TES OnSite",
+        title: "Biometric sign-in",
+        subtitle: "TES OnSite — Travel Event Staffing",
+        description: "Verify it's you to sign in"
+      });
+      var creds = await p.getCredentials({ server: SERVER });
+      if (!creds || !creds.username || !creds.password) throw new Error("no-credentials");
+      await firebase.auth().signInWithEmailAndPassword(creds.username, creds.password);
+    } catch (e) {
+      if (e && e.message === "no-credentials") setEnrolled(false);
+      if (errEl) {
+        errEl.textContent = (e && (e.code || "").indexOf("auth/") === 0)
+          ? "Face ID sign-in didn't match your current password — sign in with your password once, and Face ID will update itself."
+          : "Biometric sign-in was cancelled or didn't match — sign in with your password instead.";
+      }
+    } finally {
+      if (cover) cover.hide();
+      unlockInFlight = false;
+    }
+  }
+
+  /* AUTOMATIC FACE ID ON ARRIVAL (Bismark, Dec 4 2026): "Once you
+   * have established Face ID, it should be automatic to open with
+   * Face ID, and then if not, go to this screen." Called by
+   * watchEnrollment on every signed-out auth event — tower/auth.js's
+   * listener is registered before this module's, so the login screen
+   * (with the manual unlock button) is already rendered by the time
+   * this runs; the attempt raises the privacy cover before the scan,
+   * so what's visible during it is black + the system scan UI, and a
+   * failed/cancelled scan simply leaves the login screen in place.
+   * The GATE decides whether this arrival auto-scans at all
+   * (consumeAutoUnlock: cold opens and timeout-lock landings yes, a
+   * deliberate sign-out no) and answers true exactly once per
+   * arrival, so there is never a prompt loop. Not enrolled, no
+   * plugin, or biometrics unavailable: nothing happens — the login
+   * screen is just there, exactly as before this feature. Platform-
+   * neutral: the same plugin and the same code path serve iOS Face
+   * ID and Android fingerprint/face unlock. */
+  async function maybeAutoUnlock() {
+    try {
+      if (!window.TessaAppGate || !window.TessaAppGate.consumeAutoUnlock()) return;
+      var p = plugin();
+      if (!p || !enrolled()) return;
+      if (!(await available(p))) return;
+      await attemptUnlock(lastUnlockErrEl);
+    } catch (e) { /* auto-scan is a convenience — the manual button still works */ }
+  }
+
   /* Called by tower/auth.js after the login form renders (signed-out).
    * Adds the "Unlock with Face ID" button only when this device has
    * enrolled credentials and the native plugin is present. */
@@ -353,48 +505,16 @@
     if (!p || !container || !enrolled()) return;
     if (!(await available(p))) return;
     // Re-check enrollment in case the flag survived a plugin-less build.
+    lastUnlockErrEl = errEl;
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = "ghost";
     btn.style.padding = "12px";
     btn.style.width = "100%";
     btn.textContent = platform() === "android" ? "Unlock with fingerprint / Face ID" : "Unlock with Face ID";
-    btn.onclick = async function () {
+    btn.onclick = function () {
       if (errEl) errEl.textContent = "";
-      // Privacy cover (Dec 4 2026): the Face ID scan is a sensitive
-      // flow — the opaque cover is up underneath the native scan UI
-      // for its whole duration, and lifts when the flow ends.
-      var cover = window.tesPrivacyCover;
-      if (cover) cover.show();
-      try {
-        // EXPLICIT SCAN FIRST, on every platform (Dec 4 2026, his
-        // 8:48 AM field report): this used to skip verifyIdentity on
-        // iOS, relying on the Keychain read itself to present the
-        // Face ID prompt — in practice he never saw the system scan
-        // at all, just a pop-up and then nothing. The sequence is
-        // now always: verifyIdentity (the real iOS/Android biometric
-        // UI plays, with its success confirmation) → read the stored
-        // credentials → sign in. If the scan is cancelled or fails,
-        // no credentials are read and no sign-in is attempted.
-        await p.verifyIdentity({
-          reason: "Sign in to TES OnSite",
-          title: "Biometric sign-in",
-          subtitle: "TES OnSite — Travel Event Staffing",
-          description: "Verify it's you to sign in"
-        });
-        var creds = await p.getCredentials({ server: SERVER });
-        if (!creds || !creds.username || !creds.password) throw new Error("no-credentials");
-        await firebase.auth().signInWithEmailAndPassword(creds.username, creds.password);
-      } catch (e) {
-        if (e && e.message === "no-credentials") setEnrolled(false);
-        if (errEl) {
-          errEl.textContent = (e && (e.code || "").indexOf("auth/") === 0)
-            ? "Face ID sign-in didn't match your current password — sign in with your password once, and Face ID will update itself."
-            : "Biometric sign-in was cancelled or didn't match — sign in with your password instead.";
-        }
-      } finally {
-        if (cover) cover.hide();
-      }
+      attemptUnlock(errEl);
     };
     container.appendChild(btn);
    } catch (e) { /* plugin/DOM hiccup — the password form still works */ }
@@ -656,6 +776,11 @@
         window.__tessaPendingCreds = null;
         if (!u) {
           if (window.TessaAppGate) window.TessaAppGate.noteSignedOut();
+          // Auto Face ID (Dec 4 2026): this signed-out event is a
+          // login-screen arrival — noteSignedOut (just above) has
+          // recorded whether it auto-scans, and maybeAutoUnlock
+          // consumes that decision exactly once.
+          maybeAutoUnlock();
           return;
         }
         // Lock gate: never offer enrollment on a silent restored session —
