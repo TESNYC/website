@@ -43,7 +43,15 @@ const SYNC = {
  * The medallion is now 72px with a "Working…" label beside it, and
  * the last-resort auto-hide cap is 45 s: every sync request now has
  * its own 30 s timeout (below), so a call always settles — and
- * dismisses this pill — before the cap is ever reached. */
+ * dismisses this pill — before the cap is ever reached.
+ *
+ * Dec 4, 2026 (later, Bismark's second screenshot): the pill floated
+ * OVER the privacy cover's Face ID dialog — two seals on one screen.
+ * The pill's z-index is now 8000, BELOW the privacy cover (9000) and
+ * the boot screen (8500, below): while either black screen is up the
+ * pill is hidden beneath it. The pill remains what it was always
+ * meant to be — the indicator for mid-session operations (saving a
+ * shift, mark paid) once a page has loaded. */
 window.TessaBusy = window.TessaBusy || (() => {
   let count = 0, timer = null, el = null, capTimer = null;
   function logoUrl(){
@@ -64,7 +72,7 @@ window.TessaBusy = window.TessaBusy || (() => {
       st.id = "tessa-busy-style";
       st.textContent =
         "#tessa-busy{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);" +
-        "z-index:999999;pointer-events:none;display:flex;align-items:center;gap:10px;" +
+        "z-index:8000;pointer-events:none;display:flex;align-items:center;gap:10px;" +
         "background:rgba(10,10,10,.93);border:1px solid #d6a03c;border-radius:999px;" +
         "padding:8px 20px 8px 8px;box-shadow:0 4px 18px rgba(0,0,0,.45);opacity:0;transition:opacity .18s ease}" +
         "#tessa-busy.tessa-busy-on{opacity:1;transform:translate(-50%,-50%)}" +
@@ -119,6 +127,119 @@ window.TessaBusy = window.TessaBusy || (() => {
     );
   }
   return { show, hide, wrap };
+})();
+
+/* ---------- Initial-load black screen (Dec 4, 2026) ----------
+ * Bismark, after the busy-pill fix: the pill was right-sized, but he
+ * still had to watch the Tower's cards sit half-loaded behind it —
+ * "Loading…", dashes — and the pill could even float over the Face
+ * ID privacy cover. His words: "I don't want to see this. It should
+ * be black screen like the second picture."
+ *
+ * So a page's INITIAL data load now happens behind this screen: a
+ * full-viewport, fully OPAQUE black screen in the privacy-cover
+ * style — the TES seal (with the working ring), one "Working…"
+ * label, nothing else. No cards, no dashes, no pill. When the load
+ * completes, the screen lifts and the fully populated page appears
+ * at once. If the load fails or times out, the error and a Retry
+ * button appear ON this screen — dead cards are never revealed
+ * behind an error.
+ *
+ * Z-order (the whole point): privacy cover 9000 (supreme) > this
+ * boot screen 8500 > busy pill 8000 > page. While the cover is up,
+ * neither the pill nor this screen can show above it; while this
+ * screen is up, the pill works invisibly beneath it.
+ * window.TessaBoot = { show, hide, error, isUp }. Consumers pair
+ * show() with hide() on success, or error(msg, retryFn) on failure. */
+window.TessaBoot = window.TessaBoot || (() => {
+  let el = null, msgEl = null, retryFn = null, up = false;
+  function logoUrl(){
+    try {
+      let src = (document.currentScript && document.currentScript.src) || "";
+      if (!src || src.indexOf("sync.js") < 0) {
+        const tags = document.getElementsByTagName("script");
+        for (let i = 0; i < tags.length; i++) if (tags[i].src && tags[i].src.indexOf("sync.js") >= 0) { src = tags[i].src; break; }
+      }
+      if (src) return new URL("../assets/logo-black.svg", src).href;
+    } catch (e) { /* fall through to the relative path */ }
+    return "../assets/logo-black.svg";
+  }
+  function ensure(){
+    if (el && document.body && document.body.contains(el)) return el;
+    if (!document.getElementById("tessa-boot-style")) {
+      const st = document.createElement("style");
+      st.id = "tessa-boot-style";
+      st.textContent =
+        "#tessa-boot{position:fixed;inset:0;background:#000;background-color:#000;z-index:8500;display:none;" +
+        "flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px}" +
+        "#tessa-boot.tessa-boot-on{display:flex}" +
+        "#tessa-boot .tessa-boot-seal{position:relative;width:96px;height:96px;flex:0 0 auto}" +
+        "#tessa-boot .tessa-boot-seal img{width:96px;height:96px;display:block;border-radius:50%}" +
+        "#tessa-boot .tessa-boot-seal::after{content:'';position:absolute;inset:-7px;border-radius:50%;border:3px solid rgba(214,160,60,.22);border-top-color:#f7d57b;animation:tessa-boot-spin 1.6s linear infinite}" +
+        "#tessa-boot .tessa-boot-label{color:#f7d57b;font-size:17px;font-weight:600;letter-spacing:.02em}" +
+        "#tessa-boot .tessa-boot-error{display:none;flex-direction:column;align-items:center;gap:16px;max-width:430px;text-align:center}" +
+        "#tessa-boot.tessa-boot-failed .tessa-boot-error{display:flex}" +
+        "#tessa-boot.tessa-boot-failed .tessa-boot-label{display:none}" +
+        "#tessa-boot .tessa-boot-msg{color:#f0f0f0;font-size:15px;line-height:1.5}" +
+        "#tessa-boot .tessa-boot-retry{background:#d6a03c;color:#000;border:0;border-radius:8px;padding:11px 32px;font-size:15px;font-weight:700;cursor:pointer}" +
+        "@keyframes tessa-boot-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}";
+      (document.head || document.documentElement).appendChild(st);
+    }
+    el = document.getElementById("tessa-boot");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "tessa-boot";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-label", "Loading");
+      const sealWrap = document.createElement("span");
+      sealWrap.className = "tessa-boot-seal";
+      const img = document.createElement("img");
+      img.src = logoUrl();
+      img.alt = "";
+      sealWrap.appendChild(img);
+      el.appendChild(sealWrap);
+      const label = document.createElement("span");
+      label.className = "tessa-boot-label";
+      label.textContent = "Working…";
+      el.appendChild(label);
+      const err = document.createElement("div");
+      err.className = "tessa-boot-error";
+      msgEl = document.createElement("div");
+      msgEl.className = "tessa-boot-msg";
+      err.appendChild(msgEl);
+      const rb = document.createElement("button");
+      rb.type = "button";
+      rb.className = "tessa-boot-retry";
+      rb.textContent = "Retry";
+      rb.addEventListener("click", () => { const f = retryFn; show(); if (f) f(); });
+      err.appendChild(rb);
+      el.appendChild(err);
+    } else {
+      msgEl = el.querySelector(".tessa-boot-msg");
+    }
+    if (document.body) document.body.appendChild(el);
+    else document.addEventListener("DOMContentLoaded", () => { if (el && !el.isConnected) document.body.appendChild(el); });
+    return el;
+  }
+  function show(){
+    ensure();
+    el.classList.remove("tessa-boot-failed");
+    el.classList.add("tessa-boot-on");
+    up = true;
+  }
+  function hide(){
+    if (el) el.classList.remove("tessa-boot-on");
+    up = false;
+  }
+  function error(msg, onRetry){
+    ensure();
+    if (msgEl) msgEl.textContent = msg;
+    retryFn = onRetry || null;
+    el.classList.add("tessa-boot-on");
+    el.classList.add("tessa-boot-failed");
+    up = true;
+  }
+  return { show, hide, error, isUp: () => up };
 })();
 
 /* OWED RULE (verified with Bismark 2026-11-29): in Master Hours, a shift is

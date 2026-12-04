@@ -19,6 +19,15 @@ function setDay(offset){ const d = new Date(); d.setDate(d.getDate()+offset);
   document.getElementById("dayPick").value = localISO_(d); render(); }
 
 let dataLoaded = false, loadFailed = false, loadPromise_ = null;
+/* Initial-load black screen (Dec 4, 2026): the FIRST load of a
+ * signed-in session runs behind window.TessaBoot — Bismark never
+ * watches half-loaded cards ("Loading…", dashes) again. The screen
+ * lifts the moment that load's render() paints the real numbers;
+ * a failed first load keeps the screen up with its error + Retry.
+ * Later reloads (after an approve, etc.) are mid-session work and
+ * use the small busy pill as before. Sign-out re-arms it, so the
+ * next sign-in boots behind black again. */
+let bootPending = true;
 /* In-flight guard (Dec 4, 2026): init() and towerOnAuth can both ask
  * for the first load in the same moment; they now share ONE request
  * instead of firing two at the endpoint. */
@@ -28,6 +37,8 @@ function loadData(){
   return loadPromise_;
 }
 async function loadData_(){
+  const boot = bootPending && window.TessaBoot;
+  if (boot) window.TessaBoot.show();
   const owedEl = document.getElementById("statOwed");
   if (owedEl && !dataLoaded) { owedEl.textContent = "Loading…"; document.getElementById("statOwedSub").textContent = "Reading Master Hours (first load can take ~15 seconds)"; }
   try { SHIFTS = await TowerSync.loadShifts(); dataLoaded = true; loadFailed = false;
@@ -38,6 +49,9 @@ async function loadData_(){
      * sit between the data arriving and render(), so anything slow
      * or stuck in it left loaded data invisible behind "Loading…". */
     render();
+    /* The cards are fully painted — lift the black screen in the
+     * same step, so what Bismark sees is the finished Tower. */
+    if (boot) { bootPending = false; window.TessaBoot.hide(); }
     const clEl = document.getElementById("clientNames");
     if (clEl) {
       let fromList = [];
@@ -60,6 +74,11 @@ async function loadData_(){
       n.appendChild(rb);
     }
     render();
+    /* A failed FIRST load never reveals the dead cards: the error
+     * and its Retry live on the black screen itself. (The notice
+     * above still gets the same message, behind the screen, so the
+     * state is consistent if the screen is ever lifted manually.) */
+    if (boot) window.TessaBoot.error("Couldn't load your shifts and payroll just now (" + e.message + ").", () => { loadFailed = false; loadData(); });
   }
   // The clock panel may have painted before the shifts arrived; repaint
   // it now so each punch picks up its shift's time zone.
@@ -87,6 +106,10 @@ window.towerOnAuth = function(user){
   if (SYNC.mode === "live" && user && !cancelsLoaded) { cancelsLoaded = true; initCancels(); }
   if (SYNC.mode === "live" && user && !bossCalLoaded) { bossCalLoaded = true; setupBossCal_(); }
   if (SYNC.mode === "live" && !user) {
+    /* Signed out: no black screen over the login form, and the next
+     * sign-in's first load boots behind black again. */
+    bootPending = true;
+    if (window.TessaBoot) window.TessaBoot.hide();
     dataLoaded = false; SHIFTS = []; render();
     const n = document.getElementById("authNotice");
     if (n) n.textContent = "Sign in with an admin account to load your shifts and payroll from Master Hours For Staff.";

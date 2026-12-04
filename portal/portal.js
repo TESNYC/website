@@ -16,7 +16,24 @@ function addrLine(s){
 let loaded = false;
 let loadedFor = ""; // email whose data is on screen — an account switch must reload (BUG-016)
 
+/* First load after sign-in runs behind the black TessaBoot screen
+ * (Dec 4, 2026 — the same rule Bismark set for the Tower): no
+ * half-loaded stats, dashes or "Loading…" rows flash at the staffer.
+ * The screen lifts the moment the load settles; a failed first load
+ * shows its error and a Retry on the black screen itself. Later
+ * reloads (after posting an expense, etc.) skip the screen — the
+ * small busy pill covers those. */
 async function loadMine() {
+  const boot = !loaded && window.TessaBoot;
+  if (boot) window.TessaBoot.show();
+  try { await loadMine_(); } catch (e) { /* loadMine_ reports its own errors; anything escaping still counts as a failed load below */ }
+  if (boot) {
+    if (loaded) window.TessaBoot.hide();
+    else window.TessaBoot.error("Couldn't load your shifts just now. Check your connection and try again.", () => loadMine());
+  }
+}
+
+async function loadMine_() {
   const notice = document.getElementById("portalNotice");
   notice.textContent = "Loading your shifts from Master Hours… (first load can take ~15 seconds while Google's script wakes up)";
   try {
