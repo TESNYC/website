@@ -23,6 +23,103 @@
  * sign in with a password on this phone replaces the stored credentials
  * only after their own successful sign-in + opt-in.
  */
+/* TES OnSite app — LOCK GATE (Bismark, Dec 3 2026, build-42 correction).
+ *
+ * What he saw on build 42: tap the app → it walked straight in on the
+ * restored Firebase session, portal content on screen, and the Face ID
+ * enrollment pop-up appeared over it. His rule: the FIRST thing on a
+ * cold open is the LOGIN screen — no content behind it, no enrollment
+ * offer on a silent restored session.
+ *
+ * Route chosen: lock gate with the session kept underneath (this
+ * module), NOT clearing the session/Keychain at launch. On a cold open
+ * the gate intercepts the first auth event if it carries a restored
+ * user and signs that session out BEFORE tower/auth.js renders,
+ * routes, or loads anything for it (auth.js asks intercept() first) —
+ * so the page settles on its normal signed-out login form: "Unlock
+ * with Face ID" (when enrolled), email + password, Google, Apple. Any
+ * sign-in that follows is by definition deliberate (the restored
+ * session is gone), and auth.js reports it via noteDeliberate(),
+ * which lifts the gate for the rest of this app session
+ * (sessionStorage, so in-session portal→Tower navigation and returns
+ * don't re-lock; a cold open is a new session and locks again).
+ * Signing out clears the flag, so the next open locks too.
+ *
+ * Why not the alternatives: keeping the session and merely covering
+ * the screen with an overlay still renders/loads signed-in content
+ * behind the lock and leaves admin routing + data fetches racing it;
+ * wiping stored credentials at launch would kill Face ID unlock, which
+ * depends on the Keychain entry surviving. Signing the restored
+ * session out is safe because Face ID unlock re-signs-in from the
+ * Keychain in one tap, and it makes "deliberate" unambiguous.
+ *
+ * APP ONLY: every path keys off Capacitor's native-platform check;
+ * in a regular browser this module is inert and tower/auth.js's gate
+ * calls all return false, so desktop behavior (including its
+ * persistent session) is exactly as before. The .app-gate class on
+ * <html> (set here and by the inline head script in index.html) keeps
+ * #pageMain display:none !important (portal.css) while the gate is up,
+ * so not even one frame of content can paint behind the login screen.
+ */
+(function () {
+  var KEY = "tessaAppUnlocked";
+  function isApp() {
+    var C = window.Capacitor;
+    return !!(C && typeof C.isNativePlatform === "function" && C.isNativePlatform());
+  }
+  function unlockedStored() {
+    try { return sessionStorage.getItem(KEY) === "1"; } catch (e) { return false; }
+  }
+  var active = false;      // gate is up: login/lock screen is showing
+  var sawFirst = false;    // first auth event of this page load seen
+  var deliberate = false;  // a deliberate sign-in lifted the gate
+  if (isApp() && !unlockedStored()) {
+    active = true;
+    document.documentElement.classList.add("app-gate");
+  }
+  window.TessaAppGate = {
+    /* Called by tower/auth.js on EVERY auth-state event, before it
+     * acts on it. Returns true only when the very first event of a
+     * cold open carries a restored user: the gate signs that session
+     * out and auth.js skips the event entirely (no signed-in render,
+     * no admin routing, no towerOnAuth data load). The follow-up null
+     * event renders the login form. */
+    intercept: function (u) {
+      if (!active || sawFirst) return false;
+      sawFirst = true;
+      if (!u) return false;
+      try {
+        var p = firebase.auth().signOut();
+        if (p && typeof p.catch === "function") p.catch(function () {});
+      } catch (e) { /* the null event still renders the login form */ }
+      return true;
+    },
+    /* Called by tower/auth.js after it acts on a signed-in event that
+     * was NOT intercepted. Inside the app that can only be a deliberate
+     * sign-in from the lock screen (password form, Face ID unlock, or
+     * native Google/Apple). Lifts the gate for this app session. */
+    noteDeliberate: function () {
+      if (!active) return;
+      deliberate = true;
+      active = false;
+      try { sessionStorage.setItem(KEY, "1"); } catch (e) { /* ignore */ }
+      document.documentElement.classList.remove("app-gate");
+    },
+    /* Face ID enrollment may be offered only after a deliberate
+     * sign-in — never on a restored session. (watchEnrollment's
+     * listener runs after auth.js's, so by the time it sees a
+     * deliberate sign-in, noteDeliberate has already run.) */
+    blocksEnrollment: function () {
+      return isApp() && !deliberate && !unlockedStored();
+    },
+    /* Explicit sign-out: the next cold open must lock again. */
+    noteSignedOut: function () {
+      deliberate = false;
+      try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+    }
+  };
+})();
+
 (function () {
   var SERVER = "tessa.traveleventstaffing.com";
   var FLAG = "tessaBioEnrolled";
@@ -74,9 +171,9 @@
         // explicit verify step first.
         if (platform() !== "ios") {
           await p.verifyIdentity({
-            reason: "Sign in to Tessa",
+            reason: "Sign in to TES OnSite",
             title: "Biometric sign-in",
-            subtitle: "Tessa — Travel Event Staffing",
+            subtitle: "TES OnSite — Travel Event Staffing",
             description: "Verify it's you to sign in"
           });
         }
@@ -119,7 +216,19 @@
     firebase.auth().onAuthStateChanged(async function (u) {
       var pending = window.__tessaPendingCreds;
       window.__tessaPendingCreds = null;
-      if (!u) return;
+      if (!u) {
+        if (window.TessaAppGate) window.TessaAppGate.noteSignedOut();
+        return;
+      }
+      // Lock gate: never offer enrollment on a silent restored session —
+      // only after a deliberate sign-in from the app's login screen.
+      // Listener order vs tower/auth.js isn't guaranteed, and auth.js is
+      // what notes a sign-in as deliberate — so when the gate appears to
+      // block, give it a beat and re-check once before deciding.
+      if (window.TessaAppGate && window.TessaAppGate.blocksEnrollment()) {
+        await new Promise(function (r) { setTimeout(r, 50); });
+        if (window.TessaAppGate.blocksEnrollment()) return;
+      }
       var p = plugin();
       if (!p || !(await available(p))) return;
       var label = platform() === "android" ? "fingerprint / face unlock" : "Face ID";
@@ -132,12 +241,12 @@
         }
         if (offeredThisSession()) return;
         markOffered();
-        if (!window.confirm("Enable " + label + " on this phone? Next time you can sign in to Tessa with " + label + " instead of typing your password.")) return;
+        if (!window.confirm("Enable " + label + " on this phone? Next time you can sign in to TES OnSite with " + label + " instead of typing your password.")) return;
         var email = u.email || (pending && pending.email);
         var pass = pending && pending.pass;
         if (!email) return;
         if (!pass) {
-          pass = window.prompt("Enter your Tessa account password once, so " + label + " can store it safely on this phone:");
+          pass = window.prompt("Enter your TES OnSite account password once, so " + label + " can store it safely on this phone:");
           if (!pass) return;
           try {
             var cred = firebase.auth.EmailAuthProvider.credential(email, pass);
@@ -273,7 +382,7 @@
     } catch (e) {
       if (errEl) {
         errEl.textContent = (e && e.code === "auth/operation-not-allowed")
-          ? "Apple sign-in isn't switched on for Tessa yet — sign in with your email and password above."
+          ? "Apple sign-in isn't switched on for TES OnSite yet — sign in with your email and password above."
           : "Apple sign-in was cancelled or didn't complete — try again, or use your email and password.";
       }
       return true;
