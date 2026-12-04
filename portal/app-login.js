@@ -120,6 +120,7 @@
       active = false;
       try { sessionStorage.setItem(KEY, "1"); } catch (e) { /* ignore */ }
       document.documentElement.classList.remove("app-gate");
+      resetIdleTimer(); // signing in is activity: fresh idle window
     },
     /* Face ID enrollment may be offered only after a deliberate
      * sign-in — never on a restored session. (watchEnrollment's
@@ -135,26 +136,33 @@
     }
   };
 
-  /* LOCK ON EVERY FOREGROUNDING (Bismark, Dec 4 2026): "I shouldn't
-   * have to shut down the app completely to get to the screen it
-   * belongs to." The cold-open gate above only fires on a page load;
-   * if the app was merely backgrounded (WebView still alive) and he
-   * taps the icon again, the signed-in page was simply still there.
-   * His standing rule — the first thing he sees when he opens the app
-   * is the login — therefore applies to EVERY foregrounding, not just
-   * cold starts.
+  /* 3-MINUTE TIMEOUT LOCK (Bismark, Dec 4 2026 — refines this
+   * morning's lock-on-every-foregrounding): the first cut locked the
+   * app on ANY return from the background, which punished quick
+   * trips (check a text, come back, full login again). His refined
+   * rule: the lock is a TIMEOUT, not a tripwire. Two clocks, one
+   * constant (APP_LOCK_TIMEOUT_MS below — the single knob):
+   *  - ABSENCE: the app is backgrounded (page hidden) for 3 minutes
+   *    or more → it locks when he comes back. Under 3 minutes away →
+   *    straight back in, no lock, no login screen.
+   *  - IDLE: the app sits open in the foreground with no interaction
+   *    (no tap, key, or scroll) for 3 minutes → it locks in place.
+   * Interaction resets the idle clock, and so does a deliberate
+   * sign-in (signing in is activity). While backgrounded the idle
+   * clock is paused — the absence clock governs that stretch, and
+   * returning starts a fresh idle window.
    *
-   * Signal: @capacitor/app is NOT among the plugins registered in
-   * build 43 (registered: AdMob, Geolocation, PushNotifications,
-   * NativeBiometric, SocialLogin), so there is no App plugin
-   * appStateChange/resume event to listen to. The WebView-level
-   * signal is visibilitychange: the page goes hidden when the app
-   * backgrounds and visible when it foregrounds. (pageshow is
-   * deliberately NOT used: a persisted pageshow also fires on
-   * in-session back/forward restores, and in-session portal<->Tower
-   * navigation must never re-lock.)
+   * Signal for background/foreground: @capacitor/app is NOT among
+   * the plugins registered in build 43 (registered: AdMob,
+   * Geolocation, PushNotifications, NativeBiometric, SocialLogin),
+   * so there is no App plugin appStateChange/resume event to listen
+   * to. The WebView-level signal is visibilitychange: the page goes
+   * hidden when the app backgrounds and visible when it foregrounds.
+   * (pageshow is deliberately NOT used: a persisted pageshow also
+   * fires on in-session back/forward restores, and in-session
+   * portal<->Tower navigation must never re-lock.)
    *
-   * On foregrounding with a live session:
+   * The lock itself is the existing one:
    *  - on the PORTAL page (the front door): re-arm the gate in place
    *    and sign the session out — auth.js renders the login form, the
    *    .app-gate class hides #pageMain until a deliberate sign-in
@@ -164,17 +172,24 @@
    *    intercepts/signs out the restored session there, landing on
    *    the app login — the Tower login form never appears.
    * Keychain/Face ID credentials are never touched, so "Unlock with
-   * Face ID" works immediately after the lock. Signed-out foregrounds
-   * are a no-op (already at a login screen). Browsers: isApp() gates
+   * Face ID" works immediately after the lock. Signed-out locks are
+   * a no-op (already at a login screen). Browsers: isApp() gates
    * everything, desktop is unaffected. */
-  var wasHidden = false;
+  var APP_LOCK_TIMEOUT_MS = 3 * 60 * 1000; // THE knob: 3 minutes
+  function lockTimeoutMs() {
+    // Test-harness override only; production never sets this.
+    var o = window.__TESSA_LOCK_TIMEOUT_MS;
+    return (typeof o === "number" && o > 0) ? o : APP_LOCK_TIMEOUT_MS;
+  }
+  var hiddenAt = null;   // Date.now() when the page last went hidden
+  var idleTimer = null;  // pending foreground-idle lock
   function currentUserOrNull() {
     try {
       if (!window.firebase || !firebase.auth || !firebase.apps || !firebase.apps.length) return null;
       return firebase.auth().currentUser;
     } catch (e) { return null; }
   }
-  function lockOnForeground() {
+  function lockNow() {
     if (!isApp()) return;
     if (!currentUserOrNull()) return;
     deliberate = false;
@@ -192,12 +207,31 @@
       location.replace("../portal/");
     }
   }
-  document.addEventListener("visibilitychange", function () {
-    if (document.hidden) { wasHidden = true; return; }
-    if (!wasHidden) return;
-    wasHidden = false;
-    lockOnForeground();
+  function resetIdleTimer() {
+    if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+    if (!isApp()) return;
+    idleTimer = setTimeout(function () { idleTimer = null; lockNow(); }, lockTimeoutMs());
+  }
+  // Any tap, key, or scroll counts as activity and resets the idle
+  // clock. (Registered on both document and window: events bubble
+  // through both, and a double reset is harmless.)
+  ["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (evName) {
+    document.addEventListener(evName, resetIdleTimer, { passive: true });
+    window.addEventListener(evName, resetIdleTimer, { passive: true });
   });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } // absence clock takes over
+      return;
+    }
+    if (hiddenAt === null) return; // not a return from the background
+    var awayMs = Date.now() - hiddenAt;
+    hiddenAt = null;
+    if (awayMs >= lockTimeoutMs()) lockNow();
+    else resetIdleTimer(); // quick trip: fresh foreground idle window
+  });
+  resetIdleTimer(); // the foreground idle clock runs from page load
 })();
 
 (function () {
