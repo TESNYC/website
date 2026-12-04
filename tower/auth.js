@@ -48,6 +48,29 @@
     return (u.providerData || []).some(p => p.providerId === "password");
   }
 
+  // Admin routing (Dec 3 2026 fix): ONE login door — an admin who signs
+  // in at the staff portal goes straight to the Command Tower (his
+  // homepage); staff stay on the portal. This check lives HERE, in the
+  // auth layer itself, and runs on EVERY auth-state change — fresh
+  // sign-in by any method (Google, email/password, native credential)
+  // and restored sessions alike. It used to live only in portal.js's
+  // towerOnAuth/init, which made the route depend on that file being
+  // loaded, current, and reached — and on render() above not throwing
+  // first (the callback calls render() before towerOnAuth, so any
+  // render error silently killed the route and left the admin sitting
+  // on the staff view; email/password sign-in in the app and on
+  // desktop hit exactly that). portal.js keeps its own check as a
+  // second layer. Only the portal page sets window.PORTAL_LOGIN, so
+  // this can never fire on a Tower page and loop.
+  const ADMIN_EMAILS = ["bismark@traveleventstaffing.com"];
+  let adminRouteDone = false;
+  function routeAdminFromPortal(u) {
+    if (!u || adminRouteDone || !window.PORTAL_LOGIN) return;
+    if (ADMIN_EMAILS.indexOf((u.email || "").toLowerCase()) < 0) return;
+    adminRouteDone = true;
+    location.replace("../tower/");
+  }
+
   // Resilient insertion (Dec 3 2026, second attempt): the first version
   // only rendered the button inside render()'s innerHTML when providerData
   // had no 'password' provider — so if the account DOES have a password
@@ -332,9 +355,14 @@
     });
     firebase.auth().onAuthStateChanged(u => {
       window.TowerAuth.user = u;
-      render();
+      // A render error must never block routing or the ready promise —
+      // isolate it (it previously could, silently).
+      try { render(); } catch (e) { console.error("auth render", e); }
       if (first) { first = false; resolveReady(u); }
-      if (typeof window.towerOnAuth === "function") window.towerOnAuth(u);
+      routeAdminFromPortal(u);
+      if (typeof window.towerOnAuth === "function") {
+        try { window.towerOnAuth(u); } catch (e) { console.error("towerOnAuth", e); }
+      }
     });
   } catch (e) {
     if (area) area.innerHTML = '<span class="badge">Auth unavailable: ' + e.message + '</span>';
