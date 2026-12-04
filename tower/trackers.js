@@ -15,7 +15,7 @@ async function loadTrackers() {
     document.getElementById("trkVenTotal").textContent = money(venTotal);
     document.getElementById("trkVenSub").textContent = venOpen.length + " unpaid vendor row" + (venOpen.length === 1 ? "" : "s");
     document.getElementById("trkVenBody").innerHTML = vendors.length ? vendors.map(r =>
-      `<tr${r.paidDate ? "" : ' style="background:rgba(247,213,123,.08)"'}><td><strong>${r.vendor}</strong></td><td>${r.event || ""}</td>` +
+      `<tr${r.paidDate ? "" : ' style="background:rgba(247,213,123,.08)"'}><td><strong>${r.vendor}</strong></td><td>${r.event || ""}${r.client ? `<div style="color:#b8b8b8;font-size:.82rem">${r.client}</div>` : ""}</td>` +
       `<td>${money(r.amount)}</td><td>${r.dueDate || "—"}</td><td>${r.paidDate || "—"}</td><td>${r.note || ""}</td></tr>`).join("")
       : '<tr><td colspan="6" style="color:#b8b8b8">No vendor payments tracked yet.</td></tr>';
 

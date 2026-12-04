@@ -117,7 +117,7 @@ html.embed header{display:none}
   /* Sized by ratio off a 12in screen: one card module (~260px, a quarter
    * of a 12in display) flows across every tool row, top included, so all
    * boxes match. Cards keep a short, even height. */
-  #pageMain{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));column-gap:18px}
+  #pageMain{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));column-gap:18px;grid-auto-flow:dense;grid-auto-rows:53px;row-gap:0}
   #pageMain>.stats,#pageMain>#p-working,#pageMain>#p-row1,#pageMain>#vaPanel{grid-column:1/-1}
   /* Two card sizes (Bismark Dec 3): DOUBLE = Job Weather, Create/Edit
    * Shift, Time Clock, Job Offers — twice as wide as the rest.

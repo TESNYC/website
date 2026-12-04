@@ -498,7 +498,8 @@ document.addEventListener("click", e => {
     const name = nameEl ? nameEl.value.trim() : "", amt = amtEl ? amtEl.value : "";
     if (!name || !(Number(amt) > 0)) { if (status) { status.textContent = "Type the vendor and the amount first."; status.style.color = "var(--red)"; } return; }
     const f = document.getElementById("venForm");
-    f.vendor.value = name; f.amount.value = amt; f.event.value = evEl ? evEl.value.trim() : ""; f.dueDate.value = ""; f.note.value = "";
+    const clEl = document.getElementById("venMiniClient");
+    f.vendor.value = name; f.amount.value = amt; f.event.value = evEl ? evEl.value.trim() : ""; f.client.value = clEl ? clEl.value.trim() : ""; f.dueDate.value = ""; f.note.value = "";
     if (status) { status.textContent = "Saving…"; status.style.color = "#b8b8b8"; }
     f.requestSubmit();
     let n = 0;
@@ -506,7 +507,7 @@ document.addEventListener("click", e => {
       const src = document.getElementById("venMsg"), dst = document.querySelector(".mini-ven-status");
       if (src && dst && src.textContent && src.textContent !== "Saving…") {
         dst.textContent = src.textContent; dst.style.color = src.style.color || "#b8b8b8";
-        if (src.textContent.indexOf("✓ Saved") === 0) { ["venMiniName", "venMiniAmt", "venMiniEvent"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; }); }
+        if (src.textContent.indexOf("✓ Saved") === 0) { ["venMiniName", "venMiniAmt", "venMiniEvent", "venMiniClient"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; }); }
       }
       if (++n > 24) clearInterval(iv);
     }, 500);
@@ -549,9 +550,9 @@ async function loadVendors(){
     setMiniInfo_("p-vendor", "Balance owed: <strong>" + money(openTotal) + "</strong>" + (open.length ? " · " + open.length + " unpaid" : " · all vendors paid")
       + open.slice(0, 3).map(r => '<div class="mi-line"><strong>' + esc(r.vendor) + "</strong>" + (r.event ? " · " + esc(r.event) : "") + " — " + money(r.amount) + (r.dueDate ? " · due " + esc(r.dueDate) : "") + "</div>").join("")
       + (open.length > 3 ? "<div>+" + (open.length - 3) + " more</div>" : "")
-      + '<div class="mini-ven"><div class="mi-row"><input id="venMiniName" type="text" placeholder="Vendor" autocomplete="off"><input id="venMiniAmt" type="number" step="0.01" min="0" placeholder="Amount $"></div><div class="mi-row"><input id="venMiniEvent" type="text" placeholder="Event (optional)" autocomplete="off"><button type="button" id="venMiniAdd">Add</button></div><div class="mi-row"><span class="mini-ven-status" style="flex:1"></span></div></div>');
+      + '<div class="mini-ven"><div class="mi-row"><input id="venMiniName" type="text" placeholder="Vendor" autocomplete="off"><input id="venMiniAmt" type="number" step="0.01" min="0" placeholder="Amount $"></div><div class="mi-row"><input id="venMiniEvent" type="text" placeholder="Event (optional)" autocomplete="off"><input id="venMiniClient" type="text" list="clientNames" placeholder="Client" autocomplete="off"></div><div class="mi-row"><button type="button" id="venMiniAdd">Add vendor payment</button><span class="mini-ven-status" style="flex:1"></span></div></div>');
     body.innerHTML = rows.length ? rows.map(r =>
-      `<tr${r.paidDate ? "" : ' style="background:rgba(247,213,123,.08)"'}><td><strong>${r.vendor}</strong></td><td>${r.event || ""}</td>` +
+      `<tr${r.paidDate ? "" : ' style="background:rgba(247,213,123,.08)"'}><td><strong>${r.vendor}</strong></td><td>${r.event || ""}${r.client ? `<div style="color:#b8b8b8;font-size:.82rem">${esc(r.client)}</div>` : ""}</td>` +
       `<td>${money(r.amount)}</td><td>${r.dueDate || "—"}</td><td>${r.paidDate || "—"}</td><td>${r.note || ""}</td>` +
       `<td>${r.paidDate ? "" : '<button class="ghost ven-paid" data-row="' + r.row + '">Mark paid</button>'}</td></tr>`).join("")
       : '<tr><td colspan="7" style="color:#b8b8b8">No vendor payments tracked yet — add the first one above.</td></tr>';
@@ -566,7 +567,7 @@ if (venFormEl) venFormEl.addEventListener("submit", async ev => {
   const f = ev.target, msg = document.getElementById("venMsg"), btn = document.getElementById("venSubmit");
   btn.disabled = true; msg.textContent = "Saving…"; msg.style.color = "#b8b8b8";
   try {
-    await TowerSync.saveVendor({ vendor: f.vendor.value.trim(), event: f.event.value.trim(),
+    await TowerSync.saveVendor({ vendor: f.vendor.value.trim(), event: f.event.value.trim(), client: f.client.value.trim(),
       amount: f.amount.value, dueDate: f.dueDate.value, note: f.note.value.trim() });
     msg.textContent = "✓ Saved — " + f.vendor.value.trim() + " is on the Vendor Pay list.";
     msg.style.color = "#7fc97f";
@@ -666,7 +667,27 @@ function applyPanelSizes_(){
     panel.style.gridColumn = "span " + s.w;
     panel.style.height = (186 + (s.h - 1) * 106) + "px";
   });
+  repack_();
 }
+/* Tetris packing (Bismark, Dec 3): the grid runs on fine 53px row
+ * units with dense flow (tower.css). Every unit claims the row span
+ * its height needs, so a short box slides into the gap under another
+ * short box beside a tall one instead of wasting the whole row band.
+ * Mini heights are 186 + (h-1)*106 plus the 18px bottom margin, so
+ * span 2h+2 always leaves the same 8px of air. */
+function repack_(){
+  if (window.innerWidth < 1024) return;
+  movableUnits_().forEach(u => {
+    if (u.classList.contains("panel") && u.classList.contains("mini")) {
+      const s = sizeFor_(u.id);
+      u.style.gridRowEnd = "span " + (2 * (s.h || 1) + 2);
+    } else {
+      u.style.gridRowEnd = "span " + Math.max(1, Math.ceil((u.offsetHeight + 18) / 53));
+    }
+  });
+}
+let repackTimer_ = null;
+window.addEventListener("resize", () => { clearTimeout(repackTimer_); repackTimer_ = setTimeout(applyPanelSizes_, 150); });
 async function savePanelSizes_(){
   if (typeof closePanelModal === "function") closePanelModal();
   try { localStorage.setItem(SIZES_KEY, JSON.stringify(panelSizes)); } catch(e) {}
@@ -742,6 +763,7 @@ function layoutDragStart_(ev){
   ph.className = "layout-placeholder";
   ph.style.height = rect.height + "px";
   ph.style.gridColumn = cs.gridColumn;
+  ph.style.gridRowEnd = unit.style.gridRowEnd || cs.gridRowEnd;
   ph.style.margin = "0";
   main.insertBefore(ph, unit);
   unit.classList.add("layout-dragging");

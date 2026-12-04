@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Command Tower — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="tower.css?v=188">
+<link rel="stylesheet" href="tower.css?v=189">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/logo-black.svg">
 <link rel="manifest" href="../manifest.json">
@@ -188,6 +188,7 @@
     <form class="shift" id="venForm">
       <label>Vendor <input name="vendor" required placeholder="e.g. CharterUP"></label>
       <label>Event <input name="event" placeholder="e.g. NYU in LA"></label>
+      <label>Client <input name="client" list="clientNames" placeholder="Who is this for?"></label>
       <label>Amount ($) <input name="amount" type="number" step="0.01" min="0" required></label>
       <label>Due date <input name="dueDate" type="date"></label>
       <label>Note <input name="note" placeholder="optional"></label>
@@ -348,7 +349,7 @@
 <script src="auth.js?v=210"></script>
 <script src="sync.js?v=241"></script>
 <script src="messaging.js?v=14"></script>
-<script src="tower.js?v=263"></script>
+<script src="tower.js?v=264"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
