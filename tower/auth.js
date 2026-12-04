@@ -35,6 +35,8 @@
     if (c.includes("unauthorized-domain")) return "This web address isn't on the Firebase approved list yet.";
     if (c.includes("operation-not-supported")) return "This browser blocks that sign-in style — try opening this page in Safari or Chrome.";
     if (c.includes("email-already-in-use")) return "That email already has an account — use Sign in instead.";
+    if (c.includes("operation-not-allowed")) return "That sign-in option isn't switched on yet — use your email and password, or Google.";
+    if (c.includes("account-exists-with-different-credential")) return "That email already has an account with a different sign-in method — sign in the way you originally did (email/password or Google).";
     if (c.includes("weak-password")) return "That password is too short — use at least 6 characters.";
     return (e && e.message) || String(e);
   }
@@ -52,6 +54,10 @@
       return;
     }
     const allowUp = !!window.TOWER_ALLOW_SIGNUP;
+    // Portal login extras (Bismark, Dec 3 2026): "Sign in with Apple" and
+    // the Face ID unlock button belong to the staff portal / app login
+    // screen only — the Tower's own gate keeps its existing buttons.
+    const isPortal = !!window.PORTAL_LOGIN;
     area.innerHTML =
       '<div style="display:grid;gap:10px;width:100%;max-width:340px">' +
         '<input id="authEmail" type="email" placeholder="Email (your username)" autocomplete="username">' +
@@ -61,8 +67,10 @@
           (allowUp ? '<button class="ghost" id="authUp" style="flex:1;padding:12px">Sign up</button>' : '') +
         '</div>' +
         '<button id="authGoogle" class="ghost" style="padding:12px">Sign in with Google</button>' +
+        (isPortal ? '<button id="authApple" style="padding:12px;background:#fff;color:#000;border:1px solid #fff">&#63743; Sign in with Apple</button>' : '') +
+        (isPortal ? '<div id="authBio"></div>' : '') +
         '<div id="authErr" style="color:#e06c5c;min-height:1em"></div>' +
-        '<div style="display:flex;gap:16px;font-size:.85rem">' +
+        '<div style="display:flex;gap:16px;font-size:.85rem' + (isPortal ? ';justify-content:center' : '') + '">' +
           '<a href="#" id="authForgotPass" style="color:var(--mut)">Forgot password?</a>' +
           '<a href="#" id="authForgotUser" style="color:var(--mut)">Forgot username?</a>' +
         '</div>' +
@@ -85,13 +93,55 @@
         err.textContent = friendly(e);
       }
     };
+    if (isPortal) {
+      // Sign in with Apple — real Firebase OAuth (apple.com provider).
+      // In a browser: popup first, redirect fallback (same pattern as
+      // Google). Inside the Capacitor app a popup window can't reliably
+      // post back into the WKWebView, so the app goes straight to the
+      // redirect flow; getRedirectResult() in the init block below
+      // surfaces its result/error on return. NOTE: this only completes
+      // once the Apple provider is enabled in the Firebase console with
+      // an Apple Services ID + key (Apple-side setup) — until then
+      // Firebase answers operation-not-allowed and friendly() says so.
+      document.getElementById("authApple").onclick = async () => {
+        err.textContent = "";
+        const provider = new firebase.auth.OAuthProvider("apple.com");
+        provider.addScope("email");
+        provider.addScope("name");
+        const inApp = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+        if (inApp) {
+          err.textContent = "Opening Apple sign-in…";
+          try { await firebase.auth().signInWithRedirect(provider); }
+          catch (e) { err.textContent = friendly(e); }
+          return;
+        }
+        try {
+          await firebase.auth().signInWithPopup(provider);
+        } catch (e) {
+          const c = (e && e.code) || "";
+          if (c.includes("popup-blocked") || c.includes("operation-not-supported") || c.includes("cancelled-popup") || c.includes("popup-closed")) {
+            err.textContent = "Opening Apple sign-in…";
+            try { await firebase.auth().signInWithRedirect(provider); return; } catch (e2) { err.textContent = friendly(e2); return; }
+          }
+          err.textContent = friendly(e);
+        }
+      };
+      // Face ID unlock button (portal/app-login.js) — renders only when
+      // this device has enrolled credentials in the native app.
+      if (window.TessaAppLogin && typeof window.TessaAppLogin.mountUnlockButton === "function") {
+        window.TessaAppLogin.mountUnlockButton(document.getElementById("authBio"), err);
+      }
+    }
     const doSignIn = async () => {
       const email = document.getElementById("authEmail").value.trim();
       const pass = document.getElementById("authPass").value;
       if (!email || !pass) { err.textContent = "Enter your email and password first — or just use the Google button above."; return; }
       err.textContent = "";
+      // Stash for the biometric enrollment watcher (portal/app-login.js);
+      // it only acts after a SUCCESSFUL sign-in inside the native app.
+      window.__tessaPendingCreds = { email, pass };
       try { await firebase.auth().signInWithEmailAndPassword(email, pass); }
-      catch (e) { err.textContent = friendly(e); }
+      catch (e) { window.__tessaPendingCreds = null; err.textContent = friendly(e); }
     };
     document.getElementById("authIn").onclick = doSignIn;
     // Enter must work like tapping Sign in (the box is not a <form>, so
@@ -115,8 +165,9 @@
       const pass = document.getElementById("authPass").value;
       if (!email || !pass) { err.textContent = "Enter an email and a password (6+ characters) to create your account."; return; }
       err.textContent = "";
+      window.__tessaPendingCreds = { email, pass };
       try { await firebase.auth().createUserWithEmailAndPassword(email, pass); }
-      catch (e) { err.textContent = friendly(e); }
+      catch (e) { window.__tessaPendingCreds = null; err.textContent = friendly(e); }
     };
     document.getElementById("authForgotPass").onclick = async (ev) => {
       ev.preventDefault();

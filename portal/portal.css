@@ -1,0 +1,59 @@
+/* Portal-only styles.
+ * Login screen redesign (Bismark, Dec 3 2026 — iPhone app troubleshooting #1):
+ * the TES seal at least 3x bigger and CENTERED, the whole login block
+ * centered and full-width on a phone, and the gold horizontal line under
+ * the login form removed.
+ * Everything here is scoped to body.locked (the signed-out / login state),
+ * so the signed-in portal and every Tower page keep their existing layout.
+ * The gold line in the screenshot is the shared header's border-bottom;
+ * it is removed ONLY on this login screen, not in tower.css. */
+
+body.locked header {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-bottom: none; /* the gold line under the login form — removed */
+  padding-top: 28px;
+}
+
+body.locked header h1 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  font-size: 1.6rem;
+}
+
+/* Seal: 80px in tower.css (64px on small screens) -> 240px here = 3x. */
+body.locked header .logo-img {
+  width: 240px;
+  height: 240px;
+  max-width: 72vw;
+  max-height: 72vw;
+  margin-right: 0;
+  vertical-align: baseline;
+}
+
+body.locked #authArea {
+  width: 100%;
+  max-width: 430px;
+  margin-left: auto;
+  margin-right: auto;
+  justify-content: center;
+}
+
+/* The sign-in form grid is built by tower/auth.js with an inline
+ * max-width:340px; widen it to use the phone properly and center it. */
+body.locked #authArea > div {
+  max-width: 430px !important;
+  width: 100%;
+  margin: 0 auto;
+}
+
+body.locked #authArea input {
+  text-align: center;
+  padding: 12px;
+  font-size: 1rem;
+}
