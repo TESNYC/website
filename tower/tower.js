@@ -380,7 +380,7 @@ async function loadPackets(){
     const done = docs.filter(d => d.status !== "Pending");
     document.getElementById("docCount").textContent = pending.length ? "(" + pending.length + " waiting approval)" : "";
     const pktStatus = pending.length ? "<strong>" + pending.length + "</strong> document" + (pending.length === 1 ? "" : "s") + " waiting for your approval" : (packets.length ? packets.length + " packet" + (packets.length === 1 ? "" : "s") + " in flight · no documents waiting" : "No packets in flight");
-    setMiniInfo_("p-documents", pktStatus + '<div class="mini-pkt"><div class="mi-row"><input id="pktMiniName" type="text" placeholder="Full name" autocomplete="off"><input id="pktMiniEmail" type="email" placeholder="Email" autocomplete="off"></div><div class="mi-row"><button type="button" id="pktMiniSend">Send packet</button><span class="mini-pkt-status" style="flex:1"></span></div></div>');
+    setMiniInfo_("p-documents", pktStatus + '<div class="mini-pkt"><div class="mi-row"><input id="pktMiniName" type="text" placeholder="Full name" autocomplete="off"><input id="pktMiniEmail" type="email" placeholder="Email" autocomplete="off"></div><div class="mi-row"><select id="pktMiniZone"><option value="">City — pick one</option><option>NYC</option><option>Boston</option><option>LA</option><option>SF</option><option>DC</option><option>Philadelphia</option><option>Orlando</option><option>Miami</option><option>Hartford</option><option>Port Canaveral</option></select><label style="flex:none;display:flex;gap:5px;align-items:center;color:#b8b8b8;font-size:.85rem"><input type="checkbox" id="pktMiniCore" style="width:auto"> Core staff</label></div><div class="mi-row"><button type="button" id="pktMiniSend">Send packet</button><span class="mini-pkt-status" style="flex:1"></span></div></div>');
     document.getElementById("docQueue").innerHTML = pending.length ? pending.map(d =>
       `<div class="controls" style="align-items:center">
         <span><strong>${esc(d.first)} ${esc(d.last)}</strong> — ${esc(d.docType)} <span style="color:#b8b8b8">${esc(d.timestamp)}</span>${d.note ? ' <span style="color:#b8b8b8">' + esc(d.note) + "</span>" : ""}</span>
@@ -477,12 +477,18 @@ document.addEventListener("click", e => {
     if (!name || !email) { if (status) { status.textContent = "Type the name and email first."; status.style.color = "var(--red)"; } return; }
     document.getElementById("pktNewName").value = name;
     document.getElementById("pktNewEmail").value = email;
+    const mz = document.getElementById("pktMiniZone"), mc = document.getElementById("pktMiniCore");
+    if (mz) document.getElementById("pktZone").value = mz.value;
+    if (mc) document.getElementById("pktCore").checked = mc.checked;
     if (status) { status.textContent = "Sending…"; status.style.color = "#b8b8b8"; }
     document.getElementById("pktSend").click();
     let n = 0;
     const iv = setInterval(() => {
       const src = document.getElementById("pktMsg"), dst = document.querySelector(".mini-pkt-status");
-      if (src && dst && src.textContent && src.textContent !== "Onboarding…") { dst.textContent = src.textContent; dst.style.color = src.style.color || "#b8b8b8"; }
+      if (src && dst && src.textContent && src.textContent !== "Onboarding…") {
+        dst.textContent = src.textContent; dst.style.color = src.style.color || "#b8b8b8";
+        if (src.textContent.indexOf("Onboarded") === 0) { const a = document.getElementById("pktMiniName"), b = document.getElementById("pktMiniEmail"); if (a) a.value = ""; if (b) b.value = ""; }
+      }
       if (++n > 24) clearInterval(iv);
     }, 500);
   }
@@ -1133,6 +1139,17 @@ async function wxPeriods_(lat, lng){
   if (!periods || !periods.length) throw new Error("no forecast periods");
   return periods;
 }
+function wxIcon_(forecast){
+  const t = String(forecast || "").toLowerCase();
+  if (t.indexOf("thunder") >= 0 || t.indexOf("t-storm") >= 0) return "⛈";
+  if (t.indexOf("snow") >= 0 || t.indexOf("flurr") >= 0 || t.indexOf("blizzard") >= 0) return "❄️";
+  if (t.indexOf("fog") >= 0 || t.indexOf("mist") >= 0 || t.indexOf("haze") >= 0) return "🌫";
+  if (t.indexOf("rain") >= 0 || t.indexOf("shower") >= 0 || t.indexOf("drizzle") >= 0) return t.indexOf("slight") >= 0 || t.indexOf("chance") >= 0 ? "🌦" : "🌧";
+  if (t.indexOf("partly") >= 0) return "🌥";
+  if (t.indexOf("cloud") >= 0 || t.indexOf("overcast") >= 0) return "☁️";
+  if (t.indexOf("sun") >= 0 || t.indexOf("clear") >= 0 || t.indexOf("fair") >= 0) return "☀️";
+  return "🌡";
+}
 async function loadWeather(){
   const city = document.getElementById("wxCity").value, out = document.getElementById("wxOut");
   out.innerHTML = '<p style="color:#b8b8b8">Loading forecast for ' + city + '…</p>';
@@ -1160,6 +1177,7 @@ async function loadWeather(){
       const night = periods[i + 1] && !periods[i + 1].isDaytime ? periods[i + 1] : null;
       const rain = p.probabilityOfPrecipitation && p.probabilityOfPrecipitation.value != null ? p.probabilityOfPrecipitation.value : null;
       cards.push(`<div class="day"><div class="d">${cards.length === 0 ? "Today" : esc(p.name)}</div>
+        <div style="font-size:1.7rem;line-height:1.15">${wxIcon_(p.shortForecast)}</div>
         <div class="t">${Math.round(p.temperature)}° / ${night ? Math.round(night.temperature) + "°" : "—"}</div>
         <div class="c">${esc(p.shortForecast || "")}<br>Rain: ${rain != null ? rain + "%" : "—"}</div></div>`);
     }
@@ -1168,7 +1186,7 @@ async function loadWeather(){
     if (p0) {
       const wxOpts = Array.from(document.getElementById("wxCity").options).map(o => '<option' + (o.value === city ? " selected" : "") + ">" + esc(o.text) + "</option>").join("");
       setMiniInfo_("p-weather", '<div class="mi-row" style="margin-top:0"><select id="wxCityMini" aria-label="Weather city">' + wxOpts + '</select></div>'
-        + '<div style="margin-top:4px">' + esc(label) + " · <strong>" + Math.round(p0.temperature) + "°</strong> " + esc(p0.shortForecast || "") + "</div>"
+        + '<div style="margin-top:4px"><span style="font-size:1.5rem;vertical-align:-4px">' + wxIcon_(p0.shortForecast) + "</span> " + esc(label) + " · <strong>" + Math.round(p0.temperature) + "°</strong> " + esc(p0.shortForecast || "") + "</div>"
         + '<div class="mi-row"><button type="button" class="mini-open" data-panel="p-weather">See 4 days →</button></div>');
     }
   } catch(e){ out.innerHTML = '<p style="color:#e06c5c">Weather unavailable right now.</p>'; }
