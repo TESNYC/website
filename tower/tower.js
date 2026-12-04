@@ -11,7 +11,7 @@ function crewRow(s, isOwed){
    <td>${TZHelp.range(s, true)}${s.report ? `<div style="color:#b8b8b8;font-size:.82rem">Report ${esc(cleanReport_(s.report))}</div>` : ""}</td><td class="hide-m">${s.city||""}</td><td>${s.hours}</td>
    <td class="owed">${money(shiftDaily(s))}</td>
    <td>${ShiftStatus(s) === "Owed" ? 'Owed (yellow)' : ShiftStatus(s) === "Scheduled" ? '<span class="sched-tag">Scheduled</span>' : '<span class="paid-tag">Paid '+ (s.paidDate||"") +'</span>'}</td>
-   <td><button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`;
+   <td style="white-space:nowrap">${ciCell_(s)}<button class="small ghost" onclick='editShift("${s.shiftId}")'>Edit</button></td></tr>`;
 }
 function localISO_(d){ return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 function selectedDay(){ const v = document.getElementById("dayPick").value; return v ? new Date(v+"T12:00:00") : new Date(); }
@@ -1313,12 +1313,71 @@ async function loadOpenClocks(){
   try { CI_OPEN = await TowerSync.loadOpenClocks(); }
   catch (e) { CI_OPEN = []; wrap.style.display = "none"; return; }
   document.getElementById("ciOpenCount").textContent = CI_OPEN.length ? "(" + CI_OPEN.length + ")" : "";
+  try { render(); } catch (e) {}
   wrap.style.display = CI_OPEN.length ? "" : "none";
   body.innerHTML = CI_OPEN.map(r => { const z = punchZone(r); return (
     `<tr><td><strong>${esc(r.first)} ${esc(r.last)}</strong></td><td>${fmtClockDate(r)}</td><td>${esc(r.event)}</td>` +
     `<td>${fmtPunch(r.clockIn, z)}</td>` +
     `<td>In: ${locLink(r.inLoc)}${r.inFence ? "<br>" + fenceBadge(r.inFence) : ""}</td></tr>`); }).join("");
 }
+/* Clock-in from the shift row (Bismark, Dec 4): a ⏱ Clock In button
+ * sits next to every unpaid shift in Who's Working; tapping it opens a
+ * small window with the time pre-filled from the report time (or the
+ * start time, or now) for him to adjust, and one tap in the window
+ * punches them in through the same V46 admin path. The old pick-a-
+ * person form in the Time Clock panel is gone by his call. */
+function ciCell_(s){
+  if (s.paidDate) return "";
+  const open = CI_OPEN.find(o => o.shiftId === s.shiftId);
+  if (open) return '<span class="paid-tag" style="margin-right:6px">🟢 In ' + esc(fmtPunch(open.clockIn, punchZone(open))) + '</span>';
+  return '<button class="small" style="margin-right:6px" onclick=\'clockInPrompt("' + s.shiftId + '")\'>⏱ Clock In</button>';
+}
+let CI_POP = null, ciPopDone_ = false;
+function clockInPrompt(shiftId){
+  const s = SHIFTS.find(x => x.shiftId === shiftId);
+  if (!s) return;
+  CI_POP = s; ciPopDone_ = false;
+  document.getElementById("ciPopTitle").textContent = "⏱ Clock in " + s.first + " " + s.last;
+  document.getElementById("ciPopSub").textContent = (s.event || "Shift") + " · " + shiftDate(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (s.report ? " · report " + cleanReport_(s.report) : (s.start ? " · starts " + s.start : ""));
+  const p2 = n => String(n).padStart(2, "0");
+  const mins = offerMins_(cleanReport_(s.report)) != null ? offerMins_(cleanReport_(s.report)) : offerMins_(s.start);
+  const now = new Date();
+  document.getElementById("ciPopTime").value = mins != null ? p2(Math.floor(mins / 60)) + ":" + p2(mins % 60) : p2(now.getHours()) + ":" + p2(now.getMinutes());
+  const msg = document.getElementById("ciPopMsg"); msg.textContent = "";
+  const go = document.getElementById("ciPopGo"); go.disabled = false; go.textContent = "Clock In";
+  document.getElementById("ciModal").style.display = "flex";
+}
+function closeCiPop_(){ document.getElementById("ciModal").style.display = "none"; CI_POP = null; }
+async function ciPopSubmit(){
+  if (ciPopDone_) { closeCiPop_(); return; }
+  const s = CI_POP; if (!s) return;
+  const msg = document.getElementById("ciPopMsg"), go = document.getElementById("ciPopGo");
+  const say = (t, c) => { msg.textContent = t; msg.style.color = c || "#b8b8b8"; };
+  const tv = document.getElementById("ciPopTime").value;
+  if (!tv) { say("Set the clock-in time first.", "#e06c5c"); return; }
+  const open = CI_OPEN.find(x => x.shiftId === s.shiftId);
+  if (open) { say(s.first + " is already clocked in on this shift (in at " + fmtPunch(open.clockIn, punchZone(open)) + ") — they clock out first.", "#e06c5c"); return; }
+  go.disabled = true; say("Clocking in…");
+  try {
+    const d = shiftDate(s), tp = tv.split(":").map(Number);
+    const iso = TZHelp.instantISO(s.tz, d.getFullYear(), d.getMonth(), d.getDate(), tp[0] * 60 + tp[1]);
+    const res = await TowerSync.adminClockIn({ last: s.last, first: s.first, shiftId: s.shiftId, tab: SYNC.yearTab, time: iso });
+    if (res && !res.forEmail) {
+      say("⚠ Recorded — but the back end did not confirm whose name it landed under. Check “Clocked in right now” in the Time Clock panel before relying on it.", "#e0a458");
+    } else {
+      say("✓ " + s.first + " " + s.last + " clocked in at " + fmtPunch(res.clockIn, punchZone({ shiftId: s.shiftId })) + " — they can clock out from their portal.", "#7fc97f");
+    }
+    ciPopDone_ = true; go.disabled = false; go.textContent = "Done";
+    loadOpenClocks(); render();
+  } catch (e) {
+    say("Could not clock in: " + e.message, "#e06c5c");
+    go.disabled = false;
+  }
+}
+document.getElementById("ciPopGo").addEventListener("click", ciPopSubmit);
+document.getElementById("ciPopCancel").addEventListener("click", closeCiPop_);
+document.getElementById("ciModal").addEventListener("click", e => { if (e.target.id === "ciModal") closeCiPop_(); });
+
 async function ciSubmit(){
   const msg = document.getElementById("ciMsg");
   const btn = document.getElementById("ciBtn");
