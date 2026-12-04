@@ -33,7 +33,7 @@ tr.day-head td{background:rgba(214,160,60,.12);color:var(--gold-light);font-weig
 tr.day-head .day-sub{float:right;color:#b8b8b8;font-weight:400;font-size:.85em}
 form.shift{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 form.shift label{font-size:.78rem;color:var(--mut);display:grid;gap:4px}
-form.shift input,form.shift select{background:#0f0f0f;border:1px solid #333;color:#fff;padding:9px;border-radius:4px;font-size:.95rem}
+form.shift input,form.shift select{background:#0f0f0f;border:1px solid #333;color:#fff;padding:9px;border-radius:4px;font-size:.95rem;min-width:0;width:100%}
 .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:12px}
 .controls label{font-size:.78rem;color:var(--mut);display:grid;gap:4px}
 .controls input,.controls select{background:#0f0f0f;border:1px solid #333;color:#fff;padding:8px;border-radius:4px}
