@@ -6,7 +6,7 @@
 <title>My Shifts — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="../tower/tower.css">
-<link rel="stylesheet" href="portal.css?v=2">
+<link rel="stylesheet" href="portal.css?v=3">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/logo-black.svg">
 <link rel="manifest" href="../manifest.json">
@@ -16,6 +16,36 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="TES Staff">
 <link rel="apple-touch-icon" href="../assets/logo-black.svg">
+<script>
+/* TES OnSite app — LOCK GATE, early (Bismark, Dec 3 2026): inside the
+ * native app, a cold open must land on the LOGIN screen first — never
+ * straight into a restored session with portal content showing. This
+ * runs in <head>, before first paint: in the app (and only there) it
+ * flags the cold open and puts the app-gate class on <html>, which
+ * keeps #pageMain hidden (portal.css) no matter what the auth layer
+ * does, until portal/app-login.js's gate lifts it after a DELIBERATE
+ * sign-in. The Capacitor bridge is injected before page scripts; if it
+ * is not there yet, the DOMContentLoaded re-check below and the gate
+ * module in app-login.js (loaded before auth.js) add the class then —
+ * still before Firebase finishes restoring any session, and the page's
+ * own body.locked state fail-closes #pageMain in the meantime. An app
+ * session that already unlocked (in-session navigation) is exempt via
+ * sessionStorage. Regular browsers: window.Capacitor is absent, this
+ * is a complete no-op. */
+(function () {
+  function check() {
+    try {
+      var C = window.Capacitor;
+      if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform()) return;
+      if (sessionStorage.getItem("tessaAppUnlocked") === "1") return;
+      window.__tessaGateColdOpen = true;
+      document.documentElement.classList.add("app-gate");
+    } catch (e) { /* fail closed is handled by body.locked */ }
+  }
+  check();
+  document.addEventListener("DOMContentLoaded", check);
+})();
+</script>
 </head>
 <body class="locked">
 <header>
@@ -172,8 +202,8 @@
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true; window.PORTAL_LOGIN = true;</script>
 <script src="../tower/sync.js?v=242"></script>
-<script src="app-login.js?v=3"></script>
-<script src="../tower/auth.js?v=216"></script>
+<script src="app-login.js?v=4"></script>
+<script src="../tower/auth.js?v=217"></script>
 <script src="../tower/messaging.js?v=14"></script>
 <script src="portal.js?v=236"></script>
 <script src="ads.js?v=2"></script>
