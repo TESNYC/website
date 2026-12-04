@@ -75,25 +75,32 @@
    * one behavior on desktop and in the app. */
 
   // Wrap a password input with an eye button that toggles visibility.
-  window.tesMaskWithEye = function (input) {
+  // opts.textToggle (the login card only, Dec 4 2026): the toggle reads
+  // "Show" / "Hide" as a text link inside the pill field, like the
+  // reference login card Bismark sent — everywhere else keeps the eye.
+  window.tesMaskWithEye = function (input, opts) {
     if (!input || input.__tesEye) return input;
     input.__tesEye = true;
+    const textToggle = !!(opts && opts.textToggle);
     const wrap = document.createElement("span");
     wrap.style.cssText = "position:relative;display:block";
     input.parentNode.insertBefore(wrap, input);
     wrap.appendChild(input);
     input.style.width = "100%";
-    input.style.paddingRight = "42px";
+    input.style.paddingRight = textToggle ? "64px" : "42px";
     const eye = document.createElement("button");
     eye.type = "button";
-    eye.textContent = "👁";
+    eye.textContent = textToggle ? "Show" : "👁";
     eye.setAttribute("aria-label", "Show or hide password");
     eye.title = "Show / hide password";
-    eye.style.cssText = "position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1.05rem;padding:6px;color:inherit";
+    eye.style.cssText = textToggle
+      ? "position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:.95rem;font-weight:600;padding:6px 2px;color:#a26f20;text-decoration:underline"
+      : "position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1.05rem;padding:6px;color:inherit";
     eye.onclick = () => {
       const show = input.type === "password";
       input.type = show ? "text" : "password";
-      eye.style.opacity = show ? "0.45" : "1";
+      if (textToggle) eye.textContent = show ? "Hide" : "Show";
+      else eye.style.opacity = show ? "0.45" : "1";
       input.focus();
     };
     wrap.appendChild(eye);
@@ -398,10 +405,19 @@
       area.innerHTML = '<div style="color:var(--mut);font-size:.9rem">Opening the TES OnSite login…</div>';
       return;
     }
+    // Face ID glyph for the email pill (Dec 4 2026, from Bismark's
+    // reference login card): it appears only when the Unlock button
+    // below the form exists (native app + enrolled credentials) and
+    // tapping it taps that button — wired up after the form renders.
+    const FACE_GLYPH = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8"/><path d="M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8"/><path d="M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16"/><path d="M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16"/><path d="M8.5 10v1.8"/><path d="M15.5 10v1.8"/><path d="M12 8.8v4.4l-1.4 1.4"/><path d="M9.2 17.4c.9.8 4.7.8 5.6 0"/></svg>';
     area.innerHTML =
       '<div style="display:grid;gap:10px;width:100%;max-width:340px">' +
-        '<input id="authEmail" type="email" placeholder="Email (your username)" autocomplete="username">' +
+        '<span style="position:relative;display:block">' +
+          '<input id="authEmail" type="email" placeholder="Email (your username)" autocomplete="username">' +
+          '<button type="button" id="authFaceGlyph" aria-label="Unlock with Face ID" title="Unlock with Face ID" style="display:none;position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;padding:5px;color:#a26f20;line-height:0">' + FACE_GLYPH + '</button>' +
+        '</span>' +
         '<input id="authPass" type="password" placeholder="Password" autocomplete="current-password">' +
+        '<label class="tes-save-user"><input type="checkbox" id="authSaveUser"> Save username</label>' +
         '<div style="display:flex;gap:6px">' +
           '<button id="authIn" style="flex:1;padding:12px">Sign in</button>' +
           (allowUp ? '<button class="ghost" id="authUp" style="flex:1;padding:12px">Sign up</button>' : '') +
@@ -489,6 +505,15 @@
         window.TessaAppLogin.mountUnlockButton(document.getElementById("authBio"), err);
       }
     }
+    // "Save username" (Dec 4 2026): remembers ONLY the email on this
+    // device — never the password — and only once a sign-in succeeds.
+    const persistSavedUsername = (email) => {
+      try {
+        const box = document.getElementById("authSaveUser");
+        if (box && box.checked) localStorage.setItem("tesSavedUsername", email);
+        else if (box) localStorage.removeItem("tesSavedUsername");
+      } catch (e) { /* storage unavailable — nothing persists */ }
+    };
     const doSignIn = async () => {
       const email = document.getElementById("authEmail").value.trim();
       const pass = document.getElementById("authPass").value;
@@ -497,7 +522,10 @@
       // Stash for the biometric enrollment watcher (portal/app-login.js);
       // it only acts after a SUCCESSFUL sign-in inside the native app.
       window.__tessaPendingCreds = { email, pass };
-      try { await firebase.auth().signInWithEmailAndPassword(email, pass); }
+      try {
+        await firebase.auth().signInWithEmailAndPassword(email, pass);
+        persistSavedUsername(email);
+      }
       catch (e) { window.__tessaPendingCreds = null; err.textContent = friendly(e); }
     };
     document.getElementById("authIn").onclick = doSignIn;
@@ -505,7 +533,7 @@
     // the browser gives Enter no default action without this).
     const emailEl = document.getElementById("authEmail");
     const passEl = document.getElementById("authPass");
-    window.tesMaskWithEye(passEl); // masked entry + eye toggle (Dec 4 2026)
+    window.tesMaskWithEye(passEl, { textToggle: true }); // login card: "Show"/"Hide" text toggle in the pill (Dec 4 2026)
     emailEl.addEventListener("keydown", ev => {
       if (ev.key !== "Enter") return;
       ev.preventDefault();
@@ -517,6 +545,34 @@
       ev.preventDefault();
       doSignIn();
     });
+    // Frosted-card extras (Dec 4 2026): prefill a saved username (email
+    // only) and tick the box; unchecking the box forgets it at once.
+    const saveBox = document.getElementById("authSaveUser");
+    try {
+      const savedName = localStorage.getItem("tesSavedUsername");
+      if (savedName && !emailEl.value) {
+        emailEl.value = savedName;
+        if (saveBox) saveBox.checked = true;
+      }
+    } catch (e) { /* storage unavailable — no prefill */ }
+    if (saveBox) saveBox.addEventListener("change", () => {
+      if (!saveBox.checked) { try { localStorage.removeItem("tesSavedUsername"); } catch (e) {} }
+    });
+    // Face ID glyph in the email pill: mirror the Unlock button in
+    // #authBio (app-login.js mounts it only in the app, only when this
+    // device has enrolled credentials). The glyph taps that button.
+    const glyph = document.getElementById("authFaceGlyph");
+    const bioBox = document.getElementById("authBio");
+    if (glyph && bioBox) {
+      const syncGlyph = () => {
+        const bioBtn = bioBox.querySelector("button");
+        glyph.style.display = bioBtn ? "block" : "none";
+        if (bioBtn) emailEl.style.paddingRight = "52px";
+      };
+      glyph.onclick = () => { const b = bioBox.querySelector("button"); if (b) b.click(); };
+      if (typeof MutationObserver === "function") new MutationObserver(syncGlyph).observe(bioBox, { childList: true });
+      syncGlyph();
+    }
     const upBtn = document.getElementById("authUp");
     if (upBtn) upBtn.onclick = async () => {
       const email = document.getElementById("authEmail").value.trim();
@@ -524,7 +580,10 @@
       if (!email || !pass) { err.textContent = "Enter an email and a password (6+ characters) to create your account."; return; }
       err.textContent = "";
       window.__tessaPendingCreds = { email, pass };
-      try { await firebase.auth().createUserWithEmailAndPassword(email, pass); }
+      try {
+        await firebase.auth().createUserWithEmailAndPassword(email, pass);
+        persistSavedUsername(email);
+      }
       catch (e) { window.__tessaPendingCreds = null; err.textContent = friendly(e); }
     };
     document.getElementById("authForgotPass").onclick = async (ev) => {

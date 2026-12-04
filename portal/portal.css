@@ -52,10 +52,73 @@ body.locked #authArea > div {
   margin: 0 auto;
 }
 
-body.locked #authArea input {
-  text-align: center;
-  padding: 12px;
+/* Frosted login card (Bismark, Dec 4 2026 — his reference screenshot):
+ * the sign-in form sits in a translucent, blurred, rounded card in
+ * TES black/gold — "in our colors, but a lil transparent" — with
+ * pill-shaped fields, a "Show" password toggle inside the pill, a
+ * Face ID glyph in the email pill (app, enrolled devices) and one big
+ * pill Sign in button. Scoped to body.locked like everything in this
+ * file: the signed-in portal never sees it. */
+body.locked #authArea > div {
+  box-sizing: border-box;
+  background: linear-gradient(160deg, rgba(46,36,14,.66), rgba(8,8,8,.58));
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+  backdrop-filter: blur(16px) saturate(1.35);
+  border: 1px solid rgba(214,160,60,.55);
+  border-radius: 28px;
+  padding: 24px 22px 20px;
+  box-shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(247,213,123,.28);
+}
+
+/* Pill fields, like the reference: white pills, dark text, left-aligned. */
+body.locked #authArea input[type="email"],
+body.locked #authArea input[type="password"],
+body.locked #authArea input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  background: #ffffff;
+  color: #141414;
+  border: 1px solid rgba(214,160,60,.65);
+  border-radius: 999px;
+  padding: 14px 20px;
+  text-align: left;
   font-size: 16px;
+}
+
+body.locked #authArea input::placeholder {
+  color: #8a8a8a;
+}
+
+/* Every button in the card is a pill; Sign in / Sign up are the big ones. */
+body.locked #authArea button {
+  border-radius: 999px;
+}
+
+body.locked #authIn,
+body.locked #authUp {
+  padding-top: 15px !important;
+  padding-bottom: 15px !important;
+  font-size: 1.05rem;
+}
+
+/* "Save username" row (from the reference card). */
+body.locked #authArea .tes-save-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 6px 0;
+  color: var(--txt);
+  font-size: .98rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+body.locked #authArea .tes-save-user input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  accent-color: var(--gold);
+  cursor: pointer;
 }
 
 /* iOS auto-zoom fix (Bismark's screenshot, Dec 3 2026): the auth inputs
