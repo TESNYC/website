@@ -1412,7 +1412,11 @@ async function coPopSubmit(){
     const d = shiftDate(s), tp = tv.split(":").map(Number);
     const iso = TZHelp.instantISO(s.tz, d.getFullYear(), d.getMonth(), d.getDate(), tp[0] * 60 + tp[1]);
     const res = await TowerSync.clockOut({ last: s.last, first: s.first, shiftId: s.shiftId, time: iso });
-    say("✓ " + s.first + " " + s.last + " clocked out at " + fmtPunch(res.clockOut || iso, punchZone({ shiftId: s.shiftId })) + (res && res.hours != null ? " — " + res.hours + " hrs" : "") + ", now in the Time Clock list below for your approval.", "#7fc97f");
+    if (res && res.autoApproved) {
+      say("✓ " + s.first + " " + s.last + " clocked out at " + fmtPunch(res.clockOut || iso, punchZone({ shiftId: s.shiftId })) + (res.hours != null ? " — " + res.hours + " hrs" : "") + " posted straight to the shift. It's yellow in Who We Owe now — no approval step needed for punches you enter.", "#7fc97f");
+    } else {
+      say("✓ " + s.first + " " + s.last + " clocked out at " + fmtPunch(res.clockOut || iso, punchZone({ shiftId: s.shiftId })) + (res && res.hours != null ? " — " + res.hours + " hrs" : "") + ", now in the Time Clock list below for your approval.", "#7fc97f");
+    }
     coPopDone_ = true; go.disabled = false; go.textContent = "Done";
     loadOpenClocks(); render();
   } catch (e) {
