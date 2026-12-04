@@ -24,7 +24,19 @@
       if (!this.user) return "";
       try { return await this.user.getIdToken(); } catch (e) { return ""; }
     },
-    signOut() { return firebase.auth().signOut(); }
+    signOut() {
+      /* A DELIBERATE sign-out (the Sign out buttons are this method's
+       * only callers) wipes the on-device data cache (sync.js
+       * TessaCache): payroll data must not survive sign-out on a
+       * shared device. The app lock and the cold-open gate sign the
+       * session out by calling firebase.auth().signOut() directly —
+       * never through here — so the cache survives a lock, behind
+       * the same Face ID / password re-entry as the Keychain
+       * credentials; it is only ever read after auth confirms the
+       * same user, and a different user's sign-in purges it. */
+      try { if (window.TessaCache) window.TessaCache.wipe(); } catch (e) { /* ignore */ }
+      return firebase.auth().signOut();
+    }
   };
 
   function friendly(e) {

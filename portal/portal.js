@@ -33,13 +33,47 @@ async function loadMine() {
   }
 }
 
+/* Speed fix (Dec 4, 2026): the same on-device cache as the Tower
+ * (sync.js TessaCache). Only a COMPLETE staff payload is cacheable —
+ * linked, approved, not admin, no forced password reset pending —
+ * so a cached paint can never shortcut the approval gate or the
+ * forced-reset panel: those states always come from a live answer.
+ * A different staffer's leftover entry is purged on sight. */
+function cacheableMine_(d) {
+  return !!(d && d.linked && d.approved !== false && !d.admin && !d.mustReset && Array.isArray(d.shifts));
+}
+function cacheTimeStrP_(ms) { return new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
+let mineCachePaintAt_ = 0;
 async function loadMine_() {
   const notice = document.getElementById("portalNotice");
-  notice.textContent = "Loading your shifts from Master Hours… (first load can take ~15 seconds while Google's script wakes up)";
+  const myEmail = ((window.TowerAuth && window.TowerAuth.user && window.TowerAuth.user.email) || "").toLowerCase();
+  mineCachePaintAt_ = 0;
+  if (!loaded && window.TessaCache) {
+    const c = window.TessaCache.get("myShifts");
+    if (c && myEmail && c.email !== myEmail) window.TessaCache.drop("myShifts");
+    else if (c && myEmail && cacheableMine_(c.data)) {
+      mineCachePaintAt_ = c.at;
+      loaded = true;
+      loadedFor = myEmail;
+      renderMine_(c.data);
+      notice.textContent = "Showing your shifts as of " + cacheTimeStrP_(c.at) + " — refreshing…";
+    }
+  }
+  if (!mineCachePaintAt_) notice.textContent = "Loading your shifts from Master Hours…";
   try {
     const data = await TowerSync.loadMyShifts();
     loaded = true;
-    loadedFor = ((window.TowerAuth && window.TowerAuth.user && window.TowerAuth.user.email) || "").toLowerCase();
+    loadedFor = myEmail;
+    if (window.TessaCache && myEmail && cacheableMine_(data)) window.TessaCache.set("myShifts", myEmail, data);
+    renderMine_(data);
+  } catch (e) {
+    if (mineCachePaintAt_) notice.textContent = "Couldn't refresh just now — showing your shifts as of " + cacheTimeStrP_(mineCachePaintAt_) + ".";
+    else notice.textContent = "Could not load your shifts: " + e.message;
+  }
+}
+
+function renderMine_(data) {
+  const notice = document.getElementById("portalNotice");
     if (data.approved === false) {
       notice.textContent = "Your account is pending approval. Bismark reviews every signup and designates each account as admin or staff — once he approves you, your shifts, hours, and owed pay appear here automatically. No approval, no access.";
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Pending approval — check back after Bismark approves your account.</td></tr>";
@@ -91,9 +125,6 @@ async function loadMine_() {
       const s = shifts[Number(a.dataset.i)];
       if (s) downloadShiftIcs(s);
     }));
-  } catch (e) {
-    notice.textContent = "Could not load your shifts: " + e.message;
-  }
 }
 
 
