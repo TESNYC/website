@@ -354,10 +354,22 @@
       if (el) el.textContent = friendly(e);
     });
     firebase.auth().onAuthStateChanged(u => {
+      // App lock gate (portal/app-login.js — TES OnSite app ONLY): on a
+      // cold open, a restored session is intercepted and signed out
+      // before anything signed-in renders, routes, or loads — the
+      // first thing seen in the app is the login/lock screen, and only
+      // a deliberate sign-in from it lifts the gate (noteDeliberate
+      // below). TessaAppGate is absent on Tower pages and inert in
+      // browsers, so desktop behavior is unchanged.
+      if (window.TessaAppGate && window.TessaAppGate.intercept(u)) {
+        if (first) { first = false; resolveReady(null); }
+        return;
+      }
       window.TowerAuth.user = u;
       // A render error must never block routing or the ready promise —
       // isolate it (it previously could, silently).
       try { render(); } catch (e) { console.error("auth render", e); }
+      if (u && window.TessaAppGate) window.TessaAppGate.noteDeliberate();
       if (first) { first = false; resolveReady(u); }
       routeAdminFromPortal(u);
       if (typeof window.towerOnAuth === "function") {
