@@ -3,6 +3,35 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+/* TES OnSite app on iPad: show the Tower's DESKTOP layout, not the
+ * phone-style stacked view (Bismark, Dec 3 2026). iPad portrait widths
+ * (768-834pt) fall under the Tower's 1024/1100px desktop breakpoints, so
+ * in the app on an iPad we give the page a 1280px layout viewport - every
+ * desktop media query and JS width check then engages, scaled to fit.
+ * Phones in the app and every browser (desktop included) are untouched:
+ * this only runs inside the native app on an iPad-form-factor device. */
+(function(){
+  function apply(){
+    try{
+      var C=window.Capacitor;
+      if(!C||typeof C.isNativePlatform!=="function"||!C.isNativePlatform())return false;
+      var ua=navigator.userAgent||"";
+      var ipad=/iPad/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)||(Math.min(screen.width,screen.height)>=768&&navigator.maxTouchPoints>0);
+      if(!ipad)return true;
+      var m=document.querySelector('meta[name="viewport"]');
+      if(m)m.setAttribute("content","width=1280");
+      document.documentElement.classList.add("ipad-desktop");
+      return true;
+    }catch(e){return false;}
+  }
+  if(!apply()){
+    document.addEventListener("DOMContentLoaded",apply);
+    window.addEventListener("load",apply);
+  }
+})();
+</script>
+
 <title>Money Trackers — Command Tower — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="tower.css?v=187">
