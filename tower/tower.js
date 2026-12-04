@@ -18,11 +18,26 @@ function selectedDay(){ const v = document.getElementById("dayPick").value; retu
 function setDay(offset){ const d = new Date(); d.setDate(d.getDate()+offset);
   document.getElementById("dayPick").value = localISO_(d); render(); }
 
-let dataLoaded = false, loadFailed = false;
-async function loadData(){
+let dataLoaded = false, loadFailed = false, loadPromise_ = null;
+/* In-flight guard (Dec 4, 2026): init() and towerOnAuth can both ask
+ * for the first load in the same moment; they now share ONE request
+ * instead of firing two at the endpoint. */
+function loadData(){
+  if (loadPromise_) return loadPromise_;
+  loadPromise_ = loadData_().finally(() => { loadPromise_ = null; });
+  return loadPromise_;
+}
+async function loadData_(){
   const owedEl = document.getElementById("statOwed");
   if (owedEl && !dataLoaded) { owedEl.textContent = "Loading…"; document.getElementById("statOwedSub").textContent = "Reading Master Hours (first load can take ~15 seconds)"; }
   try { SHIFTS = await TowerSync.loadShifts(); dataLoaded = true; loadFailed = false;
+    const n = document.getElementById("authNotice");
+    if (n) n.textContent = "Live — showing your real shifts and payroll from Master Hours For Staff (loaded " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + "). Saving a shift writes back to the sheet.";
+    /* Paint the cards the moment the shifts land (Dec 4, 2026). The
+     * client-name list below is only form autocomplete — it used to
+     * sit between the data arriving and render(), so anything slow
+     * or stuck in it left loaded data invisible behind "Loading…". */
+    render();
     const clEl = document.getElementById("clientNames");
     if (clEl) {
       let fromList = [];
@@ -30,15 +45,22 @@ async function loadData(){
       clEl.innerHTML = [...new Set([...fromList, ...SHIFTS.map(s => s.client).filter(Boolean)])].sort().map(c => `<option value="${esc(c)}">`).join("");
       clientListCache_ = [...new Set([...fromList, ...SHIFTS.map(s => s.client).filter(Boolean)])].sort();
     }
-    const n = document.getElementById("authNotice");
-    if (n) n.textContent = "Live — showing your real shifts and payroll from Master Hours For Staff (loaded " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + "). Saving a shift writes back to the sheet.";
   }
   catch(e){
     SHIFTS = []; loadFailed = true;
     const n = document.getElementById("authNotice");
-    if (n) n.textContent = "Couldn't load your shifts and payroll just now (" + e.message + "). Pull down to refresh and try again.";
+    if (n) {
+      n.textContent = "Couldn't load your shifts and payroll just now (" + e.message + ").";
+      const rb = document.createElement("button");
+      rb.type = "button";
+      rb.className = "small";
+      rb.textContent = "Retry";
+      rb.style.marginLeft = "10px";
+      rb.addEventListener("click", () => { loadFailed = false; loadData(); });
+      n.appendChild(rb);
+    }
+    render();
   }
-  render();
   // The clock panel may have painted before the shifts arrived; repaint
   // it now so each punch picks up its shift's time zone.
   if (clkLoaded) loadClocks();
@@ -112,7 +134,7 @@ function render(){
   document.getElementById("statHours").textContent = todays.reduce((a,s)=>a+(Number(s.hours)||0),0);
   if (SYNC.mode === "live" && loadFailed) {
     document.getElementById("statOwed").textContent = "—";
-    document.getElementById("statOwedSub").textContent = "Couldn't load — pull down to refresh and try again";
+    document.getElementById("statOwedSub").textContent = "Couldn't load — tap Retry above to try again";
     document.getElementById("statCrew").textContent = "—";
     document.getElementById("statMonth").textContent = "—";
     document.getElementById("statHours").textContent = "—";

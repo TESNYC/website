@@ -36,7 +36,14 @@ const SYNC = {
  * shows only while at least one operation is in flight, and only
  * after ~150 ms so fast calls never flicker. Element + styles are
  * injected from here so every page that loads sync.js gets it with
- * no HTML/CSS changes. window.TessaBusy = { show, hide, wrap }. */
+ * no HTML/CSS changes. window.TessaBusy = { show, hide, wrap }.
+ *
+ * Dec 4, 2026 (Bismark's screenshot): the seal rendered at 140px —
+ * a billboard covering the Tower cards — with no visible label.
+ * The medallion is now 72px with a "Working…" label beside it, and
+ * the last-resort auto-hide cap is 45 s: every sync request now has
+ * its own 30 s timeout (below), so a call always settles — and
+ * dismisses this pill — before the cap is ever reached. */
 window.TessaBusy = window.TessaBusy || (() => {
   let count = 0, timer = null, el = null, capTimer = null;
   function logoUrl(){
@@ -57,12 +64,14 @@ window.TessaBusy = window.TessaBusy || (() => {
       st.id = "tessa-busy-style";
       st.textContent =
         "#tessa-busy{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);" +
-        "z-index:999999;pointer-events:none;display:flex;align-items:center;justify-content:center;" +
-        "background:rgba(10,10,10,.93);border:1px solid #d6a03c;border-radius:50%;" +
-        "padding:12px;box-shadow:0 4px 18px rgba(0,0,0,.45);opacity:0;transition:opacity .18s ease}" +
+        "z-index:999999;pointer-events:none;display:flex;align-items:center;gap:10px;" +
+        "background:rgba(10,10,10,.93);border:1px solid #d6a03c;border-radius:999px;" +
+        "padding:8px 20px 8px 8px;box-shadow:0 4px 18px rgba(0,0,0,.45);opacity:0;transition:opacity .18s ease}" +
         "#tessa-busy.tessa-busy-on{opacity:1;transform:translate(-50%,-50%)}" +
-        "#tessa-busy img{width:140px;height:140px;display:block;border-radius:50%}" +
-        "#tessa-busy::after{content:'';position:absolute;inset:-12px;border-radius:50%;border:3px solid rgba(214,160,60,.22);border-top-color:#f7d57b;animation:tessa-busy-spin 1.6s linear infinite}" +
+        "#tessa-busy .tessa-busy-seal{position:relative;width:72px;height:72px;flex:0 0 auto}" +
+        "#tessa-busy .tessa-busy-seal img{width:72px;height:72px;display:block;border-radius:50%}" +
+        "#tessa-busy .tessa-busy-seal::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:3px solid rgba(214,160,60,.22);border-top-color:#f7d57b;animation:tessa-busy-spin 1.6s linear infinite}" +
+        "#tessa-busy .tessa-busy-label{color:#f7d57b;font-size:15px;font-weight:600;letter-spacing:.02em;white-space:nowrap}" +
         "@keyframes tessa-busy-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}";
       (document.head || document.documentElement).appendChild(st);
     }
@@ -72,10 +81,17 @@ window.TessaBusy = window.TessaBusy || (() => {
       el.id = "tessa-busy";
       el.setAttribute("role", "status");
       el.setAttribute("aria-label", "Working");
+      const sealWrap = document.createElement("span");
+      sealWrap.className = "tessa-busy-seal";
       const img = document.createElement("img");
       img.src = logoUrl();
       img.alt = "";
-      el.appendChild(img);
+      sealWrap.appendChild(img);
+      el.appendChild(sealWrap);
+      const label = document.createElement("span");
+      label.className = "tessa-busy-label";
+      label.textContent = "Working…";
+      el.appendChild(label);
     }
     if (document.body) document.body.appendChild(el);
     else document.addEventListener("DOMContentLoaded", () => { if (el && !el.isConnected) document.body.appendChild(el); });
@@ -84,7 +100,7 @@ window.TessaBusy = window.TessaBusy || (() => {
   function show(){
     count++;
     if (count === 1 && !timer) {
-      timer = setTimeout(() => { timer = null; if (count > 0) { ensure().classList.add("tessa-busy-on"); if (!capTimer) capTimer = setTimeout(() => { capTimer = null; count = 0; if (el) el.classList.remove("tessa-busy-on"); }, 6000); } }, 150);
+      timer = setTimeout(() => { timer = null; if (count > 0) { ensure().classList.add("tessa-busy-on"); if (!capTimer) capTimer = setTimeout(() => { capTimer = null; count = 0; if (el) el.classList.remove("tessa-busy-on"); }, 45000); } }, 150);
     }
   }
   function hide(){
@@ -126,6 +142,23 @@ function shiftDate(s){
   return new Date(Number(s.year), m < 0 ? 0 : m, Number(s.day));
 }
 
+/* Every endpoint call carries a hard 30-second ceiling (Dec 4, 2026).
+ * Before this, a stalled Apps Script request left the Tower sitting
+ * on "Loading…" forever — the busy seal up, the cards never painted,
+ * no error, no way out short of killing the app. Now a stall fails
+ * like any other error: the busy seal dismisses and the caller shows
+ * its plain error state (the Tower's load shows a Retry button). */
+const SYNC_TIMEOUT_MS = 30000;
+async function syncFetch_(url, opts){
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), SYNC_TIMEOUT_MS);
+  try { return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal })); }
+  catch (e) {
+    if (e && e.name === "AbortError") throw new Error("the sync took too long (over 30 seconds) — check your connection and try again");
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
 const TowerSync = {
   async _token(){
     if (window.TowerAuth) { await window.TowerAuth.ready; return await window.TowerAuth.getIdToken(); }
@@ -135,7 +168,7 @@ const TowerSync = {
     if (SYNC.mode === "live") {
       const token = await this._token();
       if (!token) throw new Error("Sign in first — live payroll only loads for a signed-in admin.");
-      const r = await fetch(SYNC.endpoint + "?action=shifts&tab=" + encodeURIComponent(SYNC.yearTab) + "&token=" + encodeURIComponent(token));
+      const r = await syncFetch_(SYNC.endpoint + "?action=shifts&tab=" + encodeURIComponent(SYNC.yearTab) + "&token=" + encodeURIComponent(token));
       if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
       const data = await r.json();
       if (data && data.error) throw new Error("Sync endpoint: " + data.error + (data.detail ? " — " + data.detail : ""));
@@ -149,7 +182,7 @@ const TowerSync = {
     // (their email must be linked in the sheet's "Staff Logins" tab).
     const token = await this._token();
     if (!token) throw new Error("Sign in first.");
-    const r = await fetch(SYNC.endpoint + "?action=myshifts&tab=" + encodeURIComponent(SYNC.yearTab) + "&token=" + encodeURIComponent(token));
+    const r = await syncFetch_(SYNC.endpoint + "?action=myshifts&tab=" + encodeURIComponent(SYNC.yearTab) + "&token=" + encodeURIComponent(token));
     if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
     const data = await r.json();
     if (data && data.error) throw new Error("Sync endpoint: " + data.error + (data.detail ? " — " + data.detail : ""));
@@ -160,7 +193,7 @@ const TowerSync = {
       const token = await this._token();
       if (!token) throw new Error("Sign in first.");
       // text/plain keeps this a "simple request" (no CORS preflight) for Apps Script.
-      const r = await fetch(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"text/plain"},
+      const r = await syncFetch_(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"text/plain"},
         body: JSON.stringify({action:"saveShift", token, tab: SYNC.yearTab, shift})});
       if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
       const data = await r.json();
@@ -179,7 +212,7 @@ const TowerSync = {
     // person, then reports how many rows it marked.
     const token = await this._token();
     if (!token) throw new Error("Sign in first.");
-    const r = await fetch(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"text/plain"},
+    const r = await syncFetch_(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"text/plain"},
       body: JSON.stringify({action:"markPaid", token, tab: SYNC.yearTab, last, first})});
     if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
     const data = await r.json();
@@ -194,7 +227,7 @@ const TowerSync = {
     // A row with a Paid date is a pay record — the endpoint refuses.
     const token = await this._token();
     if (!token) throw new Error("Sign in first.");
-    const r = await fetch(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"text/plain"},
+    const r = await syncFetch_(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"text/plain"},
       body: JSON.stringify({action:"cancelShift", token, tab: SYNC.yearTab, shiftId})});
     if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
     const data = await r.json();
@@ -204,7 +237,7 @@ const TowerSync = {
   async _post(body){
     const token = await this._token();
     if (!token) throw new Error("Sign in first.");
-    const r = await fetch(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"text/plain"},
+    const r = await syncFetch_(SYNC.endpoint, {method:"POST", headers:{"Content-Type":"text/plain"},
       body: JSON.stringify(Object.assign({token, tab: SYNC.yearTab}, body))});
     if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
     const data = await r.json();
@@ -215,7 +248,7 @@ const TowerSync = {
     const token = await this._token();
     if (!token) throw new Error("Sign in first.");
     const qs = Object.keys(params).map(k => k + "=" + encodeURIComponent(params[k])).join("&");
-    const r = await fetch(SYNC.endpoint + "?" + qs + "&token=" + encodeURIComponent(token));
+    const r = await syncFetch_(SYNC.endpoint + "?" + qs + "&token=" + encodeURIComponent(token));
     if (!r.ok) throw new Error("Sync endpoint returned " + r.status);
     const data = await r.json();
     if (data && data.error) throw new Error("Sync endpoint: " + data.error + (data.detail ? " — " + data.detail : ""));
