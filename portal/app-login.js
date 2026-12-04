@@ -164,6 +164,66 @@
    * re-arms. See noteSignedOut for the distinction. */
   var SKIP_KEY = "tessaSkipAutoUnlock";
   var autoUnlockArmed = false;
+  /* APP ENTRY ROUTING (Bismark, Dec 4 2026, 4:23 PM field report):
+   * "When I launched open the app it brought me back to this page
+   * not the homepage." He cold-launched the app and landed signed-in
+   * on Money Trackers (tower/trackers.html) — the sub-page he had
+   * left open — instead of the Tower homepage. Root cause: the lock
+   * gate (the app's front door) arms ONLY on the portal page, and
+   * Capacitor's server.url is only the WebView's INITIAL url — when
+   * iOS restores the WebView at the page he left, a Tower sub-page
+   * loads directly, the gate never arms (by design — see PORTAL
+   * ONLY below), tower/auth.js accepts the restored Firebase session
+   * in place (it even records it as a "deliberate" sign-in via
+   * noteDeliberate), and the only homepage routing in the system
+   * (routeAdminFromPortal) lives on the portal page. So a restored
+   * sub-page session never passes the door and never goes home.
+   *
+   * Fix: Tower pages now run an ENTRY CHECK on their first signed-in
+   * auth event (tower/auth.js calls TessaAppGate.entryCheck before
+   * rendering or loading anything). A page load counts as IN-SESSION
+   * — and is left completely alone — when any proof says he arrived
+   * from inside the app this session:
+   *   1. the sessionStorage unlocked flag (set at the door),
+   *   2. a fresh DOOR HANDOFF stamp (localStorage timestamp written
+   *      by noteDeliberate on every deliberate sign-in; the door's
+   *      own portal→Tower routing lands within seconds of it, while
+   *      a cold relaunch is separated from the last sign-in by the
+   *      whole time the app was closed), or
+   *   3. a document.referrer from one of our own portal/Tower pages
+   *      (anchor-tap navigation inside the app).
+   * With NO proof, the load is an ENTRY: the page bounces to the
+   * portal door — body still locked, no data loaded — where the gate
+   * intercepts the restored session, the login / automatic Face ID
+   * runs, and the deliberate sign-in that follows routes an admin to
+   * tower/index.html and leaves staff on the portal home. In-session
+   * navigation is therefore never bounced, and the lock flow is
+   * unchanged (lockNow already enters through the same door).
+   * APP ONLY: entryCheck keys off the same Capacitor check as the
+   * rest of this module — desktop browsers never redirect (a Tower
+   * page opened directly on desktop is his to land on). */
+  var HANDOFF_KEY = "tessaDoorHandoff";
+  var HANDOFF_FRESH_MS = 60 * 1000;
+  var entryBounced = false;
+  function stampDoorHandoff() {
+    try { localStorage.setItem(HANDOFF_KEY, String(Date.now())); } catch (e) { /* ignore */ }
+  }
+  function doorHandoffFresh() {
+    try {
+      var t = Number(localStorage.getItem(HANDOFF_KEY) || 0);
+      return t > 0 && (Date.now() - t) < HANDOFF_FRESH_MS;
+    } catch (e) { return false; }
+  }
+  function arrivedFromOurPages() {
+    try {
+      var r = document.referrer || "";
+      if (!r) return false;
+      var a = document.createElement("a");
+      a.href = r;
+      if (a.host !== location.host) return false;
+      return /\/(portal|tower)\//.test(a.pathname || "");
+    } catch (e) { return false; }
+  }
   /* PORTAL ONLY (Dec 4 2026, logout-bug fix): the gate arms ONLY on the
    * portal page (window.PORTAL_LOGIN) — the app's front door, and the
    * only page a cold open can land on (capacitor server.url). It must
@@ -234,6 +294,11 @@
     noteDeliberate: function () {
       deliberate = true;
       try { sessionStorage.setItem(KEY, "1"); } catch (e) { /* ignore */ }
+      // Door handoff stamp (entry routing, see above): every
+      // deliberate sign-in refreshes it, so the page the door routes
+      // to — and any page he reaches in the seconds after — can
+      // prove it is in-session rather than a cold WebView restore.
+      stampDoorHandoff();
       autoUnlockArmed = false; // any pending arrival is over
       // A deliberate sign-in ends the "just signed out on purpose"
       // episode: clear its one-shot marker so it can never suppress
@@ -280,6 +345,33 @@
     consumeAutoUnlock: function () {
       if (!autoUnlockArmed) return false;
       autoUnlockArmed = false;
+      return true;
+    },
+    /* App entry routing (see the APP ENTRY ROUTING note above).
+     * Called by tower/auth.js on every auth event on Tower pages,
+     * BEFORE it renders, routes, or loads data. Returns true exactly
+     * once when this page load is an app ENTRY onto a Tower page
+     * with a restored session and no in-session proof: the page
+     * bounces to the portal door (auth.js then skips the event, the
+     * body stays locked, and towerOnAuth never runs, so the sub-page
+     * shows and loads nothing). The portal gate takes it from there:
+     * intercept → login / automatic Face ID → deliberate sign-in →
+     * admin routed home to tower/index.html, staff stay on the
+     * portal home. Returns false — and changes nothing — for:
+     * signed-out events (the existing signed-out app bounce in
+     * auth.js handles those), the portal page itself (the door),
+     * desktop browsers, and any load carrying in-session proof. */
+    entryCheck: function (u) {
+      if (!u || window.PORTAL_LOGIN || entryBounced) return false;
+      if (!isApp()) return false;
+      if (unlockedStored() || doorHandoffFresh() || arrivedFromOurPages()) return false;
+      entryBounced = true;
+      window.__tessaEntryBounce = true; // observable for tests/diagnostics
+      // This bounce is a lock-style arrival at the door, not a
+      // deliberate sign-out: clear any stale skip marker so the
+      // automatic Face ID scan can run there.
+      try { sessionStorage.removeItem(SKIP_KEY); } catch (e) { /* ignore */ }
+      location.replace("../portal/");
       return true;
     }
   };

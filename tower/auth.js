@@ -625,6 +625,24 @@
         if (first) { first = false; resolveReady(null); }
         return;
       }
+      // App entry routing (portal/app-login.js — TES OnSite app ONLY,
+      // Tower pages only): a cold launch whose WebView was restored
+      // onto a Tower (sub-)page carries a restored session that never
+      // passed the portal door — Bismark relaunched the app and
+      // landed signed-in on Money Trackers instead of his homepage
+      // (Dec 4 2026). entryCheck detects that entry (no in-session
+      // proof) and bounces to the portal door BEFORE anything here
+      // renders, routes, or loads — the body stays locked and
+      // towerOnAuth never runs for the restored session. After the
+      // deliberate sign-in at the door, routeAdminFromPortal below
+      // lands an admin on tower/index.html; staff stay on the portal
+      // home. In-session navigation carries proof and is untouched,
+      // and in browsers entryCheck is inert (no forced redirects on
+      // desktop).
+      if (window.TessaAppGate && window.TessaAppGate.entryCheck(u)) {
+        if (first) { first = false; resolveReady(null); }
+        return;
+      }
       window.TowerAuth.user = u;
       // A render error must never block routing or the ready promise —
       // isolate it (it previously could, silently).
