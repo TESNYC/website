@@ -243,7 +243,7 @@ jobs:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
-          printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' '<key>method</key><string>app-store-connect</string>' '<key>teamID</key><string>JXS987CYG7</string>' '<key>signingStyle</key><string>manual</string>' '<key>provisioningProfiles</key><dict><key>com.traveleventstaffing.tessa</key><string>Tessa CI App Store</string></dict>' '<key>manageAppVersionAndBuildNumber</key><false/>' '<key>uploadSymbols</key><true/>' '<key>destination</key><string>export</string>' '</dict></plist>' > "$RUNNER_TEMP/ExportOptions.plist"
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' '<key>method</key><string>app-store-connect</string>' '<key>teamID</key><string>JXS987CYG7</string>' '<key>signingStyle</key><string>manual</string>' '<key>provisioningProfiles</key><dict><key>com.traveleventstaffing.tessa</key><string>Tessa CI App Store</string><key>com.traveleventstaffing.tessa.widget</key><string>Tessa CI Widget App Store</string></dict>' '<key>manageAppVersionAndBuildNumber</key><false/>' '<key>uploadSymbols</key><true/>' '<key>destination</key><string>export</string>' '</dict></plist>' > "$RUNNER_TEMP/ExportOptions.plist"
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Tessa.xcarchive" -exportPath "$RUNNER_TEMP/export" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
       - name: Upload to TestFlight
         env:
