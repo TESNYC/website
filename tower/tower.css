@@ -145,3 +145,28 @@ body.boss-clean .x-note{display:none!important}
 body.in-app input, body.in-app select, body.in-app textarea{font-size:16px!important}
 #offModal .controls{flex-wrap:wrap}
 #offModal label{flex:1 1 150px}
+
+/* Create / Edit Shift pop-up in the app (Bismark, Dec 5): in the app
+   the form was a giant full-height panel — every field stacked tall.
+   Inside #shiftModal the fields pair up two to a row at roughly half
+   the height: labels, padding and gaps shrink, but the input TEXT
+   stays 16px (the in-app rule above) so iOS still never focus-zooms.
+   The Date field is contained too: labels may shrink below the date
+   input's intrinsic width and inputs are capped at 100%, so nothing
+   sticks out past the card edge (Bismark screenshot, Dec 5). Every
+   rule is scoped to body.in-app — desktop never carries that class
+   and never renders the modal, so the desktop form is untouched. */
+body.in-app form.shift label{min-width:0}
+body.in-app form.shift input,body.in-app form.shift select{max-width:100%}
+body.in-app #shiftModal form.shift{grid-template-columns:1fr 1fr;gap:8px}
+body.in-app #shiftModal form.shift label{font-size:.72rem;gap:2px}
+body.in-app #shiftModal form.shift input,body.in-app #shiftModal form.shift select{padding:3px 8px;line-height:1.15;border-radius:6px}
+body.in-app #shiftModal form.shift input[type="date"],body.in-app #shiftModal form.shift input[type="time"]{min-height:0}
+body.in-app #shiftModal form.shift label.wide{grid-column:1/-1}
+body.in-app #shiftModal form.shift>div{grid-column:1/-1}
+body.in-app #shiftModal form.shift>div button{padding:8px;font-size:.95rem}
+body.in-app #shiftModal #saveMsg{font-size:.85rem}
+/* In the app the Client pick list must float over the form pop-ups
+   (z-index 6000) or it opens invisibly behind them; desktop keeps
+   the base 5000, which already clears the desktop pop-up (3000). */
+body.in-app .client-pick{z-index:7000}

@@ -270,7 +270,11 @@ function editShift(id){
   f.date.value = shiftDate(s).toISOString().slice(0,10);
   const cb = document.getElementById("cancelShiftBtn");
   if (cb) { cb.style.display = ""; cb.dataset.armed = ""; cb.textContent = "Cancel this shift"; }
-  const spf = document.getElementById("p-shiftform"); if (spf) openPanelModal(spf);
+  /* In the phone app the form lives in the #shiftModal pop-up (see
+   * setupShiftModal_); everywhere else the panel pop-up / scroll. */
+  const spf = document.getElementById("p-shiftform");
+  if (window.__openShiftModal) window.__openShiftModal();
+  else if (spf) openPanelModal(spf);
 }
 function resetForm(){ document.getElementById("shiftForm").reset(); document.getElementById("shiftForm").shiftId.value=""; const cb = document.getElementById("cancelShiftBtn"); if (cb) { cb.style.display = "none"; cb.dataset.armed = ""; cb.textContent = "Cancel this shift"; } }
 
@@ -3040,6 +3044,7 @@ function applyCleanView_() {
   const email = ((window.TowerAuth && window.TowerAuth.user && window.TowerAuth.user.email) || "").toLowerCase();
   const isBoss = email === "bismark@traveleventstaffing.com";
   if (isBoss) document.body.classList.add("boss-clean");
+  setupShiftModal_(inApp);
   if (window.__cleanViewDone || !(inApp && isBoss)) return;
   window.__cleanViewDone = true;
   const venForm = document.getElementById("venForm"), venMsg = document.getElementById("venMsg");
@@ -3074,5 +3079,51 @@ function applyCleanView_() {
       }, 400);
     });
   }
+}
+
+/* ---------- Create / Edit Shift pop-up in the app (Bismark, Dec 5) ----------
+ * Same pattern as the Vendor Pay / Job Offers pop-ups above, but for
+ * ANY app login (the giant form was the complaint, not the notes):
+ * in the phone app the shift form moves into #shiftModal — fields
+ * only, compact (tower.css) — opened by the panel's gold button for
+ * a new shift and by editShift() for an existing one. A successful
+ * save closes it once the result line has had a moment to read; a
+ * save carrying a ⚠ (geocode warning) stays open so the warning is
+ * actually seen. A successful shift-cancel closes it the same way.
+ * Desktop — and the iPad app, which deliberately renders the desktop
+ * layout — keep the inline form and the panel pop-up exactly as-is. */
+function setupShiftModal_(inApp){
+  if (!inApp || window.__shiftModalDone) return;
+  if (typeof desktopPanels_ === "function" && desktopPanels_()) return; // iPad app = desktop layout
+  const form = document.getElementById("shiftForm"), msg = document.getElementById("saveMsg");
+  const modal = document.getElementById("shiftModal"), mBody = document.getElementById("shiftModalBody");
+  if (!form || !modal || !mBody) return;
+  window.__shiftModalDone = true;
+  mBody.appendChild(form); if (msg) mBody.appendChild(msg);
+  const openIt = () => { modal.style.display = "flex"; modal.scrollTop = 0; };
+  window.__openShiftModal = openIt;
+  const close = () => { modal.style.display = "none"; };
+  const openBtn = document.getElementById("shiftOpen");
+  if (openBtn) { openBtn.style.display = ""; openBtn.addEventListener("click", () => { resetForm(); openIt(); }); }
+  const cancel = document.getElementById("shiftModalCancel"); if (cancel) cancel.addEventListener("click", close);
+  modal.addEventListener("click", e => { if (e.target === modal) close(); });
+  /* Watch the result line after a save/cancel attempt — but only act
+   * on a message that CHANGES after the attempt (a stale "Saved …"
+   * from the previous save must not close the pop-up mid-save). */
+  const watchResult = () => {
+    if (!msg) return;
+    const before = msg.textContent || "";
+    let n = 0; const iv = setInterval(() => {
+      const t = msg.textContent || "";
+      if (t !== before) {
+        if (t.indexOf("Saved ") === 0 && t.indexOf("\u26A0") < 0) { clearInterval(iv); setTimeout(close, 1200); return; }
+        if (t.indexOf("Cancelled: ") === 0) { clearInterval(iv); setTimeout(close, 1500); return; }
+        if (t.indexOf("Save failed") === 0 || t.indexOf("Not saved") === 0 || t.indexOf("Cancel failed") === 0) { clearInterval(iv); return; }
+      }
+      if (++n > 40) clearInterval(iv);
+    }, 400);
+  };
+  form.addEventListener("submit", watchResult);
+  const csb = document.getElementById("cancelShiftBtn"); if (csb) csb.addEventListener("click", watchResult);
 }
 applyCleanView_();
