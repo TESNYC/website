@@ -6,5 +6,10 @@
 	<array>
 		<string>Default</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>JXS987CYG7.com.traveleventstaffing.tessa</string>
+		<string>JXS987CYG7.com.traveleventstaffing.tessa.shared</string>
+	</array>
 </dict>
 </plist>
