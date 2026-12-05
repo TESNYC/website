@@ -13,6 +13,12 @@ const ISSUER = process.env.ASC_ISSUER_ID;
 const KEY_PATH = process.env.ASC_KEY_PATH || "AuthKey.p8";
 const BUNDLE_ID = "com.traveleventstaffing.tessa";
 const PROFILE_NAME = "Tessa CI App Store";
+// Drop 2 (iOS widget): the extension is its own bundle ID and needs its
+// own App Store profile alongside the app's.
+const TARGETS = [
+  { bundleId: BUNDLE_ID, profileName: PROFILE_NAME, createName: "TES ONSITE" },
+  { bundleId: "com.traveleventstaffing.tessa.widget", profileName: "Tessa CI Widget App Store", createName: "TES ONSITE Widget" },
+];
 const DIR = new URL("./signing/", import.meta.url).pathname;
 mkdirSync(DIR, { recursive: true });
 
@@ -72,29 +78,39 @@ if (!active) {
   console.log("Created distribution certificate serial " + meta.serialNumber);
 }
 
-// 2) Profile: always recreate so it embeds the active certificate.
-const bundleIds = await api("GET", "/v1/bundleIds?filter[identifier]=" + encodeURIComponent(BUNDLE_ID) + "&limit=5");
-const bundleRes = (bundleIds.data || [])[0];
-if (!bundleRes) throw new Error("Bundle ID resource not found for " + BUNDLE_ID);
-const profiles = await api("GET", "/v1/profiles?filter[name]=" + encodeURIComponent(PROFILE_NAME) + "&limit=10");
-for (const p of profiles.data || []) {
-  console.log("Deleting stale profile " + p.id);
-  await api("DELETE", "/v1/profiles/" + p.id);
-}
-const prof = await api("POST", "/v1/profiles", {
-  data: {
-    type: "profiles",
-    attributes: { name: PROFILE_NAME, profileType: "IOS_APP_STORE" },
-    relationships: {
-      bundleId: { data: { type: "bundleIds", id: bundleRes.id } },
-      certificates: { data: [{ type: "certificates", id: active.id }] },
-    },
-  },
-});
+// 2) Profiles: always recreate so they embed the active certificate.
+// One per target (app + widget extension); a missing bundle ID is
+// created so CI is self-sufficient on a fresh ASC account state.
 const profDir = join(homedir(), "Library", "MobileDevice", "Provisioning Profiles");
 mkdirSync(profDir, { recursive: true });
-writeFileSync(join(profDir, prof.data.attributes.uuid + ".mobileprovision"), Buffer.from(prof.data.attributes.profileContent, "base64"));
-console.log("Installed profile " + PROFILE_NAME + " (" + prof.data.attributes.uuid + ")");
+for (const t of TARGETS) {
+  const found = await api("GET", "/v1/bundleIds?filter[identifier]=" + encodeURIComponent(t.bundleId) + "&limit=5");
+  let bundleRes = (found.data || [])[0];
+  if (!bundleRes) {
+    const created = await api("POST", "/v1/bundleIds", {
+      data: { type: "bundleIds", attributes: { identifier: t.bundleId, name: t.createName, platform: "IOS" } },
+    });
+    bundleRes = created.data;
+    console.log("Created bundle ID " + t.bundleId);
+  }
+  const profiles = await api("GET", "/v1/profiles?filter[name]=" + encodeURIComponent(t.profileName) + "&limit=10");
+  for (const p of profiles.data || []) {
+    console.log("Deleting stale profile " + p.id);
+    await api("DELETE", "/v1/profiles/" + p.id);
+  }
+  const prof = await api("POST", "/v1/profiles", {
+    data: {
+      type: "profiles",
+      attributes: { name: t.profileName, profileType: "IOS_APP_STORE" },
+      relationships: {
+        bundleId: { data: { type: "bundleIds", id: bundleRes.id } },
+        certificates: { data: [{ type: "certificates", id: active.id }] },
+      },
+    },
+  });
+  writeFileSync(join(profDir, prof.data.attributes.uuid + ".mobileprovision"), Buffer.from(prof.data.attributes.profileContent, "base64"));
+  console.log("Installed profile " + t.profileName + " (" + prof.data.attributes.uuid + ")");
+}
 
 // 3) Keychain: build.keychain-db with the cert + private key.
 const KC = "build.keychain-db";
