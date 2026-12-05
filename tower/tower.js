@@ -1506,7 +1506,7 @@ function renderVaDrop(){
   const q = (inp && inp.value || "").toLowerCase();
   const matches = VA_PEOPLE.filter(n => n.toLowerCase().includes(q));
   drop.innerHTML = matches.length ? matches.map(n =>
-    `<div onmousedown="vaChoose('${n.replace(/'/g, "\\'")}')" style="padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line)">${n}</div>`).join("")
+    `<div data-va-name="${esc(n)}" style="padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line);touch-action:manipulation">${n}</div>`).join("")
     : '<div style="padding:10px 12px;color:#b8b8b8">No one matches that name.</div>';
 }
 function vaChoose(name){
@@ -1534,6 +1534,34 @@ if (vaComboEl) {
   vaComboEl.addEventListener("focus", () => { renderVaDrop(); document.getElementById("vaDrop").style.display = ""; });
   vaComboEl.addEventListener("input", () => { VA_VALUE = ""; renderVaDrop(); document.getElementById("vaDrop").style.display = ""; });
   vaComboEl.addEventListener("blur", () => { setTimeout(() => { const d = document.getElementById("vaDrop"); if (d) d.style.display = "none"; }, 150); });
+}
+/* Pick handling (Dec 5, 2026): the rows used to rely on an inline
+ * onmousedown alone. On the phone that event never arrives — with the
+ * keyboard open, iOS spends the tap on dismissing the keyboard and
+ * blurring the field, the list hides on the blur timer, and the pick is
+ * silently lost (the Dec 4 16px fix cured the zoom, not this). The pick
+ * is now taken at the earliest touch/pointer moment, with
+ * preventDefault so the tap can't be spent on keyboard dismissal or
+ * blur before it registers; mousedown stays as the desktop fallback,
+ * and a same-name guard makes one tap = one pick however many of the
+ * three events a browser delivers. */
+const vaDropEl = document.getElementById("vaDrop");
+if (vaDropEl) {
+  let vaPickName_ = "", vaPickAt_ = 0;
+  const vaPick_ = e => {
+    const row = e.target && e.target.closest ? e.target.closest("[data-va-name]") : null;
+    if (!row) return;
+    const name = row.getAttribute("data-va-name");
+    if (!name) return;
+    if (e.cancelable) e.preventDefault();
+    const now = Date.now();
+    if (name === vaPickName_ && now - vaPickAt_ < 800) return;
+    vaPickName_ = name; vaPickAt_ = now;
+    vaChoose(name);
+  };
+  vaDropEl.addEventListener("pointerdown", vaPick_);
+  vaDropEl.addEventListener("touchstart", vaPick_, { passive: false });
+  vaDropEl.addEventListener("mousedown", vaPick_);
 }
 
 async function loadStaffView(){
