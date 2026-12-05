@@ -666,3 +666,22 @@ window.ShiftStatus = (s) => {
   const today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
   return d >= today ? "Scheduled" : "Paid";
 };
+
+/* ---------- Home-screen widget snapshot (Dec 4, 2026) ----------
+ * The portal (staff face) and the Tower (boss face) write a tiny
+ * JSON snapshot after each data load; the native TessaWidget
+ * plugin (app/plugins/tessa-widget) stores it where the Android /
+ * iOS home-screen widgets read it. No-op on the plain web and
+ * until the native widgets land. See app/WIDGETS_PLAN.md. */
+window.TessaSnapshot = {
+  write: function (obj) {
+    try {
+      if (!obj || typeof obj !== "object") return;
+      obj.updatedAt = new Date().toISOString();
+      var C = window.Capacitor;
+      if (!C || !C.Plugins) return;
+      var p = C.Plugins.TessaWidget;
+      if (p && p.setSnapshot) p.setSnapshot({ json: JSON.stringify(obj) });
+    } catch (e) { /* widgets are decoration; never break the page */ }
+  }
+};

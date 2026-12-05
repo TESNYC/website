@@ -28,6 +28,16 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
             <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-4657968613307508~7566821097"/>
+    
+        <receiver
+            android:name=".TessaWidgetProvider"
+            android:exported="false"
+            android:label="TES ONSITE">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tessa_widget_info" />
+        </receiver>
     </application>
 
     <!-- Permissions -->

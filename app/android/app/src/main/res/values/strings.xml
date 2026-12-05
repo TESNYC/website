@@ -1,7 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">TES OnSite</string>
-    <string name="title_activity_main">Tessa</string>
+    <string name="app_name">TES ONSITE</string>
+    <string name="title_activity_main">TES ONSITE</string>
     <string name="package_name">com.traveleventstaffing.tessa</string>
     <string name="custom_url_scheme">com.traveleventstaffing.tessa</string>
+    <string name="widget_description">TES ONSITE at a glance — next shift, today's crew, what we owe</string>
 </resources>

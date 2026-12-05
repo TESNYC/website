@@ -109,6 +109,15 @@ function renderMine_(data) {
     document.getElementById("pOwed").textContent = money(owedSum);
     document.getElementById("pHours").textContent = thisMonth.reduce((a, s) => a + (Number(s.hours) || 0), 0);
     document.getElementById("pHoursSub").textContent = now.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    if (window.TessaSnapshot) {
+      const nx = upcoming[0];
+      window.TessaSnapshot.write({
+        role: "staff", title: "MY NEXT SHIFT",
+        line1: nx ? shiftDate(nx).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + " · " + (nx.start || "") + (nx.end ? "–" + nx.end : "") : "No upcoming shifts",
+        line2: nx ? (nx.event || "") + (nx.siteAddress ? " — " + nx.siteAddress : "") : "",
+        line3: owedSum > 0 ? "Owed to me: " + money(owedSum) + " · " + owed.length + " shift" + (owed.length === 1 ? "" : "s") : "All paid up ✓"
+      });
+    }
     document.getElementById("pCount").textContent = shifts.length;
     notice.textContent = owed.length
       ? "Live from Master Hours For Staff — you have " + owed.length + " unpaid shift" + (owed.length === 1 ? "" : "s") + "."
