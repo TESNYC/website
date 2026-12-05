@@ -120,6 +120,7 @@ window.towerOnAuth = function(user){
   // Staff who somehow land here are bounced to their own page — the Tower
   // is the admin's homepage only.
   if (user && (user.email || "").toLowerCase() !== "bismark@traveleventstaffing.com") { location.replace("../portal/"); return; }
+  applyCleanView_();
   if (SYNC.mode === "live" && user && !dataLoaded) loadData();
   const lc = document.getElementById("layoutCtrls");
   if (lc) lc.style.display = user ? "flex" : "none";
@@ -2662,7 +2663,8 @@ function reofferFromCancel_(id){
   const cityEl = document.getElementById("offCity");
   if (cityEl && c.city && Array.from(cityEl.options).some(o => o.value === c.city || o.text === c.city)) cityEl.value = c.city;
   const panel = document.getElementById("p-offers");
-  if (panel) openPanelModal(panel);
+  if (document.body.classList.contains("boss-clean") && document.body.classList.contains("in-app")) { const m = document.getElementById("offModal"); if (m) m.style.display = "flex"; }
+  else if (panel) openPanelModal(panel);
   const st = document.getElementById("offStatus");
   if (st) { st.textContent = "Re-offer loaded from " + (c.staffName || "a staffer") + "'s cancel — pick the audience and tap Create + Send Offer."; st.style.color = "#b8b8b8"; }
 }
@@ -2994,3 +2996,55 @@ function closePanelModal(){
   });
   applyPanelSizes_();
 })();
+
+/* ---------- Clean view for Bismark + app form pop-ups (Dec 4, 2026) ----------
+ * The explanation text (.x-note) exists so a NEW person opening the
+ * Tower learns what each box is for. Bismark doesn't need it: when
+ * HE is signed in (boss-clean) the explanations hide on every
+ * platform; any other login (the future training login) sees them.
+ * Inside the native app (in-app), inputs render at 16px so iOS
+ * never focus-zooms the page (the View As tap-zoom bug), and for
+ * Bismark the Vendor Pay + Job Offers forms move into fields-only
+ * pop-ups. Desktop keeps the inline forms. */
+function applyCleanView_() {
+  const inApp = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+  if (inApp) document.body.classList.add("in-app");
+  const email = ((window.TowerAuth && window.TowerAuth.user && window.TowerAuth.user.email) || "").toLowerCase();
+  const isBoss = email === "bismark@traveleventstaffing.com";
+  if (isBoss) document.body.classList.add("boss-clean");
+  if (window.__cleanViewDone || !(inApp && isBoss)) return;
+  window.__cleanViewDone = true;
+  const venForm = document.getElementById("venForm"), venMsg = document.getElementById("venMsg");
+  const venModal = document.getElementById("venModal"), venBody = document.getElementById("venModalBody");
+  if (venForm && venModal && venBody) {
+    venBody.appendChild(venForm); if (venMsg) venBody.appendChild(venMsg);
+    const open = document.getElementById("venOpen");
+    if (open) { open.style.display = ""; open.addEventListener("click", () => { venModal.style.display = "flex"; }); }
+    const close = () => { venModal.style.display = "none"; };
+    const cancel = document.getElementById("venModalCancel"); if (cancel) cancel.addEventListener("click", close);
+    venModal.addEventListener("click", e => { if (e.target === venModal) close(); });
+    venForm.addEventListener("submit", () => {
+      let n = 0; const iv = setInterval(() => {
+        if (venMsg && venMsg.textContent.indexOf("\u2713 Saved") === 0) { clearInterval(iv); setTimeout(close, 700); }
+        if (++n > 30) clearInterval(iv);
+      }, 400);
+    });
+  }
+  const offModal = document.getElementById("offModal"), offBody = document.getElementById("offModalBody");
+  if (offModal && offBody) {
+    document.querySelectorAll("#p-offers > .controls").forEach(el => offBody.appendChild(el));
+    const open = document.getElementById("offOpen");
+    if (open) { open.style.display = ""; open.addEventListener("click", () => { offModal.style.display = "flex"; }); }
+    const close = () => { offModal.style.display = "none"; };
+    const cancel = document.getElementById("offModalCancel"); if (cancel) cancel.addEventListener("click", close);
+    offModal.addEventListener("click", e => { if (e.target === offModal) close(); });
+    const send = document.getElementById("offSend"), status = document.getElementById("offStatus");
+    if (send && status) send.addEventListener("click", () => {
+      let n = 0; const iv = setInterval(() => {
+        if (status.textContent.indexOf("Offer sent to ") === 0) { clearInterval(iv); setTimeout(close, 900); }
+        if (++n > 40) clearInterval(iv);
+      }, 400);
+    });
+  }
+}
+applyCleanView_();

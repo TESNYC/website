@@ -136,3 +136,12 @@ html.embed header{display:none}
 
 /* Native date/time fields (BUG-019 sweep, Dec 4): without color-scheme:dark the phone webviews render the hour/minute segments in light-mode metrics on our dark fields — cramped, washed, overlapping digits. One class fix for every temporal input on every platform. */
 input[type="time"],input[type="date"]{color-scheme:dark;font-size:1rem;letter-spacing:normal;min-height:44px}
+/* App-condensed panels (Bismark, Dec 4): inside the native app the
+   Vendor Pay / Job Offers / Onboarding / View As panels drop their
+   explanation text; the Vendor + Offers forms open as fields-only
+   pop-ups (tower.js initAppCondense_). Inputs render at 16px in the
+   app so iOS never focus-zooms the page. Desktop is unchanged. */
+body.boss-clean .x-note{display:none!important}
+body.in-app input, body.in-app select, body.in-app textarea{font-size:16px!important}
+#offModal .controls{flex-wrap:wrap}
+#offModal label{flex:1 1 150px}
