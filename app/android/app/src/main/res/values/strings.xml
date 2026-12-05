@@ -4,5 +4,5 @@
     <string name="title_activity_main">TES ONSITE</string>
     <string name="package_name">com.traveleventstaffing.tessa</string>
     <string name="custom_url_scheme">com.traveleventstaffing.tessa</string>
-    <string name="widget_description">TES ONSITE at a glance — next shift, today's crew, what we owe</string>
+    <string name="widget_description">TES ONSITE at a glance — next shift, today\'s crew, what we owe</string>
 </resources>
