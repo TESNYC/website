@@ -26,13 +26,23 @@ Android also re-reads every 30 min.
 - **Android widget complete**: TessaWidgetProvider + black/gold
   RemoteViews layout + widget info + manifest receiver.
 
-## Drop 2 — iOS widget extension (next build session)
-- Add a WidgetKit extension target (bundle id
-  com.traveleventstaffing.tessa.widget) to the iOS project with a
-  SwiftUI view mirroring the Android layout (black, gold border).
-- App Groups capability (group.com.traveleventstaffing.tessa) on
-  BOTH bundle ids; entitlement in the app + the extension.
-- asc-provision.mjs: create the widget App ID + its App Store
-  profile and include it in the archive/export.
-Until Drop 2, the iOS plugin write is a safe no-op (no group
-defaults exist yet), so nothing breaks on iPhone.
+## Drop 2 — iOS widget extension (BUILT Dec 5, 2026)
+- WidgetKit extension target (bundle id
+  com.traveleventstaffing.tessa.widget) added to the iOS project:
+  SwiftUI view mirroring the Android layout (black #111111, gold
+  border, same text colors/sizes), systemSmall + systemMedium,
+  timeline re-read every 30 min + reload on every snapshot write.
+- **Transport change vs. the original plan:** App Groups turned out
+  to be impossible from CI — the App Store Connect API can enable
+  the APP_GROUPS capability but cannot attach a specific group to an
+  App ID (assignment is Developer-Portal-only; profiles came back
+  with an empty application-groups array). The snapshot therefore
+  travels through a **shared keychain access group**
+  (JXS987CYG7.com.traveleventstaffing.tessa.shared): both App Store
+  profiles already carry the team keychain wildcard, so manual CI
+  signing covers it with no portal step. The app's entitlements list
+  its own default keychain group first, so existing keychain users
+  (Face ID enrollment) keep their default group untouched.
+- asc-provision.mjs: creates the widget App ID if missing and
+  installs a "Tessa CI Widget App Store" profile next to the app's;
+  the workflow's ExportOptions maps both bundle ids.
