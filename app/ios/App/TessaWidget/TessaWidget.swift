@@ -81,24 +81,6 @@ private let goldBorder = Color(red: 0.79, green: 0.64, blue: 0.15) // #C9A227
 private let bodyGray = Color(red: 0.93, green: 0.93, blue: 0.93)   // #EDEDED
 private let dimGray = Color(red: 0.72, green: 0.72, blue: 0.72)    // #B8B8B8
 
-private extension View {
-    /// The widget's black must fill the ENTIRE widget bounds. On
-    /// iOS 17+ the system paints its own default background (white in
-    /// light mode) behind the content unless the widget supplies a
-    /// container background — that default, showing around the card
-    /// because of the system's default content margins, was the thick
-    /// white frame in Bismark's Dec 5 screenshot. Earlier iOS takes a
-    /// plain full-bleed background (no system margins there).
-    @ViewBuilder
-    func tessaWidgetBackground() -> some View {
-        if #available(iOS 17.0, *) {
-            containerBackground(Color(red: 0.07, green: 0.07, blue: 0.07), for: .widget)
-        } else {
-            background(Color(red: 0.07, green: 0.07, blue: 0.07))
-        }
-    }
-}
-
 struct TessaWidgetView: View {
     var entry: TessaEntry
 
@@ -136,7 +118,7 @@ struct TessaWidgetView: View {
             .padding(12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .tessaWidgetBackground()
+        .containerBackground(Color(red: 0.07, green: 0.07, blue: 0.07), for: .widget)
         .overlay(
             // The card now runs edge to edge, so the gold line is
             // inset a hair (1.5pt, radius opened to match) to keep it
@@ -156,22 +138,6 @@ struct TessaWidget: Widget {
         .configurationDisplayName("TES ONSITE")
         .description("Who's working and what we owe — or your next shift and what's owed to you.")
         .supportedFamilies([.systemSmall, .systemMedium])
-    }
-}
-
-@available(iOS 17.0, *)
-struct TessaWidgetEdgeToEdge: Widget {
-    // iOS 17+ insets widget content with default margins, which left
-    // the black card floating in the system's white frame — this twin
-    // disables them so the card fills the widget edge to edge. Same
-    // kind, provider and view; the bundle picks it on iOS 17+.
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "TessaWidget", provider: Provider()) { entry in
-            TessaWidgetView(entry: entry)
-        }
-        .configurationDisplayName("TES ONSITE")
-        .description("Who's working and what we owe — or your next shift and what's owed to you.")
-        .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }
 }
@@ -179,10 +145,6 @@ struct TessaWidgetEdgeToEdge: Widget {
 @main
 struct TessaWidgetBundle: WidgetBundle {
     var body: some Widget {
-        if #available(iOS 17.0, *) {
-            TessaWidgetEdgeToEdge()
-        } else {
-            TessaWidget()
-        }
+        TessaWidget()
     }
 }
