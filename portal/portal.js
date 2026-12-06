@@ -367,7 +367,7 @@ async function loadMyExpenses() {
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr><td>${r.date}</td><td>${r.event}</td><td>${money(r.amount)}</td><td>${r.reason}</td>` +
       `<td>${r.status === "Pending" ? '<span style="color:var(--gold)">Pending approval</span>' : r.status}</td>` +
-      `<td>${r.receipt ? '<a href="' + r.receipt + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("")
+      `<td>${r.receipt ? '<a class="docview" href="' + r.receipt + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("")
       : "<tr><td colspan='6'>No expenses submitted yet.</td></tr>";
   } catch (e) {
     body.innerHTML = "<tr><td colspan='6'>Could not load: " + e.message + "</td></tr>";
@@ -460,12 +460,25 @@ async function loadMyDocuments() {
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr><td>${escP(r.docType || "")}</td><td>${r.timestamp || ""}</td><td>${escP(r.note || "")}</td>` +
       `<td>${docStatusHtml_(r.status || "")}</td>` +
-      `<td>${r.url ? '<a href="' + r.url + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("")
+      `<td>${r.url ? '<a class="docview" href="' + r.url + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("")
       : "<tr><td colspan='5'>No documents uploaded yet.</td></tr>";
   } catch (e) {
     body.innerHTML = "<tr><td colspan='5'>Could not load: " + e.message + "</td></tr>";
   }
 }
+
+/* Doc rule (Bismark, Dec 6 2026): no ads over documents. Tapping a
+ * document/receipt View link hides the ad banner; it comes back when
+ * the staffer returns to the portal. */
+document.addEventListener("click", function (e) {
+  var t = e.target;
+  var a = t && t.closest ? t.closest("a.docview") : null;
+  if (a && window.TessaAds) TessaAds.hide();
+});
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden && window.TessaAds) TessaAds.show();
+});
+window.addEventListener("pageshow", function () { if (window.TessaAds) TessaAds.show(); });
 
 /* ---------- Forced first-login password reset ----------
  * Accounts Bismark creates carry a temporary password and a "Must Reset"
