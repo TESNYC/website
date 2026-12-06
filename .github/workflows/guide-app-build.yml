@@ -45,7 +45,7 @@ jobs:
         run: npm ci
       - name: Fetch game bundle
         run: |
-          curl -fsSL "https://muse.ai/files/529934413543022/30040583698858953/3kxcie253jr2ift6aom076m0/index.html" -o www/index.html
+          curl -fsSL "https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets-guide%2Findex.html?alt=media" -o www/index.html
           wc -c www/index.html
       - name: Generate icons and splash, sync iOS
         run: |
@@ -146,7 +146,7 @@ jobs:
         run: npm ci
       - name: Fetch game bundle
         run: |
-          curl -fsSL "https://muse.ai/files/529934413543022/30040583698858953/3kxcie253jr2ift6aom076m0/index.html" -o www/index.html
+          curl -fsSL "https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets-guide%2Findex.html?alt=media" -o www/index.html
           wc -c www/index.html
       - name: Generate icons and splash, sync Android
         run: |
