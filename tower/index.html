@@ -102,7 +102,7 @@
   </div>
     <div class="panel" id="accounts">
     <h2>👥 Staff Logins</h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">Running total from the Staff Logins tab in Master Hours. Passwords live in the back end only — never on this page.</p>
+    <p class="x-note" style="color:#b8b8b8;margin-bottom:10px">Running total from the Staff Logins tab in Master Hours. Passwords live in the back end only — never on this page.</p>
     <div id="loginSummary"><p style="color:#b8b8b8">Loading…</p></div>
     <div id="loginDue" style="display:none;margin-top:10px"></div>
   </div>
@@ -193,8 +193,8 @@
 
   <div class="panel" id="p-clock">
     <h2>⏰ Time Clock — To Review <span id="clkCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">Staff clock-ins waiting on you. Check the punches against the schedule, adjust the hours if you need to, then <strong>Approve</strong> — the approved hours post to that shift in Master Hours and the line turns yellow, so it lands in Who We Owe. Location stamps show where they punched (tap to open the map).</p>
-      <p style="color:#b8b8b8;margin-bottom:12px">Clock people in and out from <strong>Who's Working</strong>: the <strong>⏱ Clock In</strong> button next to a shift opens a window with their report time filled in; once they're in, the same spot shows a <strong>⏱ Clock Out</strong> button (window pre-filled with the shift's end time). Punches you enter yourself post straight to the shift; punches staff enter land below for your approval.</p>
+    <p class="x-note" style="color:#b8b8b8;margin-bottom:10px">Staff clock-ins waiting on you. Check the punches against the schedule, adjust the hours if you need to, then <strong>Approve</strong> — the approved hours post to that shift in Master Hours and the line turns yellow, so it lands in Who We Owe. Location stamps show where they punched (tap to open the map).</p>
+      <p class="x-note" style="color:#b8b8b8;margin-bottom:12px">Clock people in and out from <strong>Who's Working</strong>: the <strong>⏱ Clock In</strong> button next to a shift opens a window with their report time filled in; once they're in, the same spot shows a <strong>⏱ Clock Out</strong> button (window pre-filled with the shift's end time). Punches you enter yourself post straight to the shift; punches staff enter land below for your approval.</p>
     <div id="ciOpenWrap" style="display:none;margin-bottom:14px">
       <h3 style="margin:0 0 8px;font-size:1rem">🟢 Clocked in right now <span id="ciOpenCount" style="color:#b8b8b8;font-size:.85rem"></span></h3>
       <div style="overflow-x:auto"><table>
@@ -211,7 +211,7 @@
 
   <div class="panel" id="p-expenses">
     <h2>🧾 Expenses to Review <span id="expCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">Staff expense submissions waiting on you. <strong>Approve</strong> posts the amount to that shift's expenses in Master Hours and marks the shift's line yellow — so it lands in what we owe them. Receipts are filed in Drive → Receipts for taxes.</p>
+    <p class="x-note" style="color:#b8b8b8;margin-bottom:10px">Staff expense submissions waiting on you. <strong>Approve</strong> posts the amount to that shift's expenses in Master Hours and marks the shift's line yellow — so it lands in what we owe them. Receipts are filed in Drive → Receipts for taxes.</p>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Staff</th><th>Date</th><th>Event</th><th>Amount</th><th>Reason</th><th>Note</th><th>Receipt</th><th></th></tr></thead>
       <tbody id="expBody"><tr><td colspan="8">Loading…</td></tr></tbody>
@@ -242,7 +242,7 @@
 
   <div class="panel" id="p-invoices">
     <h2>📥 Invoices Due to Us <span id="invDueCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">What clients still owe us. When one pays, tap Mark paid and it clears off the list.</p>
+    <p class="x-note" style="color:#b8b8b8;margin-bottom:10px">What clients still owe us. When one pays, tap Mark paid and it clears off the list.</p>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Client</th><th>Invoice</th><th>Amount</th><th></th></tr></thead>
       <tbody id="invDueBody"><tr><td colspan="4">Loading…</td></tr></tbody>
@@ -251,7 +251,7 @@
 
   <div class="panel" id="p-messages">
     <h2>💬 Messages <span id="msgCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">One send, two deliveries: every message lands in the staffer's portal inbox; staff without the app also get it by email. Shift alerts (new shift, changed time/address) go out on their own when you save a shift.</p>
+    <p class="x-note" style="color:#b8b8b8;margin-bottom:10px">One send, two deliveries: every message lands in the staffer's portal inbox; staff without the app also get it by email. Shift alerts (new shift, changed time/address) go out on their own when you save a shift.</p>
     <div id="msgIncoming" style="margin-bottom:14px"></div>
     <div class="controls">
       <label>Send to
@@ -275,7 +275,7 @@
 
   <div class="panel" id="p-chats">
     <h2>💬 Event Chats</h2>
-    <p style="color:#b8b8b8;margin:4px 0 10px">Chats you create for upcoming events. Nothing is pre-loaded — create one when an event is coming up, and the crew from the roster is added automatically.</p>
+    <p class="x-note" style="color:#b8b8b8;margin:4px 0 10px">Chats you create for upcoming events. Nothing is pre-loaded — create one when an event is coming up, and the crew from the roster is added automatically.</p>
     <div class="controls">
       <label>New chat <select id="chatNewSel"></select></label>
       <button type="button" id="chatNewBtn">+ Create event chat</button>
@@ -292,7 +292,7 @@
       </div>
     </div>
     <h3 style="margin:16px 0 6px;color:var(--gold-light);font-size:.95rem">📥 Office Messages</h3>
-    <p style="color:#b8b8b8;margin:4px 0 10px">Private threads with individual staff from their portal's "Message the Office" — questions, schedule changes, emergencies. A 🚨 emergency post also emails you the moment it's sent. Tap a name to open the thread in the view above and reply.</p>
+    <p class="x-note" style="color:#b8b8b8;margin:4px 0 10px">Private threads with individual staff from their portal's "Message the Office" — questions, schedule changes, emergencies. A 🚨 emergency post also emails you the moment it's sent. Tap a name to open the thread in the view above and reply.</p>
     <div id="dmList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
   </div>
 
@@ -341,7 +341,7 @@
 
   <div class="panel" id="p-cancels">
     <h2>🚨 Shift Cancels <span id="canCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">When a staffer reports they can't make a shift, it lands here with the exact shift they picked. <strong>Re-offer</strong> loads that shift into the Job Offers composer above — you choose who gets it (everyone, a zone, or one person). Dismiss closes the item once it's handled.</p>
+    <p class="x-note" style="color:#b8b8b8;margin-bottom:10px">When a staffer reports they can't make a shift, it lands here with the exact shift they picked. <strong>Re-offer</strong> loads that shift into the Job Offers composer above — you choose who gets it (everyone, a zone, or one person). Dismiss closes the item once it's handled.</p>
     <div id="cancelsList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
   </div>
 
