@@ -439,6 +439,8 @@ const TowerSync = {
     return this._post(Object.assign({action:"submitDocument"}, payload));
   },
   async loadMyDocuments(){ return this._get({action:"mydocuments"}); },
+  async loadMyDocumentFile(row){ return this._get({action:"mydocfile", row: row}); },
+  async loadPacketForm(item){ return this._get({action:"packetform", item: item}); },
   async loadStaffDocuments(){ return this._get({action:"staffDocuments"}); },
   async onboardStaff(person){
     // Admin (v0.51.0): {email, last, first} — ONE action onboards a

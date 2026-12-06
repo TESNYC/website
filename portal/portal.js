@@ -441,6 +441,11 @@ function setupDocuments() {
   const panel = document.getElementById("docsPanel");
   if (!panel) return;
   panel.style.display = "";
+  panel.querySelectorAll("button.packet-form").forEach(btn => {
+    if (btn.dataset.bound) return;
+    btn.dataset.bound = "1";
+    btn.addEventListener("click", () => viewPacketForm(btn));
+  });
   loadMyDocuments();
 }
 
@@ -460,11 +465,58 @@ async function loadMyDocuments() {
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr><td>${escP(r.docType || "")}</td><td>${r.timestamp || ""}</td><td>${escP(r.note || "")}</td>` +
       `<td>${docStatusHtml_(r.status || "")}</td>` +
-      `<td>${r.url ? '<a class="docview" href="' + r.url + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("")
+      `<td>${r.fileId ? '<button type="button" class="docview" data-docrow="' + r.row + '" style="background:none;border:none;color:var(--gold);cursor:pointer;font:inherit;padding:0">View</button>' : "—"}</td></tr>`).join("")
       : "<tr><td colspan='5'>No documents uploaded yet.</td></tr>";
+    body.querySelectorAll("button.docview").forEach(btn => btn.addEventListener("click", () => viewMyDocument(btn)));
   } catch (e) {
     body.innerHTML = "<tr><td colspan='5'>Could not load: " + e.message + "</td></tr>";
   }
+}
+
+/* V48 (Dec 6 2026): View opens MY copy through the endpoint, not
+ * Drive. The files sit in TESSA FILES (owner-only — a W-9 holds an
+ * SSN), so the old Drive link dead-ended at an access request. The
+ * endpoint checks the row is mine and streams the file back; we
+ * rebuild it as a Blob and open it in a new tab (inside the app it
+ * opens in the in-app viewer, ad banner already hidden by the
+ * docview rule below). The tab is opened BEFORE the fetch so popup
+ * blockers don't eat it; on any failure it closes with a message. */
+async function viewMyDocument(btn) {
+  const row = btn && btn.dataset ? btn.dataset.docrow : "";
+  if (!row) return;
+  await openDocFile_(btn, () => TowerSync.loadMyDocumentFile(row));
+}
+
+/* Same door for the Blank forms buttons: the masters live in
+ * owner-only Drive too, so they are served by the endpoint
+ * (packetform) and opened as Blobs exactly like a staffer's own
+ * paperwork — no Drive sign-in, no access-request wall. */
+async function viewPacketForm(btn) {
+  const item = btn && btn.dataset ? btn.dataset.form : "";
+  if (!item) return;
+  await openDocFile_(btn, () => TowerSync.loadPacketForm(item));
+}
+
+async function openDocFile_(btn, fetchFn) {
+  const tab = window.open("", "_blank");
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = "Opening…";
+  try {
+    const res = await fetchFn();
+    if (!res || !res.data) throw new Error("no file came back");
+    const bin = atob(res.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: res.mime || "application/octet-stream" }));
+    if (tab) { tab.location = url; } else { location.href = url; }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) {
+    if (tab) tab.close();
+    btn.textContent = "Couldn't open — try again";
+    setTimeout(() => { btn.textContent = old; btn.disabled = false; }, 2500);
+    return;
+  }
+  btn.textContent = old; btn.disabled = false;
 }
 
 /* Doc rule (Bismark, Dec 6 2026): no ads over documents. Tapping a
@@ -472,7 +524,7 @@ async function loadMyDocuments() {
  * the staffer returns to the portal. */
 document.addEventListener("click", function (e) {
   var t = e.target;
-  var a = t && t.closest ? t.closest("a.docview") : null;
+  var a = t && t.closest ? t.closest(".docview") : null;
   if (a && window.TessaAds) TessaAds.hide();
 });
 document.addEventListener("visibilitychange", function () {

@@ -128,6 +128,7 @@ function fmtTime_(v) {
   }
   return String(v == null ? "" : v);
 }
+function autoApprovePunch_(logSh, row, tab, shiftId, hrs) { try { var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"); logSh.getRange(row, 13).setValue(hrs); logSh.getRange(row, 14).setValue("Approved " + today); SpreadsheetApp.flush(); var totalH = readClockLog_().filter(function (x) { return x.shiftId === shiftId && String(x.status).indexOf("Approved") === 0; }).reduce(function (a, x) { return a + num_(x.hours); }, 0); var ssA = SpreadsheetApp.openById(SHEET_ID); var shA = ssA.getSheetByName(tab); var rA = shA ? findShiftRowById_(shA, shiftId) : 0; if (rA) { shA.getRange(rA, 10).setValue(totalH); shA.getRange(rA, 1, 1, 18).setBackground(YELLOW); SpreadsheetApp.flush(); } bustShiftsCache_(tab); return true; } catch (e) { return false; } }
 function fmtDate_(v) {
   if (Object.prototype.toString.call(v) === "[object Date]" && !isNaN(v)) {
     return Utilities.formatDate(v, sheetTz_(), "yyyy-MM-dd");
@@ -575,6 +576,70 @@ function approvedDocsFolder_(last, first, email) {
   if (!city) city = "Unassigned";
   return child_(child_(child_(tessaRoot_(), "Onboarding"), city), docPersonName_(last, first));
 }
+
+/* ---------- Onboarding docs backfill (V48, Dec 6 2026) ----------
+ * Staff who onboarded BEFORE the packet system have paperwork in
+ * Drive — TESSA FILES > Onboarding > <city> > "Last, First" (and a
+ * few in the old Staff Documents > "Last, First" folders) — but no
+ * Staff Documents log row, so their portal My Documents reads "No
+ * documents uploaded yet" even though we hold their W-9 etc. This
+ * sweep logs every such file as Approved (doc type guessed from the
+ * file name, same guesser as the email intake) so it appears in the
+ * staffer's My Documents with a working View (mydocfile, above).
+ * Idempotent: a Drive file id already in the log is never re-logged.
+ * Person folders are matched to the roster by exact "Last, First"
+ * folder name; unmatched folders are skipped and counted. Runs from
+ * the editor (backfillOnboardingDocsNow) and at the end of every
+ * 1099 watcher run, so paperwork Bismark files by hand in Drive
+ * shows up in portals on its own. */
+function backfillOnboardingDocs_() {
+  var roster = roster1099_();
+  var byFolderName = {};
+  roster.forEach(function (r) { byFolderName[docPersonName_(r.last, r.first).toLowerCase()] = r; });
+  var filedIds = {};
+  readDocLog_().forEach(function (r) { if (r.fileId) filedIds[r.fileId] = true; });
+  var log = docLog_(), added = 0, skippedFolders = 0;
+  function sweepPersonFolder_(folder) {
+    var rec = byFolderName[folder.getName().trim().toLowerCase()];
+    if (!rec) { skippedFolders++; return; }
+    var files = folder.getFiles();
+    while (files.hasNext()) {
+      var f = files.next();
+      if (filedIds[f.getId()]) continue;
+      filedIds[f.getId()] = true;
+      log.appendRow([f.getDateCreated ? f.getDateCreated() : new Date(), rec.email, rec.last, rec.first,
+        guessDocType_(f.getName()), f.getName(), f.getUrl(), "On file — added from your Drive paperwork folder", "Approved", f.getId()]);
+      added++;
+    }
+  }
+  // Onboarding > <city> > "Last, First"
+  var onbIt = tessaRoot_().getFoldersByName("Onboarding");
+  if (onbIt.hasNext()) {
+    var cities = onbIt.next().getFolders();
+    while (cities.hasNext()) {
+      var people = cities.next().getFolders();
+      while (people.hasNext()) sweepPersonFolder_(people.next());
+    }
+  }
+  // Staff Documents > "Last, First" (pre-V28 home; skip _Pending —
+  // pending files already carry log rows and are Bismark's to review)
+  var sdIt = tessaRoot_().getFoldersByName("Staff Documents");
+  if (sdIt.hasNext()) {
+    var folks = sdIt.next().getFolders();
+    while (folks.hasNext()) {
+      var pf = folks.next();
+      if (pf.getName() === "_Pending") continue;
+      sweepPersonFolder_(pf);
+    }
+  }
+  if (added) SpreadsheetApp.flush();
+  Logger.log("backfillOnboardingDocs_: added " + added + ", unmatched folders " + skippedFolders);
+  return { added: added, unmatchedFolders: skippedFolders };
+}
+
+/* Run ONCE from the Apps Script editor to backfill existing staff
+ * paperwork into their portals (safe to re-run — idempotent). */
+function backfillOnboardingDocsNow() { return backfillOnboardingDocs_(); }
 
 /* ---------- Onboarding packets ----------
  * A packet = the checklist of documents Bismark asks one staffer
@@ -1790,6 +1855,51 @@ function doGet(e) {
       mineDocs.reverse();
       return json_(mineDocs.slice(0, 50));
     }
+    if (p.action === "mydocfile") {
+      // V48 (Dec 6 2026 — Bismark: "how can we let staff see their
+      // onboarding docs also"): the actual FILE behind one My
+      // Documents row, served BY the endpoint. The Drive files live
+      // in TESSA FILES, which is owner-only on purpose (a W-9 holds
+      // an SSN — the files must never be link-shared or viewer-added
+      // in Drive), so the portal's old Drive "View" link dead-ended
+      // at a Google access request for every staffer. Here the
+      // caller is already token-verified (above) and the row must be
+      // THEIR OWN — the log row's email must equal the caller's —
+      // so a staffer can only ever pull their own paperwork (their
+      // onboarding docs AND their 1099s, which share this log).
+      // Rejected rows carry no file (deleted at rejection, V28).
+      // Returns base64; the portal rebuilds a Blob and opens it, so
+      // the document also opens inside the app with no Drive sign-in
+      // and no ad banner over it (the portal's docview rule).
+      var dfRow = Number(p.row);
+      if (!dfRow || dfRow < 2) return json_({ error: "bad-row" });
+      var dfDoc = null;
+      readDocLog_().forEach(function (x) { if (x.row === dfRow) dfDoc = x; });
+      if (!dfDoc) return json_({ error: "not-found" });
+      if (dfDoc.email.toLowerCase() !== email) return json_({ error: "not-yours" });
+      if (!dfDoc.fileId) return json_({ error: "no-file" });
+      var dfFile = DriveApp.getFileById(dfDoc.fileId);
+      var dfBlob = dfFile.getBlob();
+      if (dfBlob.getBytes().length > 10000000) return json_({ error: "too-large" });
+      return json_({ ok: true, fileName: dfFile.getName(), mime: dfBlob.getContentType() || "application/octet-stream",
+        data: Utilities.base64Encode(dfBlob.getBytes()) });
+    }
+    if (p.action === "packetform") {
+      // V48: a BLANK packet master (W-9, Direct Deposit, Liability
+      // Waiver, Code of Conduct) served the same way as mydocfile.
+      // The portal's Blank forms links pointed straight at Drive,
+      // where the masters sit in owner-only TESSA FILES — staff hit
+      // the same access wall. Any signed-in staffer may pull a blank
+      // form (they carry no one's data); the item must be one of the
+      // four masters, nothing else is reachable through this door.
+      var pfMaster = null;
+      PACKET_MASTERS.forEach(function (mm) { if (mm.item === String(p.item || "")) pfMaster = mm; });
+      if (!pfMaster) return json_({ error: "unknown-form" });
+      var pfFile = DriveApp.getFileById(pfMaster.id);
+      var pfBlob = pfFile.getBlob();
+      return json_({ ok: true, fileName: pfFile.getName(), mime: pfBlob.getContentType() || "application/octet-stream",
+        data: Utilities.base64Encode(pfBlob.getBytes()) });
+    }
     if (p.action === "mytrips") {
       // Trip cards (V22): the Coordination rows assigned to the
       // caller — Greeter (col F) or Driver (col E) exactly matching
@@ -2291,7 +2401,7 @@ function doPost(e) {
       var fenceOut = fenceStr_(body, cVals);
       logC.getRange(openS.row, 16).setValue(fenceOut);
       SpreadsheetApp.flush();
-      return json_({ ok: true, status: "Pending", clockOut: outIso, hours: hrsC, fence: fenceOut, forEmail: cEmail });
+      var respO = { ok: true, status: "Pending", clockOut: outIso, hours: hrsC, fence: fenceOut, forEmail: cEmail }; if (isBossC && autoApprovePunch_(logC, openS.row, cTab, String(body.shiftId || ""), hrsC)) { respO.status = "Approved " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"); respO.autoApproved = true; } return json_(respO);
     }
     if (body.action === "tripStatus") {
       // Trip cards (V22): a greeter/driver works their own pickup
@@ -2950,6 +3060,10 @@ function file1099Drop_() {
  * logged, never thrown into the timer. */
 function run1099DropNow_() {
   try { file1099Drop_(); } catch (e) { Logger.log("file1099Drop_: " + (e && e.message || e)); }
+  // V48: the onboarding backfill rides this 15-minute timer too —
+  // paperwork filed by hand into a staffer's Drive folder appears
+  // in their portal My Documents without anyone running anything.
+  try { backfillOnboardingDocs_(); } catch (e2) { Logger.log("backfillOnboardingDocs_: " + (e2 && e2.message || e2)); }
 }
 
 /* Run ONCE from the Apps Script editor to put the 1099 watcher on

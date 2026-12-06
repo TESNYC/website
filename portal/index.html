@@ -198,10 +198,10 @@
     <h3 style="margin:20px 0 8px">Blank forms</h3>
     <p style="color:#b8b8b8;margin-bottom:8px">Need a fresh copy — for example, to update your direct deposit? Download the blank form, fill it in, and reply to your onboarding email with it attached.</p>
     <div style="display:flex;flex-wrap:wrap;gap:8px">
-      <a class="docview" href="https://drive.google.com/file/d/19RSxroUEW8Im93mJxusVcNd7I40pDK8f/view" target="_blank" rel="noopener" style="color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;text-decoration:none">W-9</a>
-      <a class="docview" href="https://drive.google.com/file/d/1tcFidtiTptTe0xRqVAM3ugXCryDDtdaR/view" target="_blank" rel="noopener" style="color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;text-decoration:none">Direct Deposit Form</a>
-      <a class="docview" href="https://drive.google.com/file/d/1mWuK32RXihob9el1LupIzVcWSGhIQ_Nr/view" target="_blank" rel="noopener" style="color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;text-decoration:none">Liability Waiver</a>
-      <a class="docview" href="https://drive.google.com/file/d/1uc4hDPxhJDyImNIgcocvr7AUqJb2cEB2/view" target="_blank" rel="noopener" style="color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;text-decoration:none">Code of Conduct</a>
+      <button type="button" class="docview packet-form" data-form="W-9" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">W-9</button>
+      <button type="button" class="docview packet-form" data-form="Direct Deposit Form" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">Direct Deposit Form</button>
+      <button type="button" class="docview packet-form" data-form="Liability Waiver" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">Liability Waiver</button>
+      <button type="button" class="docview packet-form" data-form="Code of Conduct" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">Code of Conduct</button>
     </div>
   </div>
 </main>
@@ -210,11 +210,11 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true; window.PORTAL_LOGIN = true;</script>
-<script src="../tower/sync.js?v=247"></script>
+<script src="../tower/sync.js?v=248"></script>
 <script src="app-login.js?v=15"></script>
 <script src="../tower/auth.js?v=226"></script>
 <script src="../tower/messaging.js?v=14"></script>
-<script src="portal.js?v=243"></script>
+<script src="portal.js?v=244"></script>
 <script src="ads.js?v=3"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
