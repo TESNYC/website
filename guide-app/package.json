@@ -15,7 +15,7 @@
     "android": "cap sync android && cap open android",
     "ios": "cap sync ios && cap open ios",
     "sync": "cap sync",
-    "assets": "base64 -d assets/icon.png.b64 > assets/icon.png && base64 -d assets/splash.png.b64 > assets/splash.png && npx -y @capacitor/assets@4 generate --iconBackgroundColor '#EDEFF1' --splashBackgroundColor '#EDEFF1'"
+    "assets": "base64 -d assets/icon.png.b64 > assets/icon.png && base64 -d assets/splash.png.b64 > assets/splash.png && base64 -d assets/splash-dark.png.b64 > assets/splash-dark.png && npx -y @capacitor/assets@4 generate --iconBackgroundColor '#EDEFF1' --splashBackgroundColor '#FFFFFF' --splashBackgroundColorDark '#FFFFFF'"
   },
   "version": "1.0.0"
 }
