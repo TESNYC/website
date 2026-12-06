@@ -150,32 +150,39 @@ struct TessaWidgetView: View {
 
 struct TessaWidget: Widget {
     var body: some WidgetConfiguration {
-        // iOS 17+ insets widget content with default margins, which
-        // left the black card floating in the system's white frame —
-        // disable them so the card fills the widget edge to edge.
-        // (Pre-17 iOS has no system content margins to disable.)
-        if #available(iOS 17.0, *) {
-            StaticConfiguration(kind: "TessaWidget", provider: Provider()) { entry in
-                TessaWidgetView(entry: entry)
-            }
-            .configurationDisplayName("TES ONSITE")
-            .description("Who's working and what we owe — or your next shift and what's owed to you.")
-            .supportedFamilies([.systemSmall, .systemMedium])
-            .contentMarginsDisabled()
-        } else {
-            StaticConfiguration(kind: "TessaWidget", provider: Provider()) { entry in
-                TessaWidgetView(entry: entry)
-            }
-            .configurationDisplayName("TES ONSITE")
-            .description("Who's working and what we owe — or your next shift and what's owed to you.")
-            .supportedFamilies([.systemSmall, .systemMedium])
+        StaticConfiguration(kind: "TessaWidget", provider: Provider()) { entry in
+            TessaWidgetView(entry: entry)
         }
+        .configurationDisplayName("TES ONSITE")
+        .description("Who's working and what we owe — or your next shift and what's owed to you.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+@available(iOS 17.0, *)
+struct TessaWidgetEdgeToEdge: Widget {
+    // iOS 17+ insets widget content with default margins, which left
+    // the black card floating in the system's white frame — this twin
+    // disables them so the card fills the widget edge to edge. Same
+    // kind, provider and view; the bundle picks it on iOS 17+.
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "TessaWidget", provider: Provider()) { entry in
+            TessaWidgetView(entry: entry)
+        }
+        .configurationDisplayName("TES ONSITE")
+        .description("Who's working and what we owe — or your next shift and what's owed to you.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+        .contentMarginsDisabled()
     }
 }
 
 @main
 struct TessaWidgetBundle: WidgetBundle {
     var body: some Widget {
-        TessaWidget()
+        if #available(iOS 17.0, *) {
+            TessaWidgetEdgeToEdge()
+        } else {
+            TessaWidget()
+        }
     }
 }
