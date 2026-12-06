@@ -1,0 +1,21 @@
+{
+  "dependencies": {
+    "@capacitor-community/admob": "^7.0.3",
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/ios": "^7.4.3"
+  },
+  "description": "NYC Tour Guide Snack Games \u2014 Capacitor store-app wrap of the NYC Sightseeing Guide License game (Travel Event Staffing / TES Academy).",
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3"
+  },
+  "name": "nyc-guide-app",
+  "private": true,
+  "scripts": {
+    "android": "cap sync android && cap open android",
+    "ios": "cap sync ios && cap open ios",
+    "sync": "cap sync",
+    "assets": "base64 -d assets/icon.png.b64 > assets/icon.png && base64 -d assets/splash.png.b64 > assets/splash.png && npx -y @capacitor/assets@4 generate --iconBackgroundColor '#EDEFF1' --splashBackgroundColor '#EDEFF1'"
+  },
+  "version": "1.0.0"
+}

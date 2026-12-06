@@ -1,0 +1,8 @@
+{
+	"appId": "com.tesacademy.nycguideprep",
+	"appName": "NYC Tour Guide License Prep",
+	"webDir": "www",
+	"packageClassList": [
+		"AdMobPlugin"
+	]
+}
