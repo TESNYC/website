@@ -6,6 +6,27 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 17 — Dec 6, 2026
+
+Web bundle refresh only; native sources, the app icon, the splash, and
+the display name are unchanged from build 15. New bundle: 7,354,313
+bytes, uploaded to Firebase Storage Dec 6, 2026
+(site-media/app-assets-guide/index.html). Changes (owner phone-test
+feedback on build 16):
+
+- Fun facts grow to 361: an infrastructure pack adds 41 new tidbits —
+  how deep the city's water tunnels run, why the electric lines are
+  buried, how Battery Park City was made, the frozen East River and
+  the Brooklyn Bridge, the steam system, the abandoned City Hall
+  station, and more in the same under-the-streets vein.
+- Progress now persists on the device: stars, best scores, section
+  timers, the streak, settings, and the unlocked tidbit collection
+  are saved locally and restored on launch — closing the app or a
+  crash no longer wipes a player's progress (the owner hit a full
+  reset after completing Level 1 on build 16). Settings gains a
+  reset option to clear the saved state. Cross-device sync still
+  arrives with real accounts in the store version.
+
 ## Build 16 — Dec 6, 2026
 
 Web bundle refresh only; native sources, the app icon, the splash, and
