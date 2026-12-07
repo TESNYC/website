@@ -1389,11 +1389,14 @@ function layoutMove_(id, dir){
   saveLayoutAll_();
 }
 function layoutSizeStep_(id, dim, d){
+  if (typeof closePanelModal === "function") closePanelModal();
   const s = sizeFor_(id);
   const cols = Math.max(1, gridCols_());
   const w = Math.max(1, Math.min(cols, (s.w || 1) + (dim === "w" ? d : 0)));
   const h = Math.max(1, Math.min(6, (s.h || 1) + (dim === "h" ? d : 0)));
   panelSizes[id] = { w, h };
+  const elS = document.getElementById(id);
+  if (elS) { elS.style.gridColumn = "span " + w; elS.style.height = (186 + (h - 1) * 106) + "px"; }
   panelPos = {}; try { localStorage.removeItem(POS_KEY); } catch(e) {}
   applyPanelSizes_();
   repack_();

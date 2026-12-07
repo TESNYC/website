@@ -71,7 +71,7 @@ a.stat-link:hover{border-color:var(--gold)}
 body.layout-edit .layout-resize{display:block}
 .layout-ctl{display:none;gap:4px;flex-wrap:wrap;padding:6px 2px 2px}
 body.layout-edit .layout-ctl{display:flex}
-body.layout-edit .panel.mini>.layout-ctl{display:flex!important}
+body.layout-edit #pageMain .panel.mini>.layout-ctl{display:flex!important}
 .layout-ctl button{background:#222;color:var(--gold-light);border:1px solid var(--gold-deep);border-radius:6px;padding:5px 9px;font-size:.82rem;font-weight:700;cursor:pointer}
 body.layout-edit .layout-handle{display:flex;align-items:center;gap:8px;cursor:grab;touch-action:none;background:rgba(247,213,123,.12);border:1px dashed var(--gold-deep);color:var(--gold-light);border-radius:8px;padding:6px 10px;margin-bottom:10px;font-size:.8rem;font-weight:700;letter-spacing:.06em}
 body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outline:1px dashed rgba(247,213,123,.35);outline-offset:4px}
