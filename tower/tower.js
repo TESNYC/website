@@ -1076,6 +1076,80 @@ const SIZE_W2_ = { "p-weather": 2, "p-shiftform": 2, "p-clock": 2, "p-offers": 2
 let panelSizes = {};
 try { panelSizes = JSON.parse(localStorage.getItem(SIZES_KEY) || "{}") || {}; } catch(e) { panelSizes = {}; }
 if (!Object.keys(panelSizes).length) panelSizes = JSON.parse(JSON.stringify(DEFAULT_LAYOUT_SIZES_));
+/* Free-form placement (Dec 7 2026 — Bismark: "it doesn't let me free
+ * form how I want them"). A box lands on the exact grid cell it is
+ * dropped on and STAYS there; positions persist per account like
+ * order and sizes. If a drop would overlap another box, the OTHER
+ * box slides straight down until it clears — the dragged box never
+ * moves from where he put it. Desktop grid only: under 1024px the
+ * boxes keep the single-column flow and positions are ignored. */
+const POS_KEY = "tesTowerPos";
+let panelPos = {};
+try { panelPos = JSON.parse(localStorage.getItem(POS_KEY) || "{}") || {}; } catch(e) { panelPos = {}; }
+function gridCols_(){
+  const main = document.getElementById("pageMain");
+  if (!main) return 1;
+  return (getComputedStyle(main).gridTemplateColumns.split(" ").filter(Boolean).length) || 1;
+}
+function unitW_(u, cols){
+  if (u.id === "p-working" || u.id === "vaPanel" || u.classList.contains("stats")) return cols;
+  if (u.classList.contains("mini")) return Math.max(1, Math.min(cols, sizeFor_(u.id).w || 1));
+  return 1;
+}
+function unitRows_(u){
+  const m = String(u.style.gridRowEnd || "").match(/span\s+(\d+)/);
+  if (m) return Math.max(1, parseInt(m[1], 10));
+  return Math.max(1, Math.ceil((u.offsetHeight + 18) / 53));
+}
+function resolveCollisions_(){
+  const cols = gridCols_();
+  const units = movableUnits_().filter(u => u.id && panelPos[u.id]);
+  const placed = [];
+  units.slice().sort((a, b) => (panelPos[a.id].r - panelPos[b.id].r) || (panelPos[a.id].c - panelPos[b.id].c)).forEach(u => {
+    const w = unitW_(u, cols), rows = unitRows_(u);
+    const c = Math.max(1, Math.min(panelPos[u.id].c, cols - w + 1));
+    let r = Math.max(1, panelPos[u.id].r);
+    const hit = () => placed.some(p => c < p.c + p.w && p.c < c + w && r < p.r + p.rows && p.r < r + rows);
+    while (hit()) r++;
+    panelPos[u.id].c = c; panelPos[u.id].r = r;
+    placed.push({ c, r, w, rows });
+  });
+}
+function applyPanelPos_(){
+  const units = movableUnits_();
+  if (window.innerWidth < 1024 || !Object.keys(panelPos).length) {
+    units.forEach(u => { u.style.gridColumnStart = ""; u.style.gridRowStart = ""; });
+    return;
+  }
+  resolveCollisions_();
+  const cols = gridCols_();
+  units.forEach(u => {
+    const p = u.id && panelPos[u.id];
+    if (!p) { u.style.gridColumnStart = ""; u.style.gridRowStart = ""; return; }
+    const w = unitW_(u, cols);
+    u.style.gridColumnStart = String(Math.max(1, Math.min(p.c, cols - w + 1)));
+    u.style.gridRowStart = String(Math.max(1, p.r));
+  });
+}
+function seedPanelPos_(){
+  if (window.innerWidth < 1024 || Object.keys(panelPos).length) return;
+  movableUnits_().forEach(u => {
+    if (!u.id) return;
+    const cs = getComputedStyle(u);
+    const c = parseInt(cs.gridColumnStart, 10), r = parseInt(cs.gridRowStart, 10);
+    if (c > 0 && r > 0) panelPos[u.id] = { c, r };
+  });
+  if (Object.keys(panelPos).length) {
+    try { localStorage.setItem(POS_KEY, JSON.stringify(panelPos)); } catch(e) {}
+    applyPanelPos_();
+  }
+}
+async function saveLayoutAll_(){
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(currentLayoutOrder_())); } catch(e) {}
+  try { localStorage.setItem(SIZES_KEY, JSON.stringify(panelSizes)); } catch(e) {}
+  try { localStorage.setItem(POS_KEY, JSON.stringify(panelPos)); } catch(e) {}
+  try { await TowerSync.saveLayout(currentLayoutOrder_(), panelSizes, panelPos); } catch(e) {}
+}
 function sizeFor_(id){
   const s = panelSizes[id];
   return {
@@ -1098,7 +1172,7 @@ function applyPanelSizes_(){
  * Mini heights are 186 + (h-1)*106 plus the 18px bottom margin, so
  * span 2h+2 always leaves the same 8px of air. */
 function repack_(){
-  if (window.innerWidth < 1024) return;
+  if (window.innerWidth < 1024) { movableUnits_().forEach(u => { u.style.gridColumnStart = ""; u.style.gridRowStart = ""; }); return; }
   movableUnits_().forEach(u => {
     if (u.classList.contains("panel") && u.classList.contains("mini")) {
       const s = sizeFor_(u.id);
@@ -1107,13 +1181,15 @@ function repack_(){
       u.style.gridRowEnd = "span " + Math.max(1, Math.ceil((u.offsetHeight + 18) / 53));
     }
   });
+  applyPanelPos_();
 }
 let repackTimer_ = null;
 window.addEventListener("resize", () => { clearTimeout(repackTimer_); repackTimer_ = setTimeout(applyPanelSizes_, 150); });
 async function savePanelSizes_(){
   if (typeof closePanelModal === "function") closePanelModal();
   try { localStorage.setItem(SIZES_KEY, JSON.stringify(panelSizes)); } catch(e) {}
-  try { await TowerSync.saveLayout(currentLayoutOrder_(), panelSizes); } catch(e) {}
+  try { localStorage.setItem(POS_KEY, JSON.stringify(panelPos)); } catch(e) {}
+  try { await TowerSync.saveLayout(currentLayoutOrder_(), panelSizes, panelPos); } catch(e) {}
 }
 
 function movableUnits_(){
@@ -1149,9 +1225,10 @@ async function saveLayoutOrder_(){
   if (typeof closePanelModal === "function") closePanelModal();
   const order = currentLayoutOrder_();
   try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(order)); } catch(e) {}
+  try { localStorage.setItem(POS_KEY, JSON.stringify(panelPos)); } catch(e) {}
   const msg = document.getElementById("layoutMsg");
   try {
-    await TowerSync.saveLayout(order, panelSizes);
+    await TowerSync.saveLayout(order, panelSizes, panelPos);
     if (msg) msg.textContent = "Layout saved — it follows your account on every device.";
   } catch(e) {
     if (msg) msg.textContent = "Saved on this device only (" + e.message + ").";
@@ -1169,6 +1246,11 @@ async function syncLayoutFromServer_(){
       try { localStorage.setItem(SIZES_KEY, JSON.stringify(panelSizes)); } catch(e) {}
       applyPanelSizes_();
     }
+    if (res && res.pos && typeof res.pos === "object" && Object.keys(res.pos).length) {
+      panelPos = res.pos;
+      try { localStorage.setItem(POS_KEY, JSON.stringify(panelPos)); } catch(e) {}
+      applyPanelPos_();
+    }
   } catch(e) {}
 }
 function layoutDragStart_(ev){
@@ -1176,18 +1258,23 @@ function layoutDragStart_(ev){
   ev.preventDefault();
   const unit = ev.currentTarget.parentElement;
   const main = document.getElementById("pageMain");
+  if (!unit || !unit.id || !main) return;
+  seedPanelPos_();
   const startX = ev.clientX, startY = ev.clientY;
   const rect = unit.getBoundingClientRect();
-  const cs = getComputedStyle(unit);
-  // The placeholder holds the box's EXACT footprint (a double-wide box
-  // holds two columns) so the rest of the grid never scrambles mid-drag.
+  const cols = gridCols_();
+  const w = unitW_(unit, cols);
+  const rows = unitRows_(unit);
+  const startPos = panelPos[unit.id] || { c: 1, r: 1 };
+  let targetC = Math.max(1, Math.min(startPos.c, cols - w + 1));
+  let targetR = Math.max(1, startPos.r);
+  // The placeholder marks the exact CELL the box will land in.
   const ph = document.createElement("div");
   ph.className = "layout-placeholder";
-  ph.style.height = rect.height + "px";
-  ph.style.gridColumn = cs.gridColumn;
-  ph.style.gridRowEnd = unit.style.gridRowEnd || cs.gridRowEnd;
-  ph.style.margin = "0";
-  main.insertBefore(ph, unit);
+  ph.style.gridColumn = targetC + " / span " + w;
+  ph.style.gridRow = targetR + " / span " + rows;
+  ph.style.margin = "0 0 18px";
+  main.appendChild(ph);
   unit.classList.add("layout-dragging");
   unit.style.position = "fixed";
   unit.style.top = rect.top + "px";
@@ -1197,37 +1284,37 @@ function layoutDragStart_(ev){
   unit.style.margin = "0";
   unit.style.zIndex = "70";
   unit.style.pointerEvents = "none";
-  // Reading-order targeting: the box lands where you drop it — the
-  // first sibling whose center is below the pointer, or in the same
-  // row band, the first whose center is right of the pointer.
-  function afterSib_(x, y){
-    const sibs = Array.from(main.children).filter(el => el !== unit && el !== ph &&
-      (el.classList.contains("panel") || el.classList.contains("stats")));
-    for (const sib of sibs) {
-      const r = sib.getBoundingClientRect();
-      const cy = r.top + r.height / 2, cx = r.left + r.width / 2;
-      if (y < cy - r.height * 0.25) return sib;
-      if (Math.abs(y - cy) <= r.height * 0.75 && x < cx) return sib;
-    }
-    return null;
-  }
+  unit.style.gridColumnStart = "";
+  unit.style.gridRowStart = "";
   function onMove(e){
-    unit.style.top = (rect.top + (e.clientY - startY)) + "px";
-    unit.style.left = (rect.left + (e.clientX - startX)) + "px";
-    const target = afterSib_(e.clientX, e.clientY);
-    if (target) { if (target !== ph.nextSibling) main.insertBefore(ph, target); }
-    else if (ph !== main.lastElementChild) main.appendChild(ph);
+    const ghostTop = rect.top + (e.clientY - startY);
+    const ghostLeft = rect.left + (e.clientX - startX);
+    unit.style.top = ghostTop + "px";
+    unit.style.left = ghostLeft + "px";
+    const gr = main.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(main).columnGap) || 18;
+    const colW = (gr.width - gap * (cols - 1)) / cols;
+    const c = Math.max(1, Math.min(cols - w + 1, Math.floor((ghostLeft - gr.left) / (colW + gap)) + 1));
+    const r = Math.max(1, Math.round((ghostTop - gr.top) / 53) + 1);
+    if (c !== targetC || r !== targetR) {
+      targetC = c; targetR = r;
+      ph.style.gridColumn = c + " / span " + w;
+      ph.style.gridRow = r + " / span " + rows;
+    }
   }
   function onUp(){
     document.removeEventListener("pointermove", onMove);
     document.removeEventListener("pointerup", onUp);
     unit.classList.remove("layout-dragging");
     unit.style.position = ""; unit.style.top = ""; unit.style.left = "";
-    unit.style.width = ""; unit.style.height = ""; unit.style.margin = ""; unit.style.zIndex = "";
-    unit.style.pointerEvents = "";
-    main.insertBefore(unit, ph);
+    unit.style.width = ""; unit.style.height = ""; unit.style.margin = "";
+    unit.style.zIndex = ""; unit.style.pointerEvents = "";
     ph.remove();
-    saveLayoutOrder_();
+    panelPos[unit.id] = { c: targetC, r: targetR };
+    applyPanelPos_();
+    saveLayoutAll_();
+    const msg = document.getElementById("layoutMsg");
+    if (msg) msg.textContent = "Saved — the box stays where you dropped it.";
   }
   document.addEventListener("pointermove", onMove);
   document.addEventListener("pointerup", onUp);
@@ -1278,6 +1365,7 @@ function layoutResizeStart_(ev){
     }
   });
   try { const savedOrder_ = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "[]"); applyLayoutOrder_(savedOrder_.length ? savedOrder_ : DEFAULT_LAYOUT_ORDER_); } catch(e) { applyLayoutOrder_(DEFAULT_LAYOUT_ORDER_); }
+  setTimeout(seedPanelPos_, 400);
   const editBtn = document.getElementById("layoutEditBtn");
   const resetBtn = document.getElementById("layoutResetBtn");
   if (editBtn) editBtn.addEventListener("click", () => {
@@ -1286,7 +1374,7 @@ function layoutResizeStart_(ev){
     editBtn.textContent = layoutEdit ? "✓ Done arranging" : "🧲 Edit layout";
     if (resetBtn) resetBtn.style.display = layoutEdit ? "" : "none";
     const msg = document.getElementById("layoutMsg");
-    if (msg) msg.textContent = layoutEdit ? "Drag a box by its gold strip — it lands where you drop it, and the order saves itself." : "";
+    if (msg) msg.textContent = layoutEdit ? "Drag a box by its gold strip — it stays exactly where you drop it. Boxes in the way slide down." : "";
   });
   if (resetBtn) resetBtn.addEventListener("click", async () => {
     if (!resetBtn.dataset.armed) { resetBtn.dataset.armed = "1"; resetBtn.textContent = "Tap again — back to your default"; return; }
@@ -1295,7 +1383,8 @@ function layoutResizeStart_(ev){
     try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(DEFAULT_LAYOUT_ORDER_)); } catch(e) {}
     panelSizes = JSON.parse(JSON.stringify(DEFAULT_LAYOUT_SIZES_));
     try { localStorage.setItem(SIZES_KEY, JSON.stringify(panelSizes)); } catch(e) {}
-    try { await TowerSync.saveLayout(DEFAULT_LAYOUT_ORDER_, JSON.parse(JSON.stringify(DEFAULT_LAYOUT_SIZES_))); } catch(e) {}
+    panelPos = {}; try { localStorage.removeItem(POS_KEY); } catch(e) {}
+    try { await TowerSync.saveLayout(DEFAULT_LAYOUT_ORDER_, JSON.parse(JSON.stringify(DEFAULT_LAYOUT_SIZES_)), {}); } catch(e) {}
     location.reload();
   });
 })();
