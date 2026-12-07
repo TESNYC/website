@@ -509,7 +509,11 @@ async function loadPackets(){
       </div>`).join("")
       : '<p style="color:#b8b8b8">No packets in flight. Send the first one above.</p>';
     const pending = docs.filter(d => d.status === "Pending");
-    const done = docs.filter(d => d.status !== "Pending");
+    const doneAll = docs.filter(d => d.status !== "Pending");
+    // Bismark (Dec 7 2026): Approved documents shows only the 5 most
+    // recent — older ones fall off the list. Records stay in the Staff
+    // Documents log and in each staffer's own portal view.
+    const done = doneAll.slice().sort((x, y) => (y.row || 0) - (x.row || 0)).slice(0, 5);
     document.getElementById("docCount").textContent = pending.length ? "(" + pending.length + " waiting approval)" : "";
     const pktStatus = pending.length ? "<strong>" + pending.length + "</strong> document" + (pending.length === 1 ? "" : "s") + " waiting for your approval" : (packets.length ? packets.length + " packet" + (packets.length === 1 ? "" : "s") + " in flight · no documents waiting" : "No packets in flight");
     setMiniInfo_("p-documents", pktStatus + '<div class="mini-pkt"><div class="mi-row"><input id="pktMiniName" type="text" placeholder="Full name" autocomplete="off"><input id="pktMiniEmail" type="email" placeholder="Email" autocomplete="off"></div><div class="mi-row"><select id="pktMiniZone"><option value="">City — pick one</option><option>NYC</option><option>Boston</option><option>LA</option><option>SF</option><option>DC</option><option>Philadelphia</option><option>Orlando</option><option>Miami</option><option>Hartford</option><option>Port Canaveral</option></select><label style="flex:none;display:flex;gap:5px;align-items:center;color:#b8b8b8;font-size:.85rem"><input type="checkbox" id="pktMiniCore" style="width:auto"> Core staff</label></div><div class="mi-row"><button type="button" id="pktMiniSend">Send packet</button><span class="mini-pkt-status" style="flex:1"></span></div></div>');
