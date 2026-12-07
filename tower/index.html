@@ -123,8 +123,7 @@
     <h2>📋 Onboarding Packets <span id="docCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <h3 style="margin:4px 0 8px">Staff invoices</h3>
     <div class="controls">
-      <label>Last name <input type="text" id="invLast" placeholder="Roberts"></label>
-      <label>First name <input type="text" id="invFirst" placeholder="Paul"></label>
+      <label>Staff name <input type="text" id="invName" placeholder="Type a name…" autocomplete="off"></label>
       <label>Shift date <input type="date" id="invDate"></label>
       <label>Invoice file <input type="file" id="invFile" accept=".pdf,image/*"></label>
       <button type="button" id="invUpload">Upload invoice</button>
@@ -160,8 +159,8 @@
     <h2>➕ Create / Edit Shift</h2>
     <button type="button" id="shiftOpen" style="display:none;margin-bottom:10px">➕ Create / Edit Shift</button>
     <form class="shift" id="shiftForm">
-      <label>Last name <input name="last" list="staffLastNames" autocomplete="off"></label>
-      <label>First name <input name="first" list="staffFirstNames" autocomplete="off"></label>
+      <label>Last name <input name="last" autocomplete="off"></label>
+      <label>First name <input name="first" autocomplete="off"></label>
       <label>Date <input name="date" type="date"></label>
       <label>Event <input name="event"></label>
       <label>Client <input name="client" list="clientNames" placeholder="Who is this job for?"></label>
@@ -455,7 +454,7 @@
 <script src="auth.js?v=226"></script>
 <script src="sync.js?v=248"></script>
 <script src="messaging.js?v=14"></script>
-<script src="tower.js?v=287"></script>
+<script src="tower.js?v=288"></script>
 <script src="../portal/ads.js?v=3"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>

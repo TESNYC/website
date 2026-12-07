@@ -717,19 +717,97 @@ document.addEventListener("change", e => {
   }
 });
 
+/* Name pickers (Dec 7 2026 — Bismark's standing rule): EVERY name
+ * window in the Tower is a type-search picker. Type part of a name,
+ * tap the match — never free-type an exact name and hope. Mirrors the
+ * Job Offers person picker. Free text still works where a genuinely
+ * new name is allowed (packets, vendors). */
+function namePick_(input, getRows, onPick) {
+  if (!input || input.dataset.npWired) return;
+  input.dataset.npWired = "1";
+  const wrap = input.closest("label") || input.parentElement;
+  if (!wrap) return;
+  if (getComputedStyle(wrap).position === "static") wrap.style.position = "relative";
+  const drop = document.createElement("div");
+  drop.style.cssText = "display:none;position:absolute;left:0;right:0;top:100%;z-index:40;max-height:240px;overflow-y:auto;background:var(--card);border:1px solid var(--gold-deep);border-radius:10px;margin-top:4px;box-shadow:0 10px 30px rgba(0,0,0,.55)";
+  wrap.appendChild(drop);
+  const render = () => {
+    const q = input.value.trim().toLowerCase();
+    let rows = [];
+    try { rows = getRows().filter(r => !q || r.label.toLowerCase().indexOf(q) >= 0).slice(0, 30); } catch (e) {}
+    if (!rows.length) { drop.style.display = "none"; return; }
+    drop._rows = rows;
+    drop.innerHTML = rows.map((r, i) => '<div data-np="' + i + '" style="padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line)">' + esc(r.label) + (r.sub ? ' <span style="color:#b8b8b8;font-size:.85em">· ' + esc(r.sub) + "</span>" : "") + "</div>").join("");
+    drop.style.display = "";
+  };
+  input.addEventListener("focus", render);
+  input.addEventListener("input", render);
+  input.addEventListener("blur", () => setTimeout(() => { drop.style.display = "none"; }, 150));
+  drop.addEventListener("mousedown", e => {
+    const el = e.target.closest ? e.target.closest("[data-np]") : null;
+    if (!el) return;
+    e.preventDefault();
+    const row = (drop._rows || [])[+el.dataset.np];
+    if (row) onPick(row);
+    drop.style.display = "none";
+  });
+}
+function staffPickRows_() {
+  return staffPairs()
+    .map(p => ({ label: p.first + " " + p.last, last: p.last, first: p.first }))
+    .sort((a, b) => (a.last + "|" + a.first).localeCompare(b.last + "|" + b.first));
+}
+function vendorPickRows_() {
+  const seen = {};
+  (typeof venRows_ !== "undefined" ? venRows_ : []).forEach(r => { if (r.vendor) seen[r.vendor] = 1; });
+  return Object.keys(seen).sort().map(v => ({ label: v }));
+}
+function wireNamePicks_() {
+  const inv = document.getElementById("invName");
+  if (inv) {
+    inv.addEventListener("input", () => { delete inv.dataset.last; delete inv.dataset.first; });
+    namePick_(inv, staffPickRows_, row => { inv.value = row.label; inv.dataset.last = row.last; inv.dataset.first = row.first; });
+  }
+  const sf = document.getElementById("shiftForm");
+  if (sf) {
+    const lEl = sf.querySelector('[name="last"]'), fEl = sf.querySelector('[name="first"]');
+    const fill = row => { if (lEl) lEl.value = row.last; if (fEl) fEl.value = row.first; };
+    if (lEl) namePick_(lEl, staffPickRows_, fill);
+    if (fEl) namePick_(fEl, staffPickRows_, fill);
+  }
+  const pkt = document.getElementById("pktNewName");
+  if (pkt) namePick_(pkt, staffPickRows_, row => { pkt.value = row.label; });
+  const vf = document.getElementById("venForm");
+  if (vf) { const vEl = vf.querySelector('[name="vendor"]'); if (vEl) namePick_(vEl, vendorPickRows_, row => { vEl.value = row.label; }); }
+}
+wireNamePicks_();
+/* Mini forms are re-rendered on every load — wire their name windows
+ * by delegation whenever one receives focus. */
+document.addEventListener("focusin", e => {
+  if (!e.target || !e.target.id) return;
+  if (e.target.id === "pktMiniName") namePick_(e.target, staffPickRows_, row => { e.target.value = row.label; });
+  if (e.target.id === "venMiniName") namePick_(e.target, vendorPickRows_, row => { e.target.value = row.label; });
+});
+
 /* Staff invoice upload (Dec 7 2026): Bismark adds a staffer's invoice
  * from the Tower; the endpoint files it under TESSA FILES > Invoices
  * with the expense-receipt folder rule and logs it as an Approved
  * Invoice, so the Xero mark-paid sync attaches it to the bill. */
 const invBtn = document.getElementById("invUpload");
 if (invBtn) invBtn.addEventListener("click", async () => {
-  const last = (document.getElementById("invLast").value || "").trim();
-  const first = (document.getElementById("invFirst").value || "").trim();
+  const nameEl = document.getElementById("invName");
+  let last = ((nameEl && nameEl.dataset.last) || "").trim();
+  let first = ((nameEl && nameEl.dataset.first) || "").trim();
+  if (!last && !first && nameEl) {
+    const typed = (nameEl.value || "").trim();
+    if (typed.indexOf(",") >= 0) { const pp = typed.split(","); last = (pp[0] || "").trim(); first = (pp.slice(1).join(" ") || "").trim(); }
+    else { const sp = typed.lastIndexOf(" "); if (sp > 0) { first = typed.slice(0, sp).trim(); last = typed.slice(sp + 1).trim(); } else last = typed; }
+  }
   const date = document.getElementById("invDate").value || "";
   const fileEl = document.getElementById("invFile");
   const f = fileEl && fileEl.files ? fileEl.files[0] : null;
   const msg = document.getElementById("invMsg");
-  const missing = [!last && "last name", !first && "first name", !date && "shift date", !f && "the file"].filter(Boolean);
+  const missing = [(!last && !first) && "staff name", !date && "shift date", !f && "the file"].filter(Boolean);
   if (missing.length) { msg.textContent = "Not uploaded — still needed: " + missing.join(", ") + "."; msg.style.color = "#e88"; return; }
   invBtn.disabled = true; msg.textContent = "Uploading…"; msg.style.color = "#b8b8b8";
   try {
@@ -739,6 +817,7 @@ if (invBtn) invBtn.addEventListener("click", async () => {
     if (out && out.ok) {
       msg.textContent = "✓ Filed — " + out.fileName; msg.style.color = "#9d9";
       fileEl.value = "";
+      if (nameEl) { nameEl.value = ""; delete nameEl.dataset.last; delete nameEl.dataset.first; }
       if (typeof loadPackets === "function") loadPackets();
     } else {
       msg.textContent = "Upload failed — " + ((out && (out.detail || out.error)) || "unknown error"); msg.style.color = "#e88";
