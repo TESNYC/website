@@ -6,6 +6,29 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 21 — Dec 7, 2026
+
+Web bundle refresh only; native sources, the app icon, the splash, and
+the display name are unchanged from build 15. New bundle: 7,415,054
+bytes, uploaded to Firebase Storage Dec 7, 2026
+(site-media/app-assets-guide/index.html). Changes (owner phone-test
+feedback on builds 19/20):
+
+- The road is rebuilt Duolingo-style over the city views: a winding
+  path of circular icon nodes on the per-topic aerial photos instead
+  of wide white cards — passed nodes green with their stars, the
+  current node ringed with a START bubble, locked nodes gray with a
+  lock. Tapping a node opens a compact popover with the level name,
+  its stars, the pass rule, and Start/Practice.
+- Sticky topic banners: each topic's banner (topic name + stars of
+  15) stays pinned while its section scrolls.
+- Slim stats bar: a thin always-visible bar carries the stars, the
+  total score, and the streak flame WITH its day count. The build-19
+  scroll side-rail is removed — on the owner's phone it clipped at
+  the screen edge and its streak button rendered blank.
+- Custom node icons generated with Krea (owner granted use of his
+  Krea account for richer graphics).
+
 ## Build 20 — Dec 6, 2026
 
 Web bundle refresh only; native sources, the app icon, the splash, and
