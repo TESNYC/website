@@ -6,6 +6,28 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 14 — Dec 6, 2026
+
+The owner's own artwork becomes the app logo, and the home-screen name
+shortens. New bundle: 6,428,994 bytes, uploaded to Firebase Storage
+Dec 6, 2026 (site-media/app-assets-guide/index.html).
+
+- App icon: the owner's own Canva arrangement of the Rotten Apple
+  artwork (his two-piece composition, exactly as he placed it) replaces
+  the previous icon in `assets/icon.png.b64` — fitted mechanically,
+  not altered.
+- Native splash: `assets/splash.png.b64` and `splash-dark.png.b64`
+  rebuilt from the owner's splash artwork on pure white (2732×2732,
+  white background for the dark variant too).
+- Home-screen display name is now "NYC Guide" (owner: the full name
+  was getting cut off under the icon) — iOS `CFBundleDisplayName` and
+  the Android app/activity labels. The App Store listing name and the
+  bundle ID (`com.tesacademy.nycguideprep`) are unchanged.
+- Web bundle changes: the in-app splash shows the owner's artwork;
+  the Dutch History Pack grows the question bank to 308 and adds
+  session question rotation (fresh questions dealt first in every
+  mode, repeats only once a pool is exhausted).
+
 ## Build 13 — Dec 6, 2026
 
 Web bundle refresh only; native sources and the app icon are unchanged
