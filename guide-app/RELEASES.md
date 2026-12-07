@@ -6,6 +6,46 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 25 — Dec 7, 2026
+
+Web bundle refresh only; native sources, the app icon, the splash, and
+the display name are unchanged from build 15. New bundle: 7,670,435
+bytes, uploaded to Firebase Storage Dec 7, 2026
+(site-media/app-assets-guide/index.html). This build carries the
+build-24 fixes and the build-25 content together (build 24 was never
+shipped natively). Changes (owner phone-test feedback on build 23):
+
+- True/False Sprint pairings are plausible now: a false claim is drawn
+  from the same topic and the same kind of answer as the real one —
+  short, used at most once per round, and never equal to a shown
+  answer — instead of any random long answer from anywhere in the
+  bank. The round's true/false split is dealt (7 or 8 of 15 true),
+  and Boss True/False items follow the same rules.
+- "Correct answer: undefined" is fixed: True/False items now carry
+  their real answer into the results, so Review your misses shows the
+  claimed answer and the actual answer for every miss.
+- Slimmer results screen: the score fraction appears once (the hero
+  chip shows a percentage), the repeated verdict text is gone, the
+  retry explanation is one short line, the Rewarded Continue block is
+  compact, and on a level result Back to the map steps aside so the
+  retry button takes the full row. Still one page, no scrolling.
+- Rounds spread out and stay fresh: no single theme cluster (e.g. the
+  Dutch-colonial questions) can fill more than 3 of a 15-question
+  round, questions served recently in any mode are deprioritized in
+  the others, and pools cycle early instead of dealing a concentrated
+  tail of leftovers.
+- Question bank grows 308 → 480: the owner-approved expansion adds
+  172 study questions (SS145–SS316) from the Knowledge Base — new
+  facts, differently-worded variants of existing facts, and gaps
+  found in circulating study sets (each verified) — in all 8
+  languages. Topic pools: History 69, Landmarks 80, Neighborhoods 41,
+  Arts 43, Transit 83.
+- 150 stars: the goal doubles from 75 to 150 — six stars per level
+  instead of three, with the top bands at +15 points over the pass
+  line and 98%+. Pass marks are unchanged; stars already earned carry
+  over onto the new scale. Topic signs and progress now read of 30
+  per topic, of 150 overall.
+
 ## Build 22 — Dec 7, 2026
 
 Web bundle refresh only; native sources, the app icon, the splash, and
