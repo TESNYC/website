@@ -691,6 +691,7 @@ document.addEventListener("click", e => {
     if (!name || !(Number(amt) > 0)) { if (status) { status.textContent = "Type the vendor and the amount first."; status.style.color = "var(--red)"; } return; }
     const f = document.getElementById("venForm");
     const clEl = document.getElementById("venMiniClient");
+    venSetEdit_(0);
     f.vendor.value = name; f.amount.value = amt; f.event.value = evEl ? evEl.value.trim() : ""; f.client.value = clEl ? clEl.value.trim() : ""; f.dueDate.value = ""; f.note.value = "";
     if (status) { status.textContent = "Saving…"; status.style.color = "#b8b8b8"; }
     f.requestSubmit();
@@ -729,6 +730,7 @@ if (docQueueEl) docQueueEl.addEventListener("click", async ev => {
 
 /* ---------- Money trackers: Vendor Pay + Invoices Due (test run) ---------- */
 let venLoaded = false, invLoaded = false;
+let venRows_ = [], venEditRow_ = 0;
 
 async function loadVendors(){
   const body = document.getElementById("venBody");
@@ -744,14 +746,79 @@ async function loadVendors(){
       + (open.length > 3 ? "<div>+" + (open.length - 3) + " more</div>" : "")
       + '<div class="mini-ven"><div class="mi-row"><input id="venMiniName" type="text" placeholder="Vendor" autocomplete="off"><input id="venMiniAmt" type="number" step="0.01" min="0" placeholder="Amount $"></div><div class="mi-row"><input id="venMiniEvent" type="text" placeholder="Event (optional)" autocomplete="off"><input id="venMiniClient" type="text" list="clientNames" placeholder="Client" autocomplete="off"></div><div class="mi-row"><button type="button" id="venMiniAdd">Add vendor payment</button><span class="mini-ven-status" style="flex:1"></span></div></div>');
     wireClientPick_(document.getElementById("venMiniClient"));
+    venRows_ = rows;
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr${r.paidDate ? "" : ' style="background:rgba(247,213,123,.08)"'}><td><strong>${r.vendor}</strong></td><td>${r.event || ""}${r.client ? `<div style="color:#b8b8b8;font-size:.82rem">${esc(r.client)}</div>` : ""}</td>` +
       `<td>${money(r.amount)}</td><td>${r.dueDate || "—"}</td><td>${r.paidDate || "—"}</td><td>${r.note || ""}</td>` +
-      `<td>${r.paidDate ? "" : '<button class="ghost ven-paid" data-row="' + r.row + '">Mark paid</button>'}</td></tr>`).join("")
+      `<td style="white-space:nowrap"><button class="ghost ven-edit" data-row="${r.row}">Edit</button>${r.paidDate ? "" : ` <button class="ghost ven-paid" data-row="${r.row}">Mark paid</button> <button class="ghost ven-cancel" data-row="${r.row}" style="color:#e88">Cancel job</button>`}</td></tr>`).join("")
       : '<tr><td colspan="7" style="color:#b8b8b8">No vendor payments tracked yet — add the first one above.</td></tr>';
   } catch(e) {
     body.innerHTML = '<tr><td colspan="7">Could not load vendor pay: ' + e.message + '</td></tr>';
   }
+}
+
+/* Vendor Edit + Cancel-job (Bismark, Dec 6 2026 — the RnR Wirz job was
+   cancelled and the fee is TBD: he needs to edit the amount himself, and
+   a cancel flow that settles at full price or at a typed fee). Edit rides
+   the existing saveVendor row-update; the paid date is carried through so
+   editing a paid row never wipes it. */
+function venSetEdit_(row, r){
+  venEditRow_ = row || 0;
+  const btn = document.getElementById("venSubmit");
+  if (btn) btn.textContent = venEditRow_ ? "Save changes" : "Add Vendor Payment";
+  let cx = document.getElementById("venCancelEdit");
+  if (venEditRow_ && btn && !cx) {
+    cx = document.createElement("button");
+    cx.type = "button"; cx.id = "venCancelEdit"; cx.className = "ghost"; cx.textContent = "Cancel edit";
+    cx.addEventListener("click", () => { const f = document.getElementById("venForm"); if (f) f.reset(); venSetEdit_(0); const m = document.getElementById("venMsg"); if (m) m.textContent = ""; });
+    btn.parentElement.appendChild(cx);
+  }
+  if (cx) cx.style.display = venEditRow_ ? "" : "none";
+  if (venEditRow_ && r) {
+    const f = document.getElementById("venForm");
+    if (f) { f.vendor.value = r.vendor || ""; f.event.value = r.event || ""; f.client.value = r.client || ""; f.amount.value = (r.amount != null ? r.amount : ""); f.dueDate.value = r.dueDate || ""; f.note.value = r.note || ""; }
+    const m = document.getElementById("venMsg");
+    if (m) { m.textContent = "Editing " + (r.vendor || "vendor") + " — change what's needed and Save changes."; m.style.color = "#b8b8b8"; }
+  }
+}
+
+function venCancelDialog_(r){
+  const old = document.getElementById("venCancelModal"); if (old) old.remove();
+  const wrap = document.createElement("div");
+  wrap.id = "venCancelModal";
+  wrap.setAttribute("style", "position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:7000;display:flex;align-items:center;justify-content:center;padding:18px");
+  const amt = money(r.amount);
+  wrap.innerHTML = '<div style="background:#161616;border:1px solid #C9A227;border-radius:14px;max-width:420px;width:100%;padding:20px;color:#eee">'
+    + '<div style="font-weight:700;font-size:1.05rem;margin-bottom:6px">Cancel this job?</div>'
+    + '<div style="color:#b8b8b8;margin-bottom:14px">' + esc(r.vendor) + (r.event ? " · " + esc(r.event) : "") + " — booked at " + amt + ". The job was canceled. How are we settling?</div>"
+    + '<button type="button" id="vcFull" style="display:block;width:100%;padding:12px;margin-bottom:12px;background:#C9A227;color:#111;border:none;border-radius:9px;font-weight:700;cursor:pointer">Pay in full — ' + amt + '</button>'
+    + '<div style="color:#b8b8b8;margin-bottom:6px">Or the fee they\'ll take:</div>'
+    + '<div style="display:flex;gap:8px"><input id="vcAmt" type="number" step="0.01" min="0" placeholder="Their fee $" style="flex:1;padding:10px;border-radius:9px;border:1px solid #444;background:#0d0d0d;color:#eee;font-size:16px"><button type="button" id="vcFee" style="padding:10px 14px;background:#222;color:#eee;border:1px solid #C9A227;border-radius:9px;font-weight:700;cursor:pointer">Settle</button></div>'
+    + '<div id="vcMsg" style="min-height:1.2em;margin-top:10px;color:#b8b8b8"></div>'
+    + '<button type="button" id="vcBack" class="ghost" style="margin-top:6px">Back — keep the row as-is</button></div>';
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.addEventListener("click", e => { if (e.target === wrap) close(); });
+  document.getElementById("vcBack").addEventListener("click", close);
+  const settle = async (finalAmt, label) => {
+    const msg = document.getElementById("vcMsg");
+    try {
+      msg.textContent = "Saving…"; msg.style.color = "#b8b8b8";
+      const note = (r.note ? r.note + " · " : "") + "Job cancelled — " + label;
+      await TowerSync.saveVendor({ row: r.row, vendor: r.vendor, event: r.event || "", client: r.client || "", amount: finalAmt, dueDate: r.dueDate || "", paidDate: "", note });
+      await TowerSync.markVendorPaid(r.row);
+      msg.textContent = "✓ Settled — " + money(finalAmt) + " marked paid."; msg.style.color = "#7fc97f";
+      loadVendors();
+      setTimeout(close, 1000);
+    } catch(e) { msg.textContent = "Could not save: " + e.message; msg.style.color = "var(--red)"; }
+  };
+  document.getElementById("vcFull").addEventListener("click", () => settle(Number(r.amount) || 0, "paid in full"));
+  document.getElementById("vcFee").addEventListener("click", () => {
+    const inp = document.getElementById("vcAmt"), msg = document.getElementById("vcMsg");
+    const v = Number(inp.value);
+    if (inp.value === "" || !(v >= 0)) { msg.textContent = "Type the fee they'll take first."; msg.style.color = "var(--red)"; return; }
+    settle(v, "settled at " + money(v) + " (was " + amt + ")");
+  });
 }
 
 const venFormEl = document.getElementById("venForm");
@@ -760,11 +827,20 @@ if (venFormEl) venFormEl.addEventListener("submit", async ev => {
   const f = ev.target, msg = document.getElementById("venMsg"), btn = document.getElementById("venSubmit");
   btn.disabled = true; msg.textContent = "Saving…"; msg.style.color = "#b8b8b8";
   try {
-    await TowerSync.saveVendor({ vendor: f.vendor.value.trim(), event: f.event.value.trim(), client: f.client.value.trim(),
-      amount: f.amount.value, dueDate: f.dueDate.value, note: f.note.value.trim() });
-    msg.textContent = "✓ Saved — " + f.vendor.value.trim() + " is on the Vendor Pay list.";
+    const payload = { vendor: f.vendor.value.trim(), event: f.event.value.trim(), client: f.client.value.trim(),
+      amount: f.amount.value, dueDate: f.dueDate.value, note: f.note.value.trim() };
+    if (venEditRow_) {
+      payload.row = venEditRow_;
+      const oldRow = venRows_.find(r => r.row === venEditRow_);
+      if (oldRow) payload.paidDate = oldRow.paidDate || "";
+    }
+    await TowerSync.saveVendor(payload);
+    msg.textContent = venEditRow_
+      ? "✓ Saved changes — " + f.vendor.value.trim() + " is updated on the Vendor Pay list."
+      : "✓ Saved — " + f.vendor.value.trim() + " is on the Vendor Pay list.";
     msg.style.color = "#7fc97f";
     f.reset();
+    venSetEdit_(0);
     loadVendors();
   } catch(e) {
     msg.textContent = "Could not save: " + e.message;
@@ -775,6 +851,23 @@ if (venFormEl) venFormEl.addEventListener("submit", async ev => {
 
 const venBodyEl = document.getElementById("venBody");
 if (venBodyEl) venBodyEl.addEventListener("click", async ev => {
+  const ed = ev.target.closest(".ven-edit");
+  if (ed) {
+    const r = venRows_.find(x => x.row === Number(ed.dataset.row));
+    if (r) {
+      venSetEdit_(r.row, r);
+      const opener = document.getElementById("venOpen");
+      if (opener && document.getElementById("venModal")) opener.click();
+      else { const f = document.getElementById("venForm"); if (f) f.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    }
+    return;
+  }
+  const cx = ev.target.closest(".ven-cancel");
+  if (cx) {
+    const r = venRows_.find(x => x.row === Number(cx.dataset.row));
+    if (r) venCancelDialog_(r);
+    return;
+  }
   const btn = ev.target.closest(".ven-paid");
   if (!btn) return;
   if (!btn.dataset.armed) { btn.dataset.armed = "1"; btn.textContent = "Tap again to confirm"; return; }
