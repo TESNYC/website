@@ -822,7 +822,7 @@ if (invBtn) invBtn.addEventListener("click", async () => {
   const fileEl = document.getElementById("invFile");
   const f = fileEl && fileEl.files ? fileEl.files[0] : null;
   const msg = document.getElementById("invMsg");
-  const missing = [(!last && !first) && "staff name", !date && "shift date", !f && "the file"].filter(Boolean);
+  const missing = [(!last && !first) && "staff name", !date && "invoice date", !f && "the file"].filter(Boolean);
   if (missing.length) { msg.textContent = "Not uploaded — still needed: " + missing.join(", ") + "."; msg.style.color = "#e88"; return; }
   invBtn.disabled = true; msg.textContent = "Uploading…"; msg.style.color = "#b8b8b8";
   try {
@@ -833,13 +833,25 @@ if (invBtn) invBtn.addEventListener("click", async () => {
       msg.textContent = "✓ Filed — " + out.fileName; msg.style.color = "#9d9";
       fileEl.value = "";
       if (nameEl) { nameEl.value = ""; delete nameEl.dataset.last; delete nameEl.dataset.first; }
+      const anotherBtn = document.getElementById("invAnother");
+      if (anotherBtn) anotherBtn.style.display = "";
       if (typeof loadPackets === "function") loadPackets();
     } else {
       msg.textContent = "Upload failed — " + ((out && (out.detail || out.error)) || "unknown error"); msg.style.color = "#e88";
     }
   } catch (e) { msg.textContent = "Upload failed — " + e.message; msg.style.color = "#e88"; }
   invBtn.disabled = false;
-});
+}
+const invAnotherBtn = document.getElementById("invAnother");
+if (invAnotherBtn) invAnotherBtn.addEventListener("click", () => {
+  const nameEl2 = document.getElementById("invName");
+  if (nameEl2) { nameEl2.value = ""; delete nameEl2.dataset.last; delete nameEl2.dataset.first; }
+  const dateEl2 = document.getElementById("invDate"); if (dateEl2) dateEl2.value = "";
+  const fileEl2 = document.getElementById("invFile"); if (fileEl2) fileEl2.value = "";
+  const msg2 = document.getElementById("invMsg"); if (msg2) msg2.textContent = "";
+  invAnotherBtn.style.display = "none";
+  if (nameEl2) nameEl2.focus();
+}););
 const docQueueEl = document.getElementById("docQueue");
 if (docQueueEl) docQueueEl.addEventListener("click", async ev => {
   const btn = ev.target.closest(".doc-review");

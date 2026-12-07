@@ -148,6 +148,7 @@
       <label>Invoice date <input type="date" id="invDate"></label>
       <label>Invoice file <input type="file" id="invFile" accept=".pdf,image/*"></label>
       <button type="button" id="invUpload">Upload invoice</button>
+      <button type="button" class="ghost" id="invAnother" style="display:none">➕ Add another invoice</button>
       <span id="invMsg" style="color:#b8b8b8"></span>
     </div>
     <h3 style="margin:16px 0 8px">Recent invoices</h3>
@@ -458,7 +459,7 @@
 <script src="auth.js?v=226"></script>
 <script src="sync.js?v=249"></script>
 <script src="messaging.js?v=14"></script>
-<script src="tower.js?v=291"></script>
+<script src="tower.js?v=292"></script>
 <script src="../portal/ads.js?v=3"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
