@@ -841,7 +841,7 @@ if (invBtn) invBtn.addEventListener("click", async () => {
     }
   } catch (e) { msg.textContent = "Upload failed — " + e.message; msg.style.color = "#e88"; }
   invBtn.disabled = false;
-}
+});
 const invAnotherBtn = document.getElementById("invAnother");
 if (invAnotherBtn) invAnotherBtn.addEventListener("click", () => {
   const nameEl2 = document.getElementById("invName");
@@ -851,7 +851,7 @@ if (invAnotherBtn) invAnotherBtn.addEventListener("click", () => {
   const msg2 = document.getElementById("invMsg"); if (msg2) msg2.textContent = "";
   invAnotherBtn.style.display = "none";
   if (nameEl2) nameEl2.focus();
-}););
+});
 const docQueueEl = document.getElementById("docQueue");
 if (docQueueEl) docQueueEl.addEventListener("click", async ev => {
   const btn = ev.target.closest(".doc-review");
