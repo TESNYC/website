@@ -3,7 +3,7 @@
 // served stale while online); the cache is only an offline fallback for
 // the app shell. Cross-origin traffic (Firebase, the Apps Script sync
 // endpoint) is never intercepted.
-var CACHE = "tes-app-v14";
+var CACHE = "tes-app-v13";
 var SHELL = [
   "./",
   "portal/",
@@ -73,16 +73,8 @@ self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
   if (e.request.method !== "GET") return;
-  // Page loads always revalidate (Dec 7 2026): Tower updates were
-  // reaching Bismark up to 10 minutes late because the page HTML sat
-  // in the HTTP cache. Scripts/styles keep their ?v= stamps; only
-  // navigations force a freshness check.
-  var req = e.request;
-  if (e.request.mode === "navigate") {
-    try { req = new Request(e.request, { cache: "no-cache" }); } catch (err) {}
-  }
   e.respondWith(
-    fetch(req).then(function (res) {
+    fetch(e.request).then(function (res) {
       var copy = res.clone();
       caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
       return res;
