@@ -713,6 +713,35 @@ document.addEventListener("change", e => {
   }
 });
 
+/* Staff invoice upload (Dec 7 2026): Bismark adds a staffer's invoice
+ * from the Tower; the endpoint files it under TESSA FILES > Invoices
+ * with the expense-receipt folder rule and logs it as an Approved
+ * Invoice, so the Xero mark-paid sync attaches it to the bill. */
+const invBtn = document.getElementById("invUpload");
+if (invBtn) invBtn.addEventListener("click", async () => {
+  const last = (document.getElementById("invLast").value || "").trim();
+  const first = (document.getElementById("invFirst").value || "").trim();
+  const date = document.getElementById("invDate").value || "";
+  const fileEl = document.getElementById("invFile");
+  const f = fileEl && fileEl.files ? fileEl.files[0] : null;
+  const msg = document.getElementById("invMsg");
+  const missing = [!last && "last name", !first && "first name", !date && "shift date", !f && "the file"].filter(Boolean);
+  if (missing.length) { msg.textContent = "Not uploaded — still needed: " + missing.join(", ") + "."; msg.style.color = "#e88"; return; }
+  invBtn.disabled = true; msg.textContent = "Uploading…"; msg.style.color = "#b8b8b8";
+  try {
+    const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+    const b64 = String(dataUrl).split(",")[1] || "";
+    const out = await TowerSync._post({ action: "addInvoice", last, first, date, fileName: f.name, fileMime: f.type || "application/octet-stream", fileData: b64 });
+    if (out && out.ok) {
+      msg.textContent = "✓ Filed — " + out.fileName; msg.style.color = "#9d9";
+      fileEl.value = "";
+      if (typeof loadPackets === "function") loadPackets();
+    } else {
+      msg.textContent = "Upload failed — " + ((out && (out.detail || out.error)) || "unknown error"); msg.style.color = "#e88";
+    }
+  } catch (e) { msg.textContent = "Upload failed — " + e.message; msg.style.color = "#e88"; }
+  invBtn.disabled = false;
+});
 const docQueueEl = document.getElementById("docQueue");
 if (docQueueEl) docQueueEl.addEventListener("click", async ev => {
   const btn = ev.target.closest(".doc-review");
