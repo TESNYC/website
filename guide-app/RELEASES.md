@@ -36,6 +36,9 @@ feedback on build 21):
   The results page itself is redesigned to fit one screen with no
   scrolling.
 
+(Re-dispatch: run #22's iOS job was cancelled waiting for a macOS
+runner; this entry touch re-triggers the build.)
+
 ## Build 21 — Dec 7, 2026
 
 Web bundle refresh only; native sources, the app icon, the splash, and
