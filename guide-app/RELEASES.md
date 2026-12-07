@@ -6,6 +6,20 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 20 — Dec 6, 2026
+
+Web bundle refresh only; native sources, the app icon, the splash, and
+the display name are unchanged from build 15. New bundle: 7,375,362
+bytes, uploaded to Firebase Storage Dec 6, 2026
+(site-media/app-assets-guide/index.html). Changes (owner phone-test
+feedback on build 19):
+
+- The extras move into a Menu: My Progress, My Tidbits, Knowledge
+  Base, Question Bank, and Settings are reached from a single menu
+  instead of being scattered down the Home screen.
+- The Knowledge Base card leaves the bottom of Home — the Knowledge
+  Base now opens from the Menu.
+
 ## Build 19 — Dec 6, 2026
 
 Web bundle refresh only; native sources, the app icon, the splash, and
