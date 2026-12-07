@@ -1154,7 +1154,7 @@ function sizeFor_(id){
   const s = panelSizes[id];
   return {
     w: s && s.w ? Math.max(1, Math.min(4, s.w | 0)) : (SIZE_W2_[id] ? 2 : 1),
-    h: s && s.h ? Math.max(1, Math.min(3, s.h | 0)) : 1
+    h: s && s.h ? Math.max(1, Math.min(6, s.h | 0)) : 1
   };
 }
 function applyPanelSizes_(){
@@ -1334,7 +1334,7 @@ function layoutResizeStart_(ev){
   const cur = sizeFor_(id);
   function onMove(e){
     const wUnits = Math.max(1, Math.min(cols, Math.round((e.clientX - rect.left + gap) / (colW + gap))));
-    const hUnits = Math.max(1, Math.min(3, Math.round((e.clientY - rect.top - 186) / 106) + 1));
+    const hUnits = Math.max(1, Math.min(6, Math.round((e.clientY - rect.top - 186) / 106) + 1));
     if (wUnits !== cur.w || hUnits !== cur.h) {
       cur.w = wUnits; cur.h = hUnits;
       panelSizes[id] = { w: wUnits, h: hUnits };
