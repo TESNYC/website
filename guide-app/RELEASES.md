@@ -6,6 +6,24 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 16 — Dec 6, 2026
+
+Web bundle refresh only; native sources, the app icon, the splash, and
+the display name are unchanged from build 15. New bundle: 7,202,991
+bytes, uploaded to Firebase Storage Dec 6, 2026
+(site-media/app-assets-guide/index.html). Changes (owner phone-test
+feedback on build 15):
+
+- 320 NYC fun facts ("tidbits") — small one-to-two-sentence facts shown
+  on the results screen as the player progresses and passes, some of
+  them directly helpful on the DCWP exam. Unlock-once collection: each
+  fact is shown in rotation only until it has been seen once, then it
+  leaves the rotation and is unlocked into the player's Fun Facts
+  collection, where it stays viewable — the unlocked set persists, so a
+  game reset or crash never takes collected facts away.
+- "Next level" buttons added to the Match Pairs and Flashcards done
+  screens, alongside "Play again" and "All games & topics".
+
 ## Build 15 — Dec 6, 2026
 
 The owner's own artwork becomes the app logo, and the home-screen name
