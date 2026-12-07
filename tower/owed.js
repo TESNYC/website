@@ -42,7 +42,7 @@ async function loadOwed() {
           <td>${money(s.expenses || 0)}</td><td class="owed" style="color:var(--red);font-weight:bold">${money(shiftDaily(s))}</td></tr>`).join("");
       return `<div class="panel"><h2>${k} — <span style="color:var(--red)">${money(p.total)}</span> <span style="color:var(--mut);font-size:.85rem">(${p.shifts.length} shift${p.shifts.length === 1 ? "" : "s"})</span></h2>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 14px">
-          <a class="btn" href="https://www.wellsfargo.com/biz/" target="_blank" rel="noopener" style="text-decoration:none">Pay ${money(p.total)} at Wells Fargo →</a>
+          <a class="btn wfpay" href="https://www.wellsfargo.com/biz/" target="_blank" rel="noopener" style="text-decoration:none">Pay ${money(p.total)} at Wells Fargo →</a>
           <button class="ghost markpaid" data-last="${p.last.replace(/"/g, "&quot;")}" data-first="${p.first.replace(/"/g, "&quot;")}" data-name="${k.replace(/"/g, "&quot;")}">Mark paid</button>
         </div>
         <div style="overflow-x:auto"><table>
@@ -53,6 +53,62 @@ async function loadOwed() {
     notice.textContent = "Could not load owed list: " + e.message;
   }
 }
+
+/* Pay at Wells Fargo — app first (Bismark, Dec 7): inside the TES ONSITE
+ * app, the plain target="_blank" link ejected straight to Chrome without
+ * ever trying the Wells Fargo app. In-app only, a tap now tries the bank's
+ * app first and falls back to the web page when no app takes it:
+ *  - Android: a package-pinned intent (com.wf.wellsfargomobile — the Play
+ *    Store package for Wells Fargo Mobile) with the web page as its own
+ *    built-in browser fallback.
+ *  - iOS: a wellsfargo:// scheme attempt; if the page never loses focus
+ *    within 1.6s the app isn't there, so the web page opens the old way.
+ *    If the app did take it, the elapsed-time guard stops the fallback
+ *    from firing when Bismark returns to Tessa afterwards.
+ * Desktop (and any non-app browser) never enters this handler — the plain
+ * new-tab link is untouched there. */
+function wfCap_() {
+  try {
+    if (window.Capacitor) return window.Capacitor;
+    if (window.parent && window.parent !== window && window.parent.Capacitor) return window.parent.Capacitor;
+  } catch (e) { /* cross-frame access can throw; treat as not in app */ }
+  return null;
+}
+function wfInApp_() {
+  const C = wfCap_();
+  return !!(C && typeof C.isNativePlatform === "function" && C.isNativePlatform());
+}
+function wfPlatform_() {
+  const C = wfCap_();
+  if (C && typeof C.getPlatform === "function") return C.getPlatform();
+  return /android/i.test(navigator.userAgent) ? "android" : "ios";
+}
+document.getElementById("owedList").addEventListener("click", ev => {
+  const a = ev.target.closest(".wfpay");
+  if (!a || !wfInApp_()) return;
+  ev.preventDefault();
+  const web = a.getAttribute("href");
+  let gone = false;
+  const mark = () => { gone = true; };
+  const onVis = () => { if (document.visibilityState === "hidden") mark(); };
+  document.addEventListener("visibilitychange", onVis);
+  window.addEventListener("pagehide", mark);
+  window.addEventListener("blur", mark);
+  const started = Date.now();
+  setTimeout(() => {
+    document.removeEventListener("visibilitychange", onVis);
+    window.removeEventListener("pagehide", mark);
+    window.removeEventListener("blur", mark);
+    if (gone || document.visibilityState === "hidden") return;  // the app took it
+    if (Date.now() - started > 4000) return;                    // we were backgrounded — the app took it
+    window.open(web, "_blank");
+  }, 1600);
+  if (wfPlatform_() === "android") {
+    location.href = "intent://www.wellsfargo.com/biz/#Intent;scheme=https;package=com.wf.wellsfargomobile;S.browser_fallback_url=" + encodeURIComponent(web) + ";end";
+  } else {
+    location.href = "wellsfargo://";
+  }
+});
 
 /* Payment notification (Bismark, Dec 3): when someone is marked paid,
  * they hear about it — email until they have the app, then the app
