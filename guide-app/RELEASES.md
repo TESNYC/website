@@ -6,6 +6,23 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 18 — Dec 6, 2026
+
+Web bundle refresh only; native sources, the app icon, the splash, and
+the display name are unchanged from build 15. New bundle: 7,354,335
+bytes, uploaded to Firebase Storage Dec 6, 2026
+(site-media/app-assets-guide/index.html). This build carries everything
+in build 17 (361 fun facts including the infrastructure pack, plus
+on-device progress persistence) with one hotfix:
+
+- Settings "Start over" reset hotfix: the build-17 bundle's reset path
+  could wipe the player's saved progress instead of only clearing it on
+  demand (the startup/reset regression flagged in pre-flight). The
+  corrected bundle fixes the reset flow, and the fix is runtime-verified
+  — progress saves and restores on launch, and Start over clears the
+  saved state only when the player confirms it. (Build 17 itself stays
+  unassigned in TestFlight; this build supersedes it.)
+
 ## Build 17 — Dec 6, 2026
 
 Web bundle refresh only; native sources, the app icon, the splash, and
