@@ -1258,9 +1258,9 @@ async function syncLayoutFromServer_(){
       try { localStorage.setItem(SIZES_KEY, JSON.stringify(panelSizes)); } catch(e) {}
       applyPanelSizes_();
     }
-    if (res && res.pos && typeof res.pos === "object" && Object.keys(res.pos).length) {
+    if (res && res.pos && typeof res.pos === "object") {
       panelPos = res.pos;
-      try { localStorage.setItem(POS_KEY, JSON.stringify(panelPos)); } catch(e) {}
+      try { if (Object.keys(panelPos).length) localStorage.setItem(POS_KEY, JSON.stringify(panelPos)); else localStorage.removeItem(POS_KEY); } catch(e) {}
       applyPanelPos_();
     }
   } catch(e) {}
@@ -1377,7 +1377,6 @@ function layoutResizeStart_(ev){
     }
   });
   try { const savedOrder_ = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "[]"); applyLayoutOrder_(savedOrder_.length ? savedOrder_ : DEFAULT_LAYOUT_ORDER_); } catch(e) { applyLayoutOrder_(DEFAULT_LAYOUT_ORDER_); }
-  setTimeout(seedPanelPos_, 400);
   const editBtn = document.getElementById("layoutEditBtn");
   const resetBtn = document.getElementById("layoutResetBtn");
   if (editBtn) editBtn.addEventListener("click", () => {
