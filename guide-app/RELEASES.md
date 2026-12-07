@@ -6,6 +6,36 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 22 — Dec 7, 2026
+
+Web bundle refresh only; native sources, the app icon, the splash, and
+the display name are unchanged from build 15. New bundle: 7,432,092
+bytes, uploaded to Firebase Storage Dec 7, 2026
+(site-media/app-assets-guide/index.html). Changes (owner phone-test
+feedback on build 21):
+
+- Floating buttons return — on the LEFT: small round stat buttons
+  (stars, streak flame with its day count, score, today's minutes)
+  float at the left edge of the road while scrolling, Duolingo-style,
+  and open My Progress. Fully on-screen with their values this time;
+  the slim top stats bar stays as well.
+- Type-matched question options: generated multiple-choice questions
+  now draw their wrong options from the same kind of answer as the
+  right one — a year gets only years, a person only people, a place
+  only places, a number only numbers (with close near-misses where the
+  bank runs short). No more year questions answered with people's
+  names.
+- Results screen cleanup: the "Projected onto the real exam" card and
+  the standing ad-free upsell card are removed from the end-of-level
+  results (the projection still lives in My Progress; the upsell again
+  appears only when a full-screen ad is closed early, per the owner's
+  standing rule).
+- Tidbit pop-up: passing any level now pops the newly unlocked tidbit
+  up in a window over the results — closing it leaves the same tidbit
+  in its card on the results page, and the unlock is saved when served.
+  The results page itself is redesigned to fit one screen with no
+  scrolling.
+
 ## Build 21 — Dec 7, 2026
 
 Web bundle refresh only; native sources, the app icon, the splash, and
