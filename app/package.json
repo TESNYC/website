@@ -1,5 +1,5 @@
 {
-  "description": "Tessa \u2014 Travel Event Staffing native app (Capacitor shell around the live staff portal)",
+  "description": "Tessa — Travel Event Staffing native app (Capacitor shell around the live staff portal)",
   "name": "tessa-app",
   "private": true,
   "scripts": {
@@ -12,6 +12,7 @@
   "dependencies": {
     "@capacitor-community/admob": "^9.0.0-0",
     "@capacitor/android": "^9.0.0",
+    "@capacitor/app-launcher": "^9.0.2",
     "@capacitor/cli": "^9.0.0",
     "@capacitor/core": "^9.0.0",
     "@capacitor/geolocation": "^8.2.6",

@@ -3,11 +3,14 @@
 		"backgroundColor": "#000000"
 	},
 	"appId": "com.traveleventstaffing.tessa",
-	"appName": "Tessa",
+	"appName": "TES ONSITE",
 	"ios": {
 		"contentInset": "always"
 	},
 	"server": {
+		"allowNavigation": [
+			"tesnyc.github.io"
+		],
 		"cleartext": false,
 		"url": "https://tesnyc.github.io/website/portal/"
 	},

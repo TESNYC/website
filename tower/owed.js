@@ -61,10 +61,13 @@ async function loadOwed() {
  *  - Android: a package-pinned intent (com.wf.wellsfargomobile — the Play
  *    Store package for Wells Fargo Mobile) with the web page as its own
  *    built-in browser fallback.
- *  - iOS: a wellsfargo:// scheme attempt; if the page never loses focus
- *    within 1.6s the app isn't there, so the web page opens the old way.
- *    If the app did take it, the elapsed-time guard stops the fallback
- *    from firing when Bismark returns to Tessa afterwards.
+ *  - iOS: the native AppLauncher plugin opens the wellsfargo.com URL via
+ *    UIApplication.open, which respects universal links — the installed
+ *    Wells Fargo app claims the URL and opens; with no app installed,
+ *    Safari opens the web page. (The Dec 7 wellsfargo:// scheme attempt
+ *    from the webview never handed off on Bismark's phone, so it survives
+ *    only as the fallback for older shells without the plugin: scheme
+ *    attempt, then the web page if the page never loses focus in 1.6s.)
  * Desktop (and any non-app browser) never enters this handler — the plain
  * new-tab link is untouched there. */
 function wfCap_() {
@@ -86,8 +89,32 @@ function wfPlatform_() {
 document.getElementById("owedList").addEventListener("click", ev => {
   const a = ev.target.closest(".wfpay");
   if (!a || !wfInApp_()) return;
-  ev.preventDefault();
   const web = a.getAttribute("href");
+  if (wfPlatform_() === "android") {
+    ev.preventDefault();
+    location.href = "intent://www.wellsfargo.com/biz/#Intent;scheme=https;package=com.wf.wellsfargomobile;S.browser_fallback_url=" + encodeURIComponent(web) + ";end";
+    return;
+  }
+  /* iOS, current shell: hand the URL to the native AppLauncher plugin.
+   * UIApplication.open honours universal links, so the installed Wells
+   * Fargo app takes the wellsfargo.com URL; without the app, Safari
+   * opens the same page. No scheme guessing, no timed fallback. */
+  try {
+    const C = wfCap_();
+    const launcher = C && C.Plugins && C.Plugins.AppLauncher;
+    if (launcher && typeof launcher.openUrl === "function") {
+      ev.preventDefault();
+      Promise.resolve(launcher.openUrl({ url: web }))
+        .catch(() => { window.open(web, "_blank"); });
+      return;
+    }
+  } catch (e) { /* plugin lookup failed — use the legacy path below */ }
+  /* iOS, older shell without the plugin: wellsfargo:// scheme attempt;
+   * if the page never loses focus within 1.6s the app isn't there, so
+   * the web page opens the old way. If the app did take it, the
+   * elapsed-time guard stops the fallback from firing when Bismark
+   * returns to Tessa afterwards. */
+  ev.preventDefault();
   let gone = false;
   const mark = () => { gone = true; };
   const onVis = () => { if (document.visibilityState === "hidden") mark(); };
@@ -103,11 +130,7 @@ document.getElementById("owedList").addEventListener("click", ev => {
     if (Date.now() - started > 4000) return;                    // we were backgrounded — the app took it
     window.open(web, "_blank");
   }, 1600);
-  if (wfPlatform_() === "android") {
-    location.href = "intent://www.wellsfargo.com/biz/#Intent;scheme=https;package=com.wf.wellsfargomobile;S.browser_fallback_url=" + encodeURIComponent(web) + ";end";
-  } else {
-    location.href = "wellsfargo://";
-  }
+  location.href = "wellsfargo://";
 });
 
 /* Payment notification (Bismark, Dec 3): when someone is marked paid,
