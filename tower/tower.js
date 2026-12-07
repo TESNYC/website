@@ -1194,6 +1194,7 @@ function repack_(){
     }
   });
   applyPanelPos_();
+  ensureLayoutControls_();
 }
 let repackTimer_ = null;
 window.addEventListener("resize", () => { clearTimeout(repackTimer_); repackTimer_ = setTimeout(applyPanelSizes_, 150); });
@@ -1361,6 +1362,69 @@ function layoutResizeStart_(ev){
   document.addEventListener("pointermove", onMove);
   document.addEventListener("pointerup", onUp);
 }
+/* Button controls for arranging boxes (Bismark, Dec 7: the drag strips
+ * were not working for him). In Edit layout mode every box gets a row of
+ * plain buttons: move left/right/up/down in the order, wider/narrower,
+ * taller/shorter. Buttons act on order + sizes only and clear any saved
+ * free-form positions, so a box always lands exactly where the buttons
+ * put it. Re-injected on every repack because panel re-renders can wipe
+ * children (the same reason the drag handles could vanish). */
+function layoutMove_(id, dir){
+  const order = currentLayoutOrder_();
+  const i = order.indexOf(id);
+  if (i < 0) return;
+  const cols = Math.max(1, gridCols_());
+  let j = i;
+  if (dir === "left") j = i - 1;
+  if (dir === "right") j = i + 1;
+  if (dir === "up") j = i - cols;
+  if (dir === "down") j = i + cols;
+  j = Math.max(0, Math.min(order.length - 1, j));
+  if (j === i) return;
+  order.splice(i, 1);
+  order.splice(j, 0, id);
+  panelPos = {}; try { localStorage.removeItem(POS_KEY); } catch(e) {}
+  applyLayoutOrder_(order);
+  repack_();
+  saveLayoutAll_();
+}
+function layoutSizeStep_(id, dim, d){
+  const s = sizeFor_(id);
+  const cols = Math.max(1, gridCols_());
+  const w = Math.max(1, Math.min(cols, (s.w || 1) + (dim === "w" ? d : 0)));
+  const h = Math.max(1, Math.min(6, (s.h || 1) + (dim === "h" ? d : 0)));
+  panelSizes[id] = { w, h };
+  panelPos = {}; try { localStorage.removeItem(POS_KEY); } catch(e) {}
+  applyPanelSizes_();
+  repack_();
+  saveLayoutAll_();
+}
+function ensureLayoutControls_(){
+  movableUnits_().forEach(u => {
+    if (!u.querySelector(":scope > .layout-handle")) {
+      const hd = document.createElement("div");
+      hd.className = "layout-handle";
+      hd.textContent = "\u283f DRAG TO MOVE";
+      u.insertBefore(hd, u.firstChild);
+      hd.addEventListener("pointerdown", layoutDragStart_);
+    }
+    if (!layoutEdit || !u.id || u.querySelector(":scope > .layout-ctl")) return;
+    const bar = document.createElement("div");
+    bar.className = "layout-ctl";
+    const mk = (label, title, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.title = title; b.addEventListener("click", ev => { ev.stopPropagation(); fn(); }); return b; };
+    bar.appendChild(mk("\u25c0", "Move left", () => layoutMove_(u.id, "left")));
+    bar.appendChild(mk("\u25b6", "Move right", () => layoutMove_(u.id, "right")));
+    bar.appendChild(mk("\u25b2", "Move up", () => layoutMove_(u.id, "up")));
+    bar.appendChild(mk("\u25bc", "Move down", () => layoutMove_(u.id, "down")));
+    if (u.id !== "p-working" && u.id !== "vaPanel" && u.id !== "p-stats") {
+      bar.appendChild(mk("W-", "Narrower", () => layoutSizeStep_(u.id, "w", -1)));
+      bar.appendChild(mk("W+", "Wider", () => layoutSizeStep_(u.id, "w", 1)));
+      bar.appendChild(mk("H-", "Shorter", () => layoutSizeStep_(u.id, "h", -1)));
+      bar.appendChild(mk("H+", "Taller", () => layoutSizeStep_(u.id, "h", 1)));
+    }
+    u.appendChild(bar);
+  });
+}
 (function setupLayout(){
   movableUnits_().forEach(u => {
     const h = document.createElement("div");
@@ -1384,6 +1448,7 @@ function layoutResizeStart_(ev){
     document.body.classList.toggle("layout-edit", layoutEdit);
     editBtn.textContent = layoutEdit ? "✓ Done arranging" : "🧲 Edit layout";
     if (resetBtn) resetBtn.style.display = layoutEdit ? "" : "none";
+    ensureLayoutControls_();
     const msg = document.getElementById("layoutMsg");
     if (msg) msg.textContent = layoutEdit ? "Drag a box by its gold strip — it stays exactly where you drop it. Boxes in the way slide down." : "";
   });
