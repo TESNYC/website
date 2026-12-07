@@ -6,6 +6,34 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 19 — Dec 6, 2026
+
+Web bundle refresh only; native sources, the app icon, the splash, and
+the display name are unchanged from build 15. New bundle: 7,370,206
+bytes, uploaded to Firebase Storage Dec 6, 2026
+(site-media/app-assets-guide/index.html). Changes (owner phone-test
+feedback on build 18):
+
+- My Progress screen: the intro cards (the exam-bar explainer and the
+  "Start Here — Entry Test" card) move off Home into a dedicated My
+  Progress screen — a signed-up player no longer scrolls past them on
+  every open. The exam gates, the player's standing, and an Entry Test
+  retake live on that screen instead.
+- Scroll side-rail: the sticky road header now collapses into small
+  side buttons while scrolling, so it stays visible without covering
+  the road.
+- Rapid Fire: speed rounds draw short-answer questions with short
+  options only — no more full-sentence answers to read inside the
+  10-second timer.
+- Tidbits: a fun fact is now served on ANY pass — road or Practice —
+  and shown prominently on the results screen. The collection gets a
+  front door: a "My Tidbits" entry in Home's status area showing the
+  live collected count, plus a link from My Progress.
+- Knowledge Base split: two clearly separated sections — "Test
+  Essential" (98 exam entries) and "Extra City Knowledge" (10 general
+  extras), each with its own count; search covers both and labels
+  which section a result came from.
+
 ## Build 18 — Dec 6, 2026
 
 Web bundle refresh only; native sources, the app icon, the splash, and
