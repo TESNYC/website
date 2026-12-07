@@ -532,6 +532,21 @@ async function loadPackets(){
           `<td>${d.url ? '<a href="' + esc(d.url) + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("") +
         `</tbody></table></div>`
       : '<p style="color:#b8b8b8">No approved documents yet.</p>';
+    // Staff Invoices panel (Dec 7 2026): invoices live in their OWN
+    // section, not inside Onboarding Packets — newest 5, from the
+    // same documents feed.
+    const invDocs = docs.filter(d => d.docType === "Invoice" && d.status !== "Pending")
+      .slice().sort((x, y) => (y.row || 0) - (x.row || 0)).slice(0, 5);
+    const invListEl = document.getElementById("invList");
+    if (invListEl) invListEl.innerHTML = invDocs.length
+      ? `<div style="overflow-x:auto"><table><thead><tr><th>Staff</th><th>Uploaded</th><th>File</th></tr></thead><tbody>` +
+        invDocs.map(d => `<tr><td><strong>${esc(d.first)} ${esc(d.last)}</strong></td><td>${esc(d.timestamp)}</td>` +
+          `<td>${d.url ? '<a href="' + esc(d.url) + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("") +
+        `</tbody></table></div>`
+      : '<p style="color:#b8b8b8">No invoices on file yet.</p>';
+    const invCountEl = document.getElementById("invCount");
+    if (invCountEl) invCountEl.textContent = invDocs.length ? "(" + invDocs.length + " recent)" : "";
+    setMiniInfo_("p-staffinv", invDocs.length ? invDocs.length + " recent invoice" + (invDocs.length === 1 ? "" : "s") + " on file" : "No invoices on file yet");
   } catch(e) {
     listEl.innerHTML = '<p>Could not load packets: ' + esc(e.message) + '</p>';
   }
@@ -1055,8 +1070,8 @@ const SIZES_KEY = "tesTowerSizes";
  * Settings that night. Reset layout restores THIS — never the factory
  * arrangement. Do not edit these constants unless he re-arranges and
  * says to make the new one the default. */
-const DEFAULT_LAYOUT_ORDER_ = ["p-stats","p-working","p-weather","p-vendor","p-offers","vaPanel","p-trips","p-shiftform","p-documents","viewas","p-pickups","p-messages","p-clock","p-chats","p-cancels","p-expenses","accounts","p-invoices","p-payroll"];
-const DEFAULT_LAYOUT_SIZES_ = {"p-offers":{"w":1,"h":1},"p-shiftform":{"w":1,"h":1},"p-clock":{"w":2,"h":2},"p-weather":{"w":1,"h":2},"p-documents":{"w":1,"h":2},"p-trips":{"w":2,"h":2},"p-messages":{"w":2,"h":1},"p-invoices":{"w":1,"h":1},"p-pickups":{"w":2,"h":2},"p-vendor":{"w":2,"h":1},"p-expenses":{"w":2,"h":2},"p-cancels":{"w":1,"h":1},"p-chats":{"w":2,"h":1}};
+const DEFAULT_LAYOUT_ORDER_ = ["p-stats","p-working","p-weather","p-vendor","p-offers","vaPanel","p-trips","p-shiftform","p-documents","p-staffinv","viewas","p-pickups","p-messages","p-clock","p-chats","p-cancels","p-expenses","accounts","p-invoices","p-payroll"];
+const DEFAULT_LAYOUT_SIZES_ = {"p-offers":{"w":1,"h":1},"p-shiftform":{"w":1,"h":1},"p-clock":{"w":2,"h":2},"p-weather":{"w":1,"h":2},"p-documents":{"w":1,"h":2},"p-staffinv":{"w":1,"h":2},"p-trips":{"w":2,"h":2},"p-messages":{"w":2,"h":1},"p-invoices":{"w":1,"h":1},"p-pickups":{"w":2,"h":2},"p-vendor":{"w":2,"h":1},"p-expenses":{"w":2,"h":2},"p-cancels":{"w":1,"h":1},"p-chats":{"w":2,"h":1}};
 const SIZE_W2_ = { "p-weather": 2, "p-shiftform": 2, "p-clock": 2, "p-offers": 2 };
 let panelSizes = {};
 try { panelSizes = JSON.parse(localStorage.getItem(SIZES_KEY) || "{}") || {}; } catch(e) { panelSizes = {}; }
