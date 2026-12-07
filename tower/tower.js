@@ -1359,7 +1359,7 @@ function layoutResizeStart_(ev){
     editBtn.textContent = layoutEdit ? "✓ Done arranging" : "🧲 Edit layout";
     if (resetBtn) resetBtn.style.display = layoutEdit ? "" : "none";
     const msg = document.getElementById("layoutMsg");
-    if (msg) msg.textContent = layoutEdit ? "Drag a box by its gold strip — it stays exactly where you drop it. Pull the gold corner to stretch it." : "";
+    if (msg) msg.textContent = layoutEdit ? "Free-form: drag a box by its gold strip — it stays exactly where you drop it. Pull the gold corner to stretch it." : "";
   });
   if (resetBtn) resetBtn.addEventListener("click", async () => {
     if (!resetBtn.dataset.armed) { resetBtn.dataset.armed = "1"; resetBtn.textContent = "Tap again — back to your default"; return; }
