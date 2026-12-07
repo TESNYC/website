@@ -6,11 +6,14 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
-## Build 14 — Dec 6, 2026
+## Build 15 — Dec 6, 2026
 
 The owner's own artwork becomes the app logo, and the home-screen name
 shortens. New bundle: 6,428,994 bytes, uploaded to Firebase Storage
-Dec 6, 2026 (site-media/app-assets-guide/index.html).
+Dec 6, 2026 (site-media/app-assets-guide/index.html). (Build 14,
+pushed minutes earlier, is identical except its dark-mode splash
+still carried the previous artwork — the two splash files had to ship
+in separate pushes — and was left unassigned in TestFlight.)
 
 - App icon: the owner's own Canva arrangement of the Rotten Apple
   artwork (his two-piece composition, exactly as he placed it) replaces
