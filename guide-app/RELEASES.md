@@ -38,6 +38,12 @@ introductory offer). This supersedes build 27's "3 days free" copy.
   e.g. "New here? Your first 2 days are ad-free. After that, go
   ad-free — $2.99/month. Cancel anytime."). Price and
   cancel-anytime facts kept.
+- Re-dispatch (Dec 8, 2026): run #28's Android job completed, but
+  its iOS job was never acquired by a macOS runner ("The job was
+  not acquired by Runner of type hosted even after multiple
+  attempts" — a GitHub runner-capacity cancellation; no code was
+  compiled and nothing was uploaded). This commit re-triggers the
+  workflow unchanged.
 
 ## Build 27 - Dec 8, 2026
 
