@@ -54,20 +54,32 @@ async function loadOwed() {
   }
 }
 
-/* Pay at Wells Fargo — app first (Bismark, Dec 7): inside the TES ONSITE
- * app, the plain target="_blank" link ejected straight to Chrome without
- * ever trying the Wells Fargo app. In-app only, a tap now tries the bank's
- * app first and falls back to the web page when no app takes it:
+/* Pay at Wells Fargo — app first (Bismark, Dec 7-8): inside the TES
+ * ONSITE app, the plain target="_blank" link ejected straight to Chrome
+ * without ever trying the Wells Fargo app. In-app only, a tap now tries
+ * the bank's app first and falls back to the web page when no app takes it:
  *  - Android: a package-pinned intent (com.wf.wellsfargomobile — the Play
  *    Store package for Wells Fargo Mobile) with the web page as its own
  *    built-in browser fallback.
- *  - iOS: the native AppLauncher plugin opens the wellsfargo.com URL via
- *    UIApplication.open, which respects universal links — the installed
- *    Wells Fargo app claims the URL and opens; with no app installed,
- *    Safari opens the web page. (The Dec 7 wellsfargo:// scheme attempt
- *    from the webview never handed off on Bismark's phone, so it survives
- *    only as the fallback for older shells without the plugin: scheme
- *    attempt, then the web page if the page never loses focus in 1.6s.)
+ *  - iOS: a cascade through the native AppLauncher plugin (build 61+).
+ *    Its openUrl calls UIApplication.open NATIVELY and resolves
+ *    {completed} — the real completion flag — so each step fires only
+ *    when the previous one genuinely opened nothing:
+ *      1. wellsfargo:// — the app's scheme, opened natively. (The Dec 7
+ *         attempt navigated the webview to this scheme; WKWebView
+ *         silently drops unknown schemes from page JS, so that test
+ *         proved nothing. A native open is a different path.)
+ *      2. WF's claimed login ulink (WF_ULINK_ below). An https open only
+ *         hands off when the app claims the URL, and Wells Fargo serves
+ *         NO AASA on www.wellsfargo.com (verified Dec 8: 404 for browser
+ *         and Applebot user agents alike), so build 61's /biz/ open
+ *         could never hand off. Their real AASA lives on
+ *         connect.secure.wellsfargo.com and claims /auth/login/ulink/*
+ *         for com.wf.mobilebanking.
+ *      3. window.open of the web page.
+ *    Older shells without the plugin keep the legacy path: webview
+ *    scheme attempt, then the web page if the page never loses focus
+ *    in 1.6s.
  * Desktop (and any non-app browser) never enters this handler — the plain
  * new-tab link is untouched there. */
 function wfCap_() {
@@ -86,6 +98,26 @@ function wfPlatform_() {
   if (C && typeof C.getPlatform === "function") return C.getPlatform();
   return /android/i.test(navigator.userAgent) ? "android" : "ios";
 }
+/* The one Wells Fargo URL the app itself claims as a universal link
+ * nearest a banking destination: the login ulink from WF's AASA on
+ * connect.secure.wellsfargo.com (its appIDs include
+ * 4E5S3W9PH8.com.wf.mobilebanking; read Dec 8, 2026). Trailing slash
+ * included — the claimed pattern is /auth/login/ulink/*. */
+const WF_ULINK_ = "https://connect.secure.wellsfargo.com/auth/login/ulink/";
+/* iOS app-first cascade for current shells (see the section comment
+ * above): scheme natively, then the claimed ulink, then the web page.
+ * Settles silently once anything has opened. */
+function wfOpenInWfApp_(launcher, web) {
+  const open = url => {
+    try { return Promise.resolve(launcher.openUrl({ url })); }
+    catch (e) { return Promise.reject(e); }
+  };
+  open("wellsfargo://")
+    .then(r => ((r && r.completed) ? "app" : open(WF_ULINK_)))
+    .catch(() => open(WF_ULINK_))
+    .then(() => { /* the scheme opened the app, or the ulink opened the app / Safari */ })
+    .catch(() => { window.open(web, "_blank"); });
+}
 document.getElementById("owedList").addEventListener("click", ev => {
   const a = ev.target.closest(".wfpay");
   if (!a || !wfInApp_()) return;
@@ -95,17 +127,15 @@ document.getElementById("owedList").addEventListener("click", ev => {
     location.href = "intent://www.wellsfargo.com/biz/#Intent;scheme=https;package=com.wf.wellsfargomobile;S.browser_fallback_url=" + encodeURIComponent(web) + ";end";
     return;
   }
-  /* iOS, current shell: hand the URL to the native AppLauncher plugin.
-   * UIApplication.open honours universal links, so the installed Wells
-   * Fargo app takes the wellsfargo.com URL; without the app, Safari
-   * opens the same page. No scheme guessing, no timed fallback. */
+  /* iOS, current shell: run the app-first cascade through the native
+   * AppLauncher plugin — scheme natively, then WF's claimed login
+   * ulink, then the web page (see wfOpenInWfApp_). */
   try {
     const C = wfCap_();
     const launcher = C && C.Plugins && C.Plugins.AppLauncher;
     if (launcher && typeof launcher.openUrl === "function") {
       ev.preventDefault();
-      Promise.resolve(launcher.openUrl({ url: web }))
-        .catch(() => { window.open(web, "_blank"); });
+      wfOpenInWfApp_(launcher, web);
       return;
     }
   } catch (e) { /* plugin lookup failed — use the legacy path below */ }
