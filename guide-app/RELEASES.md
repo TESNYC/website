@@ -6,6 +6,46 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 27 - Dec 8, 2026
+
+Native changes + web bundle refresh. New bundle: 7,708,312 bytes,
+md5 819cd9a8a4b6124fd199fa3c457af971 (upload to Firebase Storage
+site-media/app-assets-guide/index.html happens with the ship run).
+Fixes the three bugs the owner found testing the store build
+(ASC build 25) on his phone Dec 7, 10:43-10:46 PM, plus the Dec 8
+role-distractor workstream and the ad-free trial copy fix.
+
+- Ads (Bug 1): the bundle's AdMob bridge was rebuilt against the
+  installed plugin (@capacitor-community/admob 7.2.0). Build 26's
+  bridge called prepareRewardedAd / showRewardedAd, which do not
+  exist in plugin v7 (the real names are prepareRewardVideoAd /
+  showRewardVideoAd), and listened for a rewarded-dismiss event
+  name v7 never emits — every rewarded call threw and fell back to
+  the placeholder sheets; the live units also no-fill while the
+  AdMob app record is in review. The bridge now uses the exact v7
+  API + event names, logs every load/show/fail as [TESAds], shows
+  the last ad error in Settings, and picks units by receipt
+  environment: TestFlight/dev run Google's official sample units
+  (always fill, so serving is provable), App Store installs run the
+  owner's units. Native shells inject window.__TES_ENV__ at launch
+  (iOS: app-store receipt; Android: installer package).
+- Screenshots (Bug 2): iOS now hosts the WKWebView's layer inside a
+  secure-entry text field's capture-excluded layer (banking-app
+  technique) — screenshots/recordings render the app black while
+  the app displays normally. One flag (tesSecureLayerEnabled) can
+  turn it off. The build-26 warning + capture blur stay as layer 2.
+  Android FLAG_SECURE unchanged.
+- True/False + distractors (Bug 3 + roles): "The Federalist Papers"
+  was classified as a person, so a Boss TF round offered Marcus
+  Garvey as its foil. Titled works/acts/plans and bare office
+  titles are phrase-class now; the TF claim chain lost its
+  any-class tail (no plausible same-class claim -> served TRUE).
+  Person answers with a role (president / mayor / architect) now
+  draw same-role foils in every generated mode and in TF claims.
+- Copy: ad-free trial is "3 days free" in all 8 languages (58
+  strings) — Apple's introductory offers have no 2-day preset; the
+  App Store Connect product uses the 3-day preset to match.
+
 ## Build 26 - Dec 7, 2026 (STORE BUILD)
 
 Native changes + web bundle refresh. New bundle: 7,699,301 bytes,

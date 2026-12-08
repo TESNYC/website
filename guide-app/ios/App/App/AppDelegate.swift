@@ -10,12 +10,31 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     // Build 26 — screenshot protection (owner rule, Dec 6 2026)
     private let privacyBlurTag = 0xCA97
 
+    // Build 27 — secure-layer hosting (Bug 2): when true, the
+    // WKWebView's layer is re-hosted inside a secure-entry text
+    // field's capture-excluded layer, so screenshots and recordings
+    // render the app BLACK while the app itself displays normally.
+    // One-flag toggle: set to false to return to build-26 behavior
+    // (detection warning + capture blur only).
+    private let tesSecureLayerEnabled = true
+    private let tesSecureField = UITextField()
+    private var tesSecureHosted = false
+    private var tesShellTimer: Timer?
+    private var tesShellTries = 0
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Build 26 — screenshot protection (owner rule, Dec 6 2026):
         // warn the web layer when a screenshot is taken, and blur the
         // window while the screen is being captured / recorded.
         NotificationCenter.default.addObserver(self, selector: #selector(tesUserDidTakeScreenshot), name: UIApplication.userDidTakeScreenshotNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(tesScreenCaptureDidChange), name: UIScreen.capturedDidChangeNotification, object: nil)
+        // Build 27: once the Capacitor web view exists, tell the web
+        // layer which receipt environment this is (ad-unit selection)
+        // and move the web view's layer into the capture-excluded
+        // secure layer (screenshot/recording blackout).
+        tesShellTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
+            self?.tesAttemptShellSetup()
+        }
         return true
     }
 
@@ -39,6 +58,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
         // Build 26 — screenshot protection: drop the privacy cover.
         removePrivacyBlur()
+        // Build 27: if the launch-time setup never found the web view,
+        // take another pass now that the app is foregrounded.
+        if tesSecureLayerEnabled && !tesSecureHosted && tesShellTimer == nil {
+            tesShellTries = 0
+            tesShellTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
+                self?.tesAttemptShellSetup()
+            }
+        }
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
@@ -95,6 +122,52 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             if let found = findWebView(in: subview) { return found }
         }
         return nil
+    }
+
+    // MARK: - Build 27 — receipt environment + secure-layer hosting
+
+    /// "testflight" for TestFlight (sandbox) receipts, "appstore" for
+    /// production receipts, "dev" when there is no receipt (Xcode run).
+    private var tesReceiptEnv: String {
+        guard let url = Bundle.main.appStoreReceiptURL else { return "dev" }
+        return url.lastPathComponent == "sandboxReceipt" ? "testflight" : "appstore"
+    }
+
+    private func tesAttemptShellSetup() {
+        tesShellTries += 1
+        if tesShellTries > 40 {
+            tesShellTimer?.invalidate()
+            tesShellTimer = nil
+            return
+        }
+        guard let webView = findWebView(), webView.frame.width > 0 else { return }
+        webView.evaluateJavaScript("window.__TES_ENV__ = '\(tesReceiptEnv)'", completionHandler: nil)
+        tesHostWebViewSecurely(webView)
+        tesShellTimer?.invalidate()
+        tesShellTimer = nil
+    }
+
+    /// Host the web view's LAYER inside the secure text field's
+    /// capture-excluded sublayer (the banking-app technique). The web
+    /// view itself stays in the view hierarchy, so touch, layout and
+    /// the keyboard are untouched — only its layer's parent changes,
+    /// which is what the capture pipeline reads. While hosted,
+    /// screenshots, screen recordings and mirroring render the app
+    /// content black; the app on the device displays normally.
+    private func tesHostWebViewSecurely(_ webView: WKWebView) {
+        guard tesSecureLayerEnabled, !tesSecureHosted, let window = window else { return }
+        let field = tesSecureField
+        field.isSecureTextEntry = true
+        field.isUserInteractionEnabled = false
+        field.backgroundColor = .clear
+        field.textColor = .clear
+        field.frame = window.bounds
+        field.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        window.insertSubview(field, at: 0)
+        field.layoutIfNeeded()
+        guard let secureLayer = field.layer.sublayers?.first else { return }
+        secureLayer.addSublayer(webView.layer)
+        tesSecureHosted = true
     }
 
     /// Full-screen blur cover: shown while the screen is captured and as an
