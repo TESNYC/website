@@ -6,6 +6,39 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 28 - Dec 8, 2026
+
+Web bundle refresh only; native sources are unchanged from build 27.
+New bundle: 7,711,832 bytes, md5 4b968d1da02edd7d8821ad3e851f4b19
+(upload to Firebase Storage site-media/app-assets-guide/index.html
+happens with the ship run). The submission candidate: it implements
+the owner's Dec 8 ruling that the ad-free free period is 2 days,
+handled inside the app (Apple's introductory offers have no 2-day
+preset; the App Store Connect subscription product carries NO
+introductory offer). This supersedes build 27's "3 days free" copy.
+
+- Welcome period: `firstOpen` is stamped at the first save (a
+  pre-28 save stamps its first build-28 launch; the sync merge
+  keeps the earliest firstOpen across devices, and it is never
+  re-stamped). The app is ad-free while the subscription
+  entitlement is active OR now < firstOpen + 48h. Every ad gate
+  reads the new `adsOff()` check, and during the welcome period
+  the ad bridge makes zero load/show calls (only SDK initialize +
+  ATT run, as for subscribers); rewarded surfaces (Continue /
+  Bonus / Streak Save) grant instantly, exactly as for a
+  subscriber. Once the welcome ends, serving recovers in the same
+  session (banner on Home/Results, interstitial preloads resume).
+- Settings: a subtle localized line while the welcome period runs
+  — "Welcome period: ad-free until <date/time>" (all 8
+  languages); hidden for subscribers and after expiry. The
+  build-27 ads diagnostics line is unchanged.
+- Copy: the word "trial" is gone from the app. All 58 "3 days
+  free" strings plus the two surviving "2-day free trial" notes
+  are now 2-day welcome wording in all 8 languages (61 instances,
+  e.g. "New here? Your first 2 days are ad-free. After that, go
+  ad-free — $2.99/month. Cancel anytime."). Price and
+  cancel-anytime facts kept.
+
 ## Build 27 - Dec 8, 2026
 
 Native changes + web bundle refresh. New bundle: 7,708,312 bytes,
