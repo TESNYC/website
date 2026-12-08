@@ -16,9 +16,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     // render the app BLACK while the app itself displays normally.
     // One-flag toggle: set to false to return to build-26 behavior
     // (detection warning + capture blur only).
+    // Build 29 — the build-27 hosting guessed at the secure sublayer
+    // (field.layer.sublayers?.first), set its success flag without
+    // ever verifying placement, and tore down its retry timer even
+    // when hosting had silently failed — so a non-engaged shield was
+    // indistinguishable from an engaged one. Hosting now targets the
+    // field's internal canvas layer, VERIFIES the web view's layer
+    // is inside the secure subtree before claiming success, keeps
+    // retrying until verified, re-asserts on every foreground, and
+    // publishes the verified state to the bundle as
+    // window.__TES_SHIELD__ for the Settings diagnostics line.
     private let tesSecureLayerEnabled = true
     private let tesSecureField = UITextField()
     private var tesSecureHosted = false
+    private var tesEnvInjected = false
     private var tesShellTimer: Timer?
     private var tesShellTries = 0
 
@@ -58,12 +69,22 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
         // Build 26 — screenshot protection: drop the privacy cover.
         removePrivacyBlur()
-        // Build 27: if the launch-time setup never found the web view,
-        // take another pass now that the app is foregrounded.
-        if tesSecureLayerEnabled && !tesSecureHosted && tesShellTimer == nil {
-            tesShellTries = 0
-            tesShellTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
-                self?.tesAttemptShellSetup()
+        // Build 29: re-assert the shield on every foreground. If the
+        // web view's layer is still verified inside the secure
+        // subtree, just re-publish the state; if Capacitor or UIKit
+        // re-parented it, restart the setup loop to re-host.
+        if tesSecureLayerEnabled {
+            if let webView = findWebView(), webView.frame.width > 0, tesVerifyShield(webView) {
+                tesSecureHosted = true
+                tesPublishShieldState(true, to: webView)
+            } else {
+                tesSecureHosted = false
+                if tesShellTimer == nil {
+                    tesShellTries = 0
+                    tesShellTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
+                        self?.tesAttemptShellSetup()
+                    }
+                }
             }
         }
     }
@@ -135,39 +156,113 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     private func tesAttemptShellSetup() {
         tesShellTries += 1
-        if tesShellTries > 40 {
-            tesShellTimer?.invalidate()
-            tesShellTimer = nil
+        guard let webView = findWebView(), webView.frame.width > 0 else {
+            if tesShellTries > 60 { tesStopShellTimer() }
             return
         }
-        guard let webView = findWebView(), webView.frame.width > 0 else { return }
-        webView.evaluateJavaScript("window.__TES_ENV__ = '\(tesReceiptEnv)'", completionHandler: nil)
-        tesHostWebViewSecurely(webView)
+        if !tesEnvInjected {
+            webView.evaluateJavaScript("window.__TES_ENV__ = '\(tesReceiptEnv)'", completionHandler: nil)
+            tesEnvInjected = true
+        }
+        // Build 29: with the flag off, publish an honest OFF once and stop.
+        guard tesSecureLayerEnabled else {
+            tesPublishShieldState(false, to: webView)
+            tesStopShellTimer()
+            return
+        }
+        // Build 29: success is claimed ONLY when placement verifies —
+        // build 27 stopped this timer after the first attempt whether
+        // or not hosting had actually happened.
+        if tesHostWebViewSecurely(webView) {
+            tesSecureHosted = true
+            tesPublishShieldState(true, to: webView)
+            tesStopShellTimer()
+            return
+        }
+        tesSecureHosted = false
+        if tesShellTries > 60 {
+            // Gave up: say OFF — never stay silent like build 27 did.
+            tesPublishShieldState(false, to: webView)
+            tesStopShellTimer()
+        }
+    }
+
+    private func tesStopShellTimer() {
         tesShellTimer?.invalidate()
         tesShellTimer = nil
     }
 
     /// Host the web view's LAYER inside the secure text field's
-    /// capture-excluded sublayer (the banking-app technique). The web
-    /// view itself stays in the view hierarchy, so touch, layout and
-    /// the keyboard are untouched — only its layer's parent changes,
-    /// which is what the capture pipeline reads. While hosted,
-    /// screenshots, screen recordings and mirroring render the app
-    /// content black; the app on the device displays normally.
-    private func tesHostWebViewSecurely(_ webView: WKWebView) {
-        guard tesSecureLayerEnabled, !tesSecureHosted, let window = window else { return }
+    /// capture-excluded canvas layer (the banking-app technique). The
+    /// web view itself stays in the view hierarchy, so touch, layout
+    /// and the keyboard are untouched — only its layer's parent
+    /// changes, which is what the capture pipeline reads. While
+    /// hosted, screenshots, screen recordings and mirroring render
+    /// the app content black; the app on the device displays
+    /// normally. Build 29: returns true only when tesVerifyShield
+    /// confirms the layer actually landed inside the secure subtree.
+    @discardableResult
+    private func tesHostWebViewSecurely(_ webView: WKWebView) -> Bool {
+        guard tesSecureLayerEnabled, let window = window else { return false }
+        if tesVerifyShield(webView) { return true }
         let field = tesSecureField
         field.isSecureTextEntry = true
+        // Build 29: give the field actual (invisible) text so the
+        // secure text-rendering path — the internal canvas layer that
+        // carries the capture exclusion — really engages. Build 27
+        // never set any text, so that path may never have existed.
+        if (field.text ?? "").isEmpty { field.text = "\u{2022}" }
         field.isUserInteractionEnabled = false
         field.backgroundColor = .clear
         field.textColor = .clear
         field.frame = window.bounds
         field.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        window.insertSubview(field, at: 0)
+        if field.superview !== window {
+            window.insertSubview(field, at: 0)
+        }
+        field.setNeedsLayout()
         field.layoutIfNeeded()
-        guard let secureLayer = field.layer.sublayers?.first else { return }
-        secureLayer.addSublayer(webView.layer)
-        tesSecureHosted = true
+        window.layoutIfNeeded()
+        guard let hostLayer = tesSecureHostLayer() else { return false }
+        hostLayer.addSublayer(webView.layer)
+        return tesVerifyShield(webView)
+    }
+
+    /// The capture-excluded rendering lives in the field's internal
+    /// canvas (the subview that draws the secure text). Prefer its
+    /// layer; fall back to the field layer's last sublayer. Build 27
+    /// blindly used sublayers?.first, which is not necessarily this
+    /// layer — and is nil until the field has laid out in a window,
+    /// which is why build 27's guard could silently return forever.
+    private func tesSecureHostLayer() -> CALayer? {
+        for subview in tesSecureField.subviews {
+            if String(describing: type(of: subview)).contains("Canvas") {
+                return subview.layer
+            }
+        }
+        return tesSecureField.layer.sublayers?.last
+    }
+
+    /// Prove-it check: walk the superlayer chain from the web view's
+    /// layer — the shield counts as engaged only if the chain reaches
+    /// the secure field's layer (through the canvas host layer).
+    private func tesVerifyShield(_ webView: WKWebView) -> Bool {
+        var layer: CALayer? = webView.layer.superlayer
+        var hops = 0
+        while let current = layer, hops < 12 {
+            if current === tesSecureField.layer { return true }
+            layer = current.superlayer
+            hops += 1
+        }
+        return false
+    }
+
+    /// Publish the VERIFIED shield state to the bundle. The Settings
+    /// diagnostics line reads window.__TES_SHIELD__ (=== true → "ON",
+    /// anything else → "OFF"), so a shield that never engaged can
+    /// never masquerade as on.
+    private func tesPublishShieldState(_ on: Bool, to webView: WKWebView) {
+        webView.evaluateJavaScript("window.__TES_SHIELD__ = \(on ? "true" : "false")", completionHandler: nil)
     }
 
     /// Full-screen blur cover: shown while the screen is captured and as an

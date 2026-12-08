@@ -6,6 +6,63 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 29 - Dec 8, 2026
+
+Native change (screenshot shield) + web bundle refresh. New bundle:
+7,726,340 bytes, md5 644160d9559388ff95d8658628d078e0 (uploaded to
+Firebase Storage site-media/app-assets-guide/index.html before this
+run; served size/md5 verified at the gate). Fixes the owner's
+Dec 8 phone-test findings on builds 27/30.
+
+- Screenshot shield (native, AppDelegate.swift): build 27's
+  secure-layer hosting could silently never engage — it hosted into
+  an unverified first sublayer, claimed success without checking,
+  tore down its retry loop after the first attempt, and never set
+  the secure field's text, so the capture-excluded canvas may never
+  have existed. The field now carries invisible text so the secure
+  canvas engages, the host layer is located deliberately (canvas
+  subview preferred), and a new chain verification walks the web
+  view's superlayer chain — success is claimed only when the chain
+  reaches the secure field's layer. The setup loop retries until
+  verified (publishing OFF on exhaustion), and every foreground
+  re-verifies and re-hosts if the chain broke. The native shell
+  publishes the verified state as window.__TES_SHIELD__; the
+  one-flag revert (tesSecureLayerEnabled) is unchanged.
+- Shield diagnostics + capture burn (bundle): the Settings ads
+  diagnostics line now ends with "Shield: ON/OFF" read from
+  window.__TES_SHIELD__ (anything but true reads OFF — it fails
+  safe, never overclaims). When a screenshot is detected mid-round,
+  the captured question is burned — advanced past unscored, so the
+  capture shows a question the player is no longer being asked —
+  before the existing warning appears.
+- No dates on a name: person/place options in generated questions
+  render as bare names — year-bearing parentheticals and trailing
+  date clauses are stripped at option-render time (the taught facts
+  in flashcards and the Knowledge Base keep their full text), and
+  dedup runs on the displayed form. A shape-consistency rule now
+  requires every option in a set to agree on carrying a 4-digit
+  year; the rule never relaxes — a short pool serves fewer options.
+- Answers make sense (classifier/narrative fix): the leak was the
+  classifier, not a fallback tier — a spelled-out number ("Five")
+  read as phrase-class, and long narrative answers shared the phrase
+  bucket with short noun phrases, so a 130-character "how did it
+  end" answer could be served "Five" as a foil. Whole-answer number
+  words are NUMBER class now; narrative answers (full-sentence
+  event/outcome answers) form a subclass that only meets other
+  narrative answers; hard classes (number/person/place/year/date)
+  never cross, and the last any-class top-up tier is deleted.
+- Era plausibility: person foils and True/False claims are now
+  era-checked against a sourced era table — the claimed person must
+  have been plausibly alive in the question's world (George
+  Washington can no longer "cross" a bridge opened in 1883). No
+  era-compatible claim -> the statement serves TRUE instead of an
+  impossible one. Role pools (build 27) are era-filtered too.
+- Rewarded Continue is a pop-up: failing a level now raises the
+  continue offer as a modal over the results (ad and ad-free
+  variants, continues-left count, exact shipped continue flow)
+  instead of an inline row on the results page. Cap spent -> no
+  pop-up; pass results unchanged.
+
 ## Build 28 - Dec 8, 2026
 
 Web bundle refresh only; native sources are unchanged from build 27.
