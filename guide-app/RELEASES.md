@@ -6,6 +6,32 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Build 26 - Dec 7, 2026 (STORE BUILD)
+
+Native changes + web bundle refresh. New bundle: 7,699,301 bytes,
+md5 ef918ad85599d0544184637c362d890a, uploaded to Firebase Storage
+(site-media/app-assets-guide/index.html) before the run. (Final file
+includes the follow-up pass that pasted the app's own Firebase project
+config — project nyc-guide-prep — into the bundle's config slot.) This is the
+launch-requirements build the owner ordered Dec 6 and re-demanded
+Dec 7: real accounts + cross-device sync, real AdMob ads, screenshot
+protection, the iPad layout pass, and the iOS 15 deployment target.
+
+- Native (this folder): iOS deployment target 14.0 -> 15.0;
+  AppDelegate screenshot protection (screenshot warning hook +
+  capture/app-switcher blur); Android FLAG_SECURE on MainActivity;
+  AdMob APPLICATION_ID meta-data added to AndroidManifest (iOS
+  Info.plist already carried the App ID + ATT string).
+- Bundle: Firebase Auth/Firestore sync layer (config slot filled with
+  the app's own Firebase project, nyc-guide-prep; the layer activates
+  once the project's auth providers are enabled), username -> synthetic-email auth, Apple/Google providers,
+  merge-by-best conflict rule, in-app account deletion in Settings;
+  AdMob plugin bridge using the created units (banner Home/Results
+  only, interstitial at the existing cadence point, rewarded +
+  section-break full-screen) with the in-page placeholders as
+  fallback; iPad wide-screen layout pass; store honesty copy updated
+  in all 8 languages.
+
 ## Build 25 — Dec 7, 2026
 
 Web bundle refresh only; native sources, the app icon, the splash, and
