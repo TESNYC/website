@@ -44,6 +44,12 @@ introductory offer). This supersedes build 27's "3 days free" copy.
   attempts" — a GitHub runner-capacity cancellation; no code was
   compiled and nothing was uploaded). This commit re-triggers the
   workflow unchanged.
+- Second re-dispatch (Dec 8, 2026): run #29's iOS job failed at
+  the TestFlight upload/verify steps (exit code 1) during an
+  App Store Connect API outage — direct ASC API queries in the
+  same window intermittently returned HTTP 500 UNEXPECTED_ERROR,
+  the same Apple-side failure as run #26, and no build was
+  delivered. This commit re-triggers the workflow unchanged.
 
 ## Build 27 - Dec 8, 2026
 
