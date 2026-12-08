@@ -45,6 +45,11 @@ role-distractor workstream and the ad-free trial copy fix.
 - Copy: ad-free trial is "3 days free" in all 8 languages (58
   strings) — Apple's introductory offers have no 2-day preset; the
   App Store Connect product uses the 3-day preset to match.
+- Re-dispatch (Dec 8, 2026): run #26 compiled, archived, and
+  exported clean; its "Upload to TestFlight" step failed only
+  because Apple's App Store Connect list-apps API returned HTTP 500
+  six times (Apple-side outage; no ITMS error, nothing wrong with
+  the .ipa). This commit re-triggers the workflow unchanged.
 
 ## Build 26 - Dec 7, 2026 (STORE BUILD)
 
