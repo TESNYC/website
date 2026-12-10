@@ -36,6 +36,7 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="tower.css?v=187">
 <link rel="stylesheet" href="login.css?v=2">
+<script>if(new URLSearchParams(location.search).has("embed"))document.documentElement.classList.add("embed");</script>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/logo-black.svg">
 <link rel="manifest" href="../manifest.json">
@@ -65,6 +66,13 @@
   </div>
 
   <div class="panel">
+    <h2>💰 Who We Owe — Pay Staff</h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">Pay at Wells Fargo, then tap Mark paid — the sheet updates itself: paid date set, yellow highlight cleared.</p>
+    <div id="trkPayMsg" style="margin-bottom:10px"></div>
+    <div id="trkPayList"><p style="color:#b8b8b8">Loading…</p></div>
+  </div>
+
+  <div class="panel">
     <h2>💸 Vendor Pay</h2>
     <p style="color:#b8b8b8;margin-bottom:10px">What we owe outside vendors. Add and mark paid from the Vendor Pay panel in the Command Tower.</p>
     <div style="overflow-x:auto"><table>
@@ -75,7 +83,7 @@
 
   <div class="panel">
     <h2>👥 Staff Payroll Owed</h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">What we owe our own staff — the yellow rows in Master Hours. Pay and mark paid from Who We Owe in the Command Tower.</p>
+    <p style="color:#b8b8b8;margin-bottom:10px">What we owe our own staff — the yellow rows in Master Hours. Pay and mark paid in Who We Owe — Pay Staff at the top of this page.</p>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Staff</th><th>Shifts</th><th>Amount Owed</th></tr></thead>
       <tbody id="trkStaffBody"><tr><td colspan="3">Loading…</td></tr></tbody>
@@ -103,7 +111,8 @@
 <script src="../portal/app-login.js?v=15"></script>
 <script src="auth.js?v=226"></script>
 <script src="sync.js?v=248"></script>
-<script src="trackers.js?v=215"></script>
+<script src="messaging.js?v=14"></script>
+<script src="trackers.js?v=216"></script>
 <script src="../portal/ads.js?v=3"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>

@@ -187,6 +187,21 @@ async function init(){
   }
 }
 
+/* Money Tracker stat card (Bismark, Dec 9): the first bubble is the
+ * single money button — its value is EVERYTHING we owe: staff payroll
+ * (yellow rows) + unpaid vendor rows, because technically we owe both.
+ * The sub-line shows the split. The boss widget snapshot below keeps
+ * its own staff-only wording. */
+function updateOwedCard_(){
+  const valEl = document.getElementById("statOwed"), subEl = document.getElementById("statOwedSub");
+  if (!valEl || !subEl) return;
+  const isOwedS = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
+  const staffOwed = SHIFTS.filter(isOwedS).reduce((a, s) => a + shiftDaily(s), 0);
+  const venOwed = venRows_.filter(r => !r.paidDate).reduce((a, r) => a + (Number(r.amount) || 0), 0);
+  valEl.textContent = money(staffOwed + venOwed);
+  subEl.textContent = "Staff " + money(staffOwed) + " · Vendors " + money(venOwed);
+}
+
 function render(){
   const day = selectedDay();
   const todays = SHIFTS.filter(s => sameDay(shiftDate(s), day));
@@ -195,8 +210,7 @@ function render(){
   const isOwed = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
   const unpaid = SHIFTS.filter(isOwed);
   const owed = unpaid.reduce((a,s) => a + shiftDaily(s), 0);
-  document.getElementById("statOwed").textContent = money(owed);
-  document.getElementById("statOwedSub").textContent = unpaid.length + " unpaid shift" + (unpaid.length===1?"":"s");
+  updateOwedCard_();
   document.getElementById("statCrew").textContent = new Set(todays.map(s => s.first+" "+s.last)).size + " staff";
   document.getElementById("statCrewSub").textContent = day.toLocaleDateString("en-US",{weekday:"long", month:"long", day:"numeric"});
   const m = SHIFTS.filter(s => shiftDate(s).getMonth()===day.getMonth() && shiftDate(s).getFullYear()===day.getFullYear());
@@ -874,6 +888,7 @@ async function loadVendors(){
       + '<div class="mini-ven"><div class="mi-row"><input id="venMiniName" type="text" placeholder="Vendor" autocomplete="off"><input id="venMiniAmt" type="number" step="0.01" min="0" placeholder="Amount $"></div><div class="mi-row"><input id="venMiniEvent" type="text" placeholder="Event (optional)" autocomplete="off"><input id="venMiniClient" type="text" list="clientNames" placeholder="Client" autocomplete="off"></div><div class="mi-row"><button type="button" id="venMiniAdd">Add vendor payment</button><span class="mini-ven-status" style="flex:1"></span></div></div>');
     wireClientPick_(document.getElementById("venMiniClient"));
     venRows_ = rows;
+    updateOwedCard_();
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr${r.paidDate ? "" : ' style="background:rgba(247,213,123,.08)"'}><td><strong>${r.vendor}</strong></td><td>${r.event || ""}${r.client ? `<div style="color:#b8b8b8;font-size:.82rem">${esc(r.client)}</div>` : ""}</td>` +
       `<td>${money(r.amount)}</td><td>${r.dueDate || "—"}</td><td>${r.paidDate || "—"}</td><td>${r.note || ""}</td>` +
@@ -3275,10 +3290,11 @@ function closePanelModal(){
   if (panel.id === "vaPanel") panel.style.display = "none";
   else if (panel.dataset.minied === "1") panel.classList.add("mini");
 }
-/* Who We Owe as a pop-up (Bismark, Dec 3): the Payroll Owed stat card
- * opens owed.html inside the panel pop-up instead of leaving the Tower.
- * Phones keep the full page. The frame reloads on every open so the
- * numbers are always fresh. */
+/* Money Tracker as a pop-up (Bismark, Dec 3; repointed Dec 9): the
+ * Money Tracker stat card opens trackers.html inside the panel pop-up
+ * instead of leaving the Tower — one button for all the money detail,
+ * including paying staff. Phones keep the full page. The frame reloads
+ * on every open so the numbers are always fresh. */
 (function setupOwedPopup_(){
   const card = document.getElementById("statOwedCard");
   const host = document.getElementById("p-owed");
@@ -3287,7 +3303,7 @@ function closePanelModal(){
     if (!desktopPanels_()) return;
     e.preventDefault();
     const frame = document.getElementById("owedFrame");
-    if (frame) frame.src = "owed.html?embed=1";
+    if (frame) frame.src = "trackers.html?embed=1";
     openPanelModal(host);
   });
 })();

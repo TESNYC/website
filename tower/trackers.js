@@ -61,6 +61,9 @@ async function loadTrackers() {
       `<tr><td><strong>${p.name}</strong></td><td>${p.shifts}</td><td>${money(p.total)}</td></tr>`).join("")
       : '<tr><td colspan="3" style="color:#b8b8b8">Nobody is owed right now.</td></tr>';
 
+    // Who We Owe — pay staff section at the top of the page (Dec 9).
+    renderTrkPay_(allShifts);
+
     document.getElementById("trkNet").textContent = money(invTotal - venTotal - staffTotal);
     notice.textContent = "Live from Master Hours — Vendor Pay, staff payroll owed, and Invoices Due. Add vendors and mark items paid from the Command Tower; undo a mistaken mark-paid right here.";
   } catch (e) {
@@ -92,3 +95,185 @@ window.towerOnAuth = function (user) {
   }
   loadTrackers();
 })();
+
+/* ---------- Who We Owe — pay staff (ported from owed.js, Dec 9) ----------
+ * Bismark: one money button — the Money Tracker shows ALL the details
+ * AND pays staff exactly like the Who We Owe page: per-person sections
+ * with shift lines, a "Pay $X at Wells Fargo" button (same app-first
+ * cascade as owed.js v214) and a two-tap Mark paid per person, through
+ * the same endpoint action (TowerSync.markPaid). */
+const trkIsOwed_ = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
+let trkPayGroups_ = {};
+
+function renderTrkPay_(allShifts) {
+  const list = document.getElementById("trkPayList");
+  if (!list) return;
+  const owed = allShifts.filter(trkIsOwed_);
+  const byPerson = {};
+  owed.forEach(s => {
+    const k = s.first + " " + s.last;
+    byPerson[k] = byPerson[k] || { shifts: [], total: 0, last: s.last, first: s.first };
+    byPerson[k].shifts.push(s);
+    byPerson[k].total += shiftDaily(s);
+  });
+  trkPayGroups_ = byPerson;
+  const people = Object.keys(byPerson).sort((a, b) => byPerson[b].total - byPerson[a].total);
+  if (!people.length) {
+    list.innerHTML = '<p style="color:#b8b8b8">Nobody is owed right now — no yellow rows in Master Hours.</p>';
+    return;
+  }
+  list.innerHTML = people.map(k => {
+    const p = byPerson[k];
+    const rows = p.shifts
+      .sort((a, b) => shiftDate(a) - shiftDate(b))
+      .map(s => `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>
+        <td>${s.event}</td><td>${s.job}</td><td class="hide-m">${TZHelp.range(s, true)}</td>
+        <td>${s.hours}</td><td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td>
+        <td>${money(s.expenses || 0)}</td><td style="color:var(--red);font-weight:bold">${money(shiftDaily(s))}</td></tr>`).join("");
+    return `<div style="border-top:1px solid var(--gold-deep);padding-top:12px;margin-top:12px"><h3 style="margin:0 0 4px">${k} — <span style="color:var(--red)">${money(p.total)}</span> <span style="color:var(--mut);font-size:.85rem">(${p.shifts.length} shift${p.shifts.length === 1 ? "" : "s"})</span></h3>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 14px">
+        <a class="btn trk-wfpay" href="https://www.wellsfargo.com/biz/" target="_blank" rel="noopener" style="text-decoration:none">Pay ${money(p.total)} at Wells Fargo →</a>
+        <button class="ghost trk-markpaid" data-last="${p.last.replace(/"/g, "&quot;")}" data-first="${p.first.replace(/"/g, "&quot;")}" data-name="${k.replace(/"/g, "&quot;")}">Mark paid</button>
+      </div>
+      <div style="overflow-x:auto"><table>
+      <thead><tr><th>Date</th><th>Event</th><th>Job</th><th class="hide-m">Time</th><th>Hours</th><th>Rate</th><th>Pay</th><th>Expenses</th><th>Owed</th></tr></thead>
+      <tbody>${rows}</tbody></table></div></div>`;
+  }).join("");
+}
+
+/* Pay at Wells Fargo — app first, exactly as owed.js v214 (Bismark,
+ * Dec 7-8): inside the TES ONSITE app a tap tries the bank's app first
+ * and falls back to the web page when no app takes it:
+ *  - Android: a package-pinned intent (com.wf.wellsfargomobile) with
+ *    the web page as its own built-in browser fallback.
+ *  - iOS: a cascade through the native AppLauncher plugin (build 61+):
+ *    wellsfargo:// natively, then WF's claimed login ulink (their AASA
+ *    lives on connect.secure.wellsfargo.com and claims
+ *    /auth/login/ulink/* — www.wellsfargo.com serves no AASA), then
+ *    window.open of the web page. Older shells without the plugin keep
+ *    the legacy path: webview scheme attempt, then the web page if the
+ *    page never loses focus in 1.6s.
+ * Desktop (and any non-app browser) never enters this handler — the
+ * plain new-tab link is untouched there. */
+function wfCap_() {
+  try {
+    if (window.Capacitor) return window.Capacitor;
+    if (window.parent && window.parent !== window && window.parent.Capacitor) return window.parent.Capacitor;
+  } catch (e) { /* cross-frame access can throw; treat as not in app */ }
+  return null;
+}
+function wfInApp_() {
+  const C = wfCap_();
+  return !!(C && typeof C.isNativePlatform === "function" && C.isNativePlatform());
+}
+function wfPlatform_() {
+  const C = wfCap_();
+  if (C && typeof C.getPlatform === "function") return C.getPlatform();
+  return /android/i.test(navigator.userAgent) ? "android" : "ios";
+}
+const WF_ULINK_ = "https://connect.secure.wellsfargo.com/auth/login/ulink/";
+function wfOpenInWfApp_(launcher, web) {
+  const open = url => {
+    try { return Promise.resolve(launcher.openUrl({ url })); }
+    catch (e) { return Promise.reject(e); }
+  };
+  open("wellsfargo://")
+    .then(r => ((r && r.completed) ? "app" : open(WF_ULINK_)))
+    .catch(() => open(WF_ULINK_))
+    .then(() => { /* the scheme opened the app, or the ulink opened the app / Safari */ })
+    .catch(() => { window.open(web, "_blank"); });
+}
+document.addEventListener("click", ev => {
+  const a = ev.target.closest(".trk-wfpay");
+  if (!a || !wfInApp_()) return;
+  const web = a.getAttribute("href");
+  if (wfPlatform_() === "android") {
+    ev.preventDefault();
+    location.href = "intent://www.wellsfargo.com/biz/#Intent;scheme=https;package=com.wf.wellsfargomobile;S.browser_fallback_url=" + encodeURIComponent(web) + ";end";
+    return;
+  }
+  try {
+    const C = wfCap_();
+    const launcher = C && C.Plugins && C.Plugins.AppLauncher;
+    if (launcher && typeof launcher.openUrl === "function") {
+      ev.preventDefault();
+      wfOpenInWfApp_(launcher, web);
+      return;
+    }
+  } catch (e) { /* plugin lookup failed — use the legacy path below */ }
+  ev.preventDefault();
+  let gone = false;
+  const mark = () => { gone = true; };
+  const onVis = () => { if (document.visibilityState === "hidden") mark(); };
+  document.addEventListener("visibilitychange", onVis);
+  window.addEventListener("pagehide", mark);
+  window.addEventListener("blur", mark);
+  const started = Date.now();
+  setTimeout(() => {
+    document.removeEventListener("visibilitychange", onVis);
+    window.removeEventListener("pagehide", mark);
+    window.removeEventListener("blur", mark);
+    if (gone || document.visibilityState === "hidden") return;  // the app took it
+    if (Date.now() - started > 4000) return;                    // we were backgrounded — the app took it
+    window.open(web, "_blank");
+  }, 1600);
+  location.href = "wellsfargo://";
+});
+
+/* Payment notification — same as owed.js (Bismark, Dec 3): when someone
+ * is marked paid, they hear about it — email until they have the app,
+ * then the app (portal inbox + push). TessaMsg routes it that way. */
+async function trkNotifyPaid_(name, first, last, grp, paidDate) {
+  const data = await TowerSync.loadStaffLogins();
+  const rows = (data && (data.logins || data.rows)) || data || [];
+  const norm = x => String(x || "").trim().toLowerCase();
+  const row = rows.find(r => norm(r.last) === norm(last) && norm(r.first) === norm(first));
+  if (!row || !row.email) return "no email on file, so no notification went out";
+  const lines = grp.shifts.slice().sort((a, b) => shiftDate(a) - shiftDate(b)).map(s =>
+    "• " + shiftDate(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+    + " — " + s.event + (s.job ? " · " + s.job : "") + " — " + money(shiftDaily(s))).join("\n");
+  const body = "Hi " + first + " — good news, you've been paid.\n\n"
+    + "Total sent: " + money(grp.total) + " for " + grp.shifts.length + " shift" + (grp.shifts.length === 1 ? "" : "s")
+    + ", paid " + paidDate + " through Wells Fargo.\n\n" + lines
+    + "\n\nYou can see these shifts in your staff portal under My Shifts — they now show as paid."
+    + "\n\nThank you for your help — we appreciate you.";
+  const r = await TessaMsg.send({ recipients: [{ email: row.email, name }], title: "You've been paid", body, kind: "pay", audienceLabel: name });
+  if (r && r.pushed) return "they got it in the app";
+  if (r && r.emailed) return "emailed to " + row.email;
+  return "left in their portal inbox";
+}
+
+/* Mark paid: first tap arms the button, second tap confirms — no accidents. */
+document.addEventListener("click", async ev => {
+  const btn = ev.target.closest(".trk-markpaid");
+  if (!btn) return;
+  const msg = document.getElementById("trkPayMsg");
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = "1";
+    btn.textContent = "Tap again to confirm — mark " + btn.dataset.name + " paid";
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = "Mark paid"; } }, 6000);
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "Marking paid…";
+  const grp = trkPayGroups_[btn.dataset.name];
+  try {
+    const res = await TowerSync.markPaid(btn.dataset.last, btn.dataset.first);
+    if (res.marked && grp) {
+      let note = "";
+      try { note = await trkNotifyPaid_(res.name || btn.dataset.name, btn.dataset.first, btn.dataset.last, grp, res.paidDate); }
+      catch (e) { note = "the payment notification could not be sent (" + e.message + ")"; }
+      if (msg) msg.textContent = "✓ " + res.name + " marked paid — " + res.marked + " shift" + (res.marked === 1 ? "" : "s") + ", paid date " + res.paidDate + ", highlight cleared in Master Hours. Notification: " + note + ".";
+    } else if (msg) {
+      msg.textContent = res.marked
+        ? "✓ " + res.name + " marked paid — " + res.marked + " shift" + (res.marked === 1 ? "" : "s") + ", paid date " + res.paidDate + ", highlight cleared in Master Hours."
+        : "No yellow rows found for " + res.name + " — nothing was changed.";
+    }
+    loadTrackers();
+  } catch (e) {
+    if (msg) msg.textContent = "Could not mark paid: " + e.message;
+    btn.disabled = false;
+    delete btn.dataset.armed;
+    btn.textContent = "Mark paid";
+  }
+});
