@@ -134,6 +134,7 @@ function renderTrkPay_(allShifts) {
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 14px">
         <a class="btn trk-wfpay" href="https://www.wellsfargo.com/biz/" target="_blank" rel="noopener" style="text-decoration:none">Pay ${money(p.total)} at Wells Fargo →</a>
         <button class="ghost trk-markpaid" data-last="${p.last.replace(/"/g, "&quot;")}" data-first="${p.first.replace(/"/g, "&quot;")}" data-name="${k.replace(/"/g, "&quot;")}">Mark paid</button>
+        <button class="ghost trk-geninv" data-last="${p.last.replace(/"/g, "&quot;")}" data-first="${p.first.replace(/"/g, "&quot;")}" data-name="${k.replace(/"/g, "&quot;")}">Generate invoice</button>
       </div>
       <div style="overflow-x:auto"><table>
       <thead><tr><th>Date</th><th>Event</th><th>Job</th><th class="hide-m">Time</th><th>Hours</th><th>Rate</th><th>Pay</th><th>Expenses</th><th>Owed</th></tr></thead>
@@ -275,5 +276,49 @@ document.addEventListener("click", async ev => {
     btn.disabled = false;
     delete btn.dataset.armed;
     btn.textContent = "Mark paid";
+  }
+});
+
+/* Generate invoice (Dec 10 2026, Bismark): one click bundles this
+ * person's currently-listed unpaid shifts into a staff invoice —
+ * approved times x rate only, expenses excluded (they come out of
+ * our pocket). Numbered TES INV 001, 002, ... by the endpoint, which
+ * recomputes every amount from Master Hours and files the PDF into
+ * Staff Invoices + Staff Documents, so Mark paid attaches it in Xero.
+ * Two-tap confirm, same as Mark paid. Generating the same shift set
+ * twice returns the existing invoice instead of a new number. */
+document.addEventListener("click", async ev => {
+  const btn = ev.target.closest(".trk-geninv");
+  if (!btn) return;
+  const msg = document.getElementById("trkPayMsg");
+  const grp = trkPayGroups_[btn.dataset.name];
+  const payOnly = grp ? grp.shifts.reduce((a, s) => a + shiftTotal(s), 0) : 0;
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = "1";
+    btn.textContent = "Tap again to generate — " + btn.dataset.name + ", " + money(payOnly) + " (approved time only)";
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = "Generate invoice"; } }, 6000);
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "Generating…";
+  try {
+    const shifts = (grp ? grp.shifts : []).map(s => {
+      const d = shiftDate(s);
+      const iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      return { shiftId: s.shiftId || "", date: iso, event: s.event || "", job: s.job || "", hours: Number(s.hours) || 0 };
+    });
+    const res = await TowerSync._post({ action: "genStaffInvoice", last: btn.dataset.last, first: btn.dataset.first, shifts });
+    if (msg) {
+      msg.innerHTML = "✓ " + (res.existing ? "Already generated: " : "Invoice generated: ")
+        + "<strong>" + res.number + "</strong> — " + btn.dataset.name + ", " + money(res.amount)
+        + " for " + res.hours + " approved hours. Filed in Staff Invoices and their documents. "
+        + (res.viewUrl ? '<a href="' + res.viewUrl + '" target="_blank" rel="noopener">View invoice</a>' : "");
+    }
+    loadTrackers();
+  } catch (e) {
+    if (msg) msg.textContent = "Could not generate the invoice: " + e.message;
+    btn.disabled = false;
+    delete btn.dataset.armed;
+    btn.textContent = "Generate invoice";
   }
 });
