@@ -487,6 +487,7 @@ const TowerSync = {
   async loadInvoicesDue(){ return this._get({action:"invoicesDue"}); },
   async saveVendor(payload){ return this._post(Object.assign({action:"saveVendor"}, payload)); },
   async markVendorPaid(row){ return this._post({action:"markVendorPaid", row}); },
+  async newClientInvoice(payload){ return this._post(Object.assign({action:"newClientInvoice"}, payload)); },
   async markInvoicePaid(row){ return this._post({action:"markInvoicePaid", row}); },
   async unmarkInvoicePaid(row){ return this._post({action:"unmarkInvoicePaid", row}); },
   async loadLayout(){ return this._get({action:"layout"}); },

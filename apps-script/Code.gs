@@ -22,7 +22,7 @@
  *        Approve does three things together: posts the amount to the
  *        shift's Expenses cell, marks the shift's row YELLOW (owed — even
  *        if the shift itself was already paid), so Who We Owe picks it up.
- *   POST {action:"staffAlert", token, text} -> {ok:true}
+  *   POST {action:"staffAlert", token, text} -> {ok:true}
  *        Staff emergency alert (v0.46.0): any approved staffer; the
  *        endpoint emails Bismark immediately (fixed recipient, name
  *        from the Staff Logins record, text capped at 1000 chars).
@@ -94,8 +94,8 @@ function verify_(token) {
   // the token for THIS project (the API key is project-scoped) and returns
   // the signed-in user's email; the ADMIN_EMAILS check below is the lock.
   var res = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + FIREBASE_API_KEY, {
-    method: "post", contentType: "application/json",
-    payload: JSON.stringify({ idToken: token }), muteHttpExceptions: true });
+      method: "post", contentType: "application/json",
+    payload: JSON.stringify({ idToken: token }),   muteHttpExceptions: true });
   if (res.getResponseCode() !== 200) { VERIFY_DEBUG = "lookup HTTP " + res.getResponseCode() + ": " + res.getContentText().slice(0, 180); return null; }
   var users = JSON.parse(res.getContentText()).users || [];
   if (!users.length) { VERIFY_DEBUG = "lookup returned no user"; return null; }
@@ -128,6 +128,7 @@ function fmtTime_(v) {
   }
   return String(v == null ? "" : v);
 }
+function fmtReport_(v, tz) { if (Object.prototype.toString.call(v) === "[object Date]" && !isNaN(v)) { try { return Utilities.formatDate(v, tz || Session.getScriptTimeZone(), "h:mm a"); } catch (e) { return Utilities.formatDate(v, Session.getScriptTimeZone(), "h:mm a"); } } return String(v == null ? "" : v); }
 function autoApprovePunch_(logSh, row, tab, shiftId, hrs) { try { var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"); logSh.getRange(row, 13).setValue(hrs); logSh.getRange(row, 14).setValue("Approved " + today); SpreadsheetApp.flush(); var totalH = readClockLog_().filter(function (x) { return x.shiftId === shiftId && String(x.status).indexOf("Approved") === 0; }).reduce(function (a, x) { return a + num_(x.hours); }, 0); var ssA = SpreadsheetApp.openById(SHEET_ID); var shA = ssA.getSheetByName(tab); var rA = shA ? findShiftRowById_(shA, shiftId) : 0; if (rA) { shA.getRange(rA, 10).setValue(totalH); shA.getRange(rA, 1, 1, 18).setBackground(YELLOW); SpreadsheetApp.flush(); } bustShiftsCache_(tab); return true; } catch (e) { return false; } }
 function fmtDate_(v) {
   if (Object.prototype.toString.call(v) === "[object Date]" && !isNaN(v)) {
@@ -155,7 +156,7 @@ function rowToShift_(row, bg) {
     shiftId: String(row[17] || ""), owed: String(bg || "").toLowerCase() === YELLOW,
     city: "",
     tz: String(row[18] || ""), siteAddress: String(row[19] || ""),
-    siteLat: num_(row[20]), siteLng: num_(row[21]), siteRadius: num_(row[22]), client: String(row[23] || ""), report: String(row[24] || "")
+    siteLat: num_(row[20]), siteLng: num_(row[21]), siteRadius: num_(row[22]), client: String(row[23] || ""), report: fmtReport_(row[24], row[18])
   };
 }
 
@@ -443,6 +444,26 @@ function receiptsFolder_(eDate) {
   return child_(child_(child_(child_(root, "Receipts"), parts[0]), monthLabel), String(eDate));
 }
 
+function invoicesFolder_(eDate) {
+  // TESSA FILES > Staff Invoices > <Year> > <Month> > <YYYY-MM-DD> — the SAME
+  // folder rule as expense receipts (Dec 7 2026, Bismark): one shared
+  // folder per shift date; every invoice for that date lands together.
+  var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  var parts = String(eDate).split("-");
+  var monthLabel = MONTHS[parseInt(parts[1], 10) - 1] || "Unknown";
+  function child_(parent, name) {
+    var it = parent.getFoldersByName(name);
+    return it.hasNext() ? it.next() : parent.createFolder(name);
+  }
+  var root = null;
+  try { root = DriveApp.getFolderById("19pkxz8Cev32NQFRi_0B8A91eEJNzj_Wp"); } catch (e) { root = null; }
+  if (!root) {
+    var rootIt = DriveApp.getFoldersByName("TESSA FILES");
+    root = rootIt.hasNext() ? rootIt.next() : DriveApp.createFolder("TESSA FILES");
+  }
+  return child_(child_(child_(child_(root, "Staff Invoices"), parts[0]), monthLabel), String(eDate));
+}
+
 /* ---------- Staff documents (onboarding files) ----------
  * Staff upload their own onboarding paperwork (W-9, photo ID, guide
  * license, certifications) from the portal's Documents section.
@@ -467,7 +488,7 @@ function receiptsFolder_(eDate) {
  * checkDocumentReplies_ (below) files them into this same pending
  * flow. The portal no longer takes uploads. */
 
-var DOC_TYPES = ["W-9", "Direct Deposit Form", "Liability Waiver", "Code of Conduct", "Tour Guide License", "Photo ID", "Guide License", "Certification", "Insurance", "Signed Agreement", "Other"];
+var DOC_TYPES = ["W-9", "Direct Deposit Form", "Liability Waiver", "Code of Conduct", "Tour Guide License", "Photo ID", "Guide License", "Certification", "Insurance", "Signed Agreement", "1099", "Invoice", "Other"];
 
 function docLog_() {
   var ss = SpreadsheetApp.openById(SHEET_ID);
@@ -479,6 +500,23 @@ function docLog_() {
     sh.getRange(1, 9, 1, 2).setValues([["Status", "FileId"]]);
   }
   return sh;
+}
+
+function staffInvoiceLog_() {
+  // Numbering + dedupe ledger for generated staff invoices (Dec 10 2026,
+  // Bismark): their own series TES INV 001, 002, ... — client invoices
+  // keep the separate INV sequence and are never touched here.
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Staff Invoice Log");
+  if (!sh) {
+    sh = ss.insertSheet("Staff Invoice Log");
+    sh.getRange(1, 1, 1, 9).setValues([["Number", "Date", "Staffer", "Email", "Shifts", "Hours", "Amount", "File name", "Drive URL"]]);
+  }
+  return sh;
+}
+
+function escHtml_(v) {
+  return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 function readDocLog_() {
@@ -518,7 +556,7 @@ function testDriveAccess() {
   } catch (e) {
     Logger.log("getFolderById FAILED: " + e.message);
   }
-  try {
+    try {
     var it = DriveApp.getFoldersByName("TESSA FILES");
     Logger.log("getFoldersByName: hasNext=" + it.hasNext());
   } catch (e2) {
@@ -577,21 +615,6 @@ function approvedDocsFolder_(last, first, email) {
   return child_(child_(child_(tessaRoot_(), "Onboarding"), city), docPersonName_(last, first));
 }
 
-/* ---------- Onboarding docs backfill (V48, Dec 6 2026) ----------
- * Staff who onboarded BEFORE the packet system have paperwork in
- * Drive — TESSA FILES > Onboarding > <city> > "Last, First" (and a
- * few in the old Staff Documents > "Last, First" folders) — but no
- * Staff Documents log row, so their portal My Documents reads "No
- * documents uploaded yet" even though we hold their W-9 etc. This
- * sweep logs every such file as Approved (doc type guessed from the
- * file name, same guesser as the email intake) so it appears in the
- * staffer's My Documents with a working View (mydocfile, above).
- * Idempotent: a Drive file id already in the log is never re-logged.
- * Person folders are matched to the roster by exact "Last, First"
- * folder name; unmatched folders are skipped and counted. Runs from
- * the editor (backfillOnboardingDocsNow) and at the end of every
- * 1099 watcher run, so paperwork Bismark files by hand in Drive
- * shows up in portals on its own. */
 function backfillOnboardingDocs_() {
   var roster = roster1099_();
   var byFolderName = {};
@@ -599,6 +622,7 @@ function backfillOnboardingDocs_() {
   var filedIds = {};
   readDocLog_().forEach(function (r) { if (r.fileId) filedIds[r.fileId] = true; });
   var log = docLog_(), added = 0, skippedFolders = 0;
+
   function sweepPersonFolder_(folder) {
     var rec = byFolderName[folder.getName().trim().toLowerCase()];
     if (!rec) { skippedFolders++; return; }
@@ -608,21 +632,22 @@ function backfillOnboardingDocs_() {
       if (filedIds[f.getId()]) continue;
       filedIds[f.getId()] = true;
       log.appendRow([f.getDateCreated ? f.getDateCreated() : new Date(), rec.email, rec.last, rec.first,
-        guessDocType_(f.getName()), f.getName(), f.getUrl(), "On file — added from your Drive paperwork folder", "Approved", f.getId()]);
+      guessDocType_(f.getName()), f.getName(), f.getUrl(), "On file - added from your Drive paperwork folder", "Approved", f.getId()]);
       added++;
     }
+
   }
-  // Onboarding > <city> > "Last, First"
   var onbIt = tessaRoot_().getFoldersByName("Onboarding");
   if (onbIt.hasNext()) {
     var cities = onbIt.next().getFolders();
+
     while (cities.hasNext()) {
       var people = cities.next().getFolders();
       while (people.hasNext()) sweepPersonFolder_(people.next());
+
     }
+
   }
-  // Staff Documents > "Last, First" (pre-V28 home; skip _Pending —
-  // pending files already carry log rows and are Bismark's to review)
   var sdIt = tessaRoot_().getFoldersByName("Staff Documents");
   if (sdIt.hasNext()) {
     var folks = sdIt.next().getFolders();
@@ -630,15 +655,15 @@ function backfillOnboardingDocs_() {
       var pf = folks.next();
       if (pf.getName() === "_Pending") continue;
       sweepPersonFolder_(pf);
+
     }
+
   }
   if (added) SpreadsheetApp.flush();
   Logger.log("backfillOnboardingDocs_: added " + added + ", unmatched folders " + skippedFolders);
   return { added: added, unmatchedFolders: skippedFolders };
-}
 
-/* Run ONCE from the Apps Script editor to backfill existing staff
- * paperwork into their portals (safe to re-run — idempotent). */
+}
 function backfillOnboardingDocsNow() { return backfillOnboardingDocs_(); }
 
 /* ---------- Onboarding packets ----------
@@ -696,28 +721,25 @@ function readPackets_() {
  * BEFORE the trigger is installed, or they would all be emailed. */
 
 var DEFAULT_PACKET_ITEMS = ["W-9", "Direct Deposit Form", "Liability Waiver", "Code of Conduct"];
-
 /* The packet masters: Bismark's own blank forms, filed in Drive
  * (TESSA FILES > Onboarding Packet). The packet email attaches the
  * master for every item in the packet that has one. */
-var PACKET_MASTERS = [
-  { item: "W-9", id: "19RSxroUEW8Im93mJxusVcNd7I40pDK8f" },
-  { item: "Direct Deposit Form", id: "1tcFidtiTptTe0xRqVAM3ugXCryDDtdaR" },
-  { item: "Liability Waiver", id: "1mWuK32RXihob9el1LupIzVcWSGhIQ_Nr" },
-  { item: "Code of Conduct", id: "1uc4hDPxhJDyImNIgcocvr7AUqJb2cEB2" }
-];
-
-/* The four standard items carry Bismark's exact instruction suffixes
- * in the email checklist; any other item in a packet renders plain. */
-var PACKET_ITEM_LINES = {
+ var PACKET_MASTERS = [
+    { item: "W-9", id: "19RSxroUEW8Im93mJxusVcNd7I40pDK8f" },
+    { item: "Direct Deposit Form", id: "1tcFidtiTptTe0xRqVAM3ugXCryDDtdaR" },
+    { item: "Liability Waiver", id: "1mWuK32RXihob9el1LupIzVcWSGhIQ_Nr" },
+    { item: "Code of Conduct", id: "1uc4hDPxhJDyImNIgcocvr7AUqJb2cEB2" }
+ ];
+ /* The four standard items carry Bismark's exact instruction suffixes
+ in the email checklist; any other item in a packet renders plain. */
+ var PACKET_ITEM_LINES = {
   "W-9": "W-9 — complete and sign",
   "Direct Deposit Form": "Direct Deposit Form — complete",
   "Liability Waiver": "Liability Waiver — read and sign",
   "Code of Conduct": "Code of Conduct — read and sign"
-};
-
-/* The packet email (wording approved by Bismark verbatim, Dec 1
- * 2026; V23 changed ONLY the two return instructions to
+ }
+ /* The packet email (wording approved by Bismark verbatim, Dec 1
+   * 2026; V23 changed ONLY the two return instructions to
  * reply-by-email — Bismark's Dec 1 decision that documents come
  * back as email attachments, not portal uploads. v0.53.0: body
  * restored to Bismark's exact approved text after test 3 caught
@@ -725,11 +747,11 @@ var PACKET_ITEM_LINES = {
  * parenthetical), the new "name each file" line after the doc
  * list, the license line's "of it as well" wording, and NO
  * sign-off after the closing paragraph). tempPw null = the
- * Tower's packetMail variant: the person already has their
+ * the Tower's packetMail variant: the person already has their
  * login, so the "Sign in with" block is replaced by a pointer to
  * the credentials Bismark gave them — everything after the
  * sign-in block is identical in both variants. */
-function packetEmail_(first, email, tempPw, items) {
+   function packetEmail_(first, email, tempPw, items) {
   items = (items && items.length) ? items : DEFAULT_PACKET_ITEMS;
   var lines = [];
   DEFAULT_PACKET_ITEMS.forEach(function (x) { if (items.indexOf(x) >= 0) lines.push("- " + PACKET_ITEM_LINES[x]); });
@@ -739,21 +761,22 @@ function packetEmail_(first, email, tempPw, items) {
       "Email: " + email + "\n" +
       "Temporary password: " + tempPw + "\n" +
       "You'll be asked to set your own password the first time you sign in.\n\n"
-    : "Sign in to your staff portal with the email and password Bismark gave you.\n\n";
+  : "Sign in to your staff portal with the email and password Bismark gave you.\n\n";
   var body = (first ? "Hi " + first + "," : "Hello,") + "\n\n" +
-    "Welcome to Travel Event Staffing — we're glad to have you on the team.\n\n" +
-    "Your staff portal is where your schedule, hours, and pay live:\n" +
-    "https://tesnyc.github.io/website/portal/\n\n" +
-    signin +
-    "Attached is your onboarding packet. Please complete these documents and reply to this email with each one attached, along with your full name in the subject line if it's not already there. (You can reply to this email — just attach a copy to your reply.)\n" +
-    lines.join("\n") + "\n\n" +
-    "Please name each file with your name and what it is — for example: John Smith — W-9.\n\n" +
-    "If your role requires a tour guide license or another professional license, please attach a copy of it as well. A driver's license is not required.\n\n" +
-    "Each document is reviewed by us, and once approved it's filed to your staff record automatically. If an item needs another look, we'll let you know by email — just reply again with the corrected document.";
+  "Welcome to Travel Event Staffing — we're glad to have you on the team.\n\n" +
+  "Your staff portal is where your schedule, hours, and pay live:\n" +
+  "https://tesnyc.github.io/website/portal/\n\n" +
+  signin +
+  "Attached is your onboarding packet. Please complete these documents and reply to this email with each one attached, along with your full name in the subject line if it's not already there. (You can reply to this email — just attach a copy to your reply.)\n" +
+  lines.join("\n") + "\n\n" +
+"Please name each file with your name and what it is — for example: John Smith — W-9.\n\n" +
+  "If your role requires a tour guide license or another professional license, please attach a copy of it as well. A driver's license is not required.\n\n" +
+  "Each document is reviewed by us, and once approved it's filed to your staff record automatically. If an item needs another look, we'll let you know by email — just reply again with the corrected document.";
   return { subject: "Welcome to Travel Event Staffing — your onboarding packet", body: body };
-}
+ }
 
-function sendPacketEmail_(email, first, tempPw, items) {
+ /* Attach Bismark's blank forms to the packet email, then send it. */
+ function sendPacketEmail_(email, first, tempPw, items) {
   var mail = packetEmail_(first, email, tempPw, items);
   items = (items && items.length) ? items : DEFAULT_PACKET_ITEMS;
   var blobs = [];
@@ -761,10 +784,10 @@ function sendPacketEmail_(email, first, tempPw, items) {
     if (items.indexOf(m.item) >= 0) blobs.push(DriveApp.getFileById(m.id).getBlob());
   });
   if (blobs.length) {
-    MailApp.sendEmail({ to: email, subject: mail.subject, body: mail.body, attachments: blobs, name: "Travel Event Staffing" });
-  } else {
-    MailApp.sendEmail(email, mail.subject, mail.body);
-  }
+    tesMutedMail_({ to: email, subject: mail.subject, body: mail.body, attachments: blobs, name: "Travel Event Staffing"});
+ } else {
+        tesMutedMail_(email, mail.subject, mail.body);
+ }
 }
 
 function genTempPassword_() {
@@ -784,7 +807,6 @@ function genTempPassword_() {
  * (so the 5-minute checker retries the row), and returns false.
  * Called by the checker below and by the Tower's one-button
  * onboardStaff action (v0.51.0). */
-
 /* The specific failure of the most recent onboardStaffRow_ call in
  * this execution ("" when it succeeded or failed generically). The
  * onboardStaff dispatch reads it to surface the v0.52.1
@@ -816,21 +838,21 @@ function onboardStaffRow_(sh, rowIndex) {
     // about to email would not work, so stop here — before any
     // packet row or email — with a distinct error (v0.52.1).
     var res = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + FIREBASE_API_KEY, {
-      method: "post", contentType: "application/json",
-      payload: JSON.stringify({ email: email, password: tempPw, returnSecureToken: false }),
-      muteHttpExceptions: true });
+        method: "post", contentType: "application/json",
+        payload: JSON.stringify({ email: email, password: tempPw, returnSecureToken: false }),
+        muteHttpExceptions: true });
     if (res.getResponseCode() !== 200) {
       var errMsg = "HTTP " + res.getResponseCode();
       try { errMsg = JSON.parse(res.getContentText()).error.message || errMsg; } catch (e) {}
       if (errMsg === "EMAIL_EXISTS") {
-        var siRes = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + FIREBASE_API_KEY, {
-          method: "post", contentType: "application/json",
-          payload: JSON.stringify({ email: email, password: tempPw, returnSecureToken: false }),
-          muteHttpExceptions: true });
-        if (siRes.getResponseCode() !== 200) throw new Error("ACCOUNT_EXISTS_OTHER_PASSWORD");
-      } else {
-        throw new Error("Firebase signUp failed: " + errMsg);
-      }
+      var siRes = UrlFetchApp.fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + FIREBASE_API_KEY, {
+        method: "post", contentType: "application/json",
+        payload: JSON.stringify({ email: email, password: tempPw, returnSecureToken: false }),
+        muteHttpExceptions: true });
+      if (siRes.getResponseCode() !== 200) throw new Error("ACCOUNT_EXISTS_OTHER_PASSWORD");
+  } else {
+      throw new Error("Firebase signUp failed: " + errMsg);
+  }
     }
     // 3. The standard packet — unless an Open packet for this email
     // already exists (a retry after a partial run must not stack a
@@ -840,7 +862,7 @@ function onboardStaffRow_(sh, rowIndex) {
     var pkExists = false;
     for (var j = 1; j < pkVals.length; j++) {
       if (String(pkVals[j][1] || "").trim().toLowerCase() === email.toLowerCase() &&
-          String(pkVals[j][5] || "").trim() === "Open") { pkExists = true; break; }
+        String(pkVals[j][5] || "").trim() === "Open") { pkExists = true; break; }
     }
     if (!pkExists) pk.appendRow([new Date(), email, last, first, DEFAULT_PACKET_ITEMS.join(", "), "Open"]);
     SpreadsheetApp.flush();
@@ -852,7 +874,7 @@ function onboardStaffRow_(sh, rowIndex) {
     return true;
   } catch (err) {
     ONBOARD_ROW_ERROR_ = (err && err.message) || "";
-    Logger.log("onboardStaffRow_ row " + rowIndex + " (" + email + "): " + (err && err.message || err));
+  Logger.log("onboardStaffRow_ row " + rowIndex + " (" + email + "): " + (err && err.message || err));
     return false;
   }
 }
@@ -869,6 +891,7 @@ function checkNewStaffOnboarding_() {
     if (String(vals[i][9] || "").trim()) continue; // already onboarded
     onboardStaffRow_(sh, i + 1);
   }
+
   // Keep the Coordination sheet's Greeter/Driver dropdowns in step
   // with the roster (V22). Isolated: a dropdown failure must never
   // break onboarding.
@@ -883,6 +906,7 @@ function checkNewStaffOnboarding_() {
   try { sendQueuedClientTexts_(); } catch (e) { Logger.log("sendQueuedClientTexts_: " + (e && e.message || e)); }
 }
 
+
 /* Run ONCE from the Apps Script editor to install the 5-minute
  * onboarding trigger (safe to re-run — it replaces its own). */
 function createOnboardingTrigger() {
@@ -891,7 +915,6 @@ function createOnboardingTrigger() {
   });
   ScriptApp.newTrigger("checkNewStaffOnboarding_").timeBased().everyMinutes(5).create();
 }
-
 /* ---------- Packet returns by email (V23, Dec 1 2026) ----------
  * Staff do NOT upload documents in the portal (Bismark's call: some
  * staff are older; replying to an email is simpler). The packet
@@ -909,6 +932,7 @@ function createOnboardingTrigger() {
  * is flagged "type to confirm" and Bismark confirms/corrects it
  * in the Tower at approval (reviewDocument writes the confirmed
  * type back).
+ *
  * v0.53.0 REWRITE (test 3, Dec 1 2026): two verified failures —
  * (a) a staffer's second reply in the same thread was silently
  * skipped when it came from an address that isn't the roster
@@ -922,7 +946,6 @@ function createOnboardingTrigger() {
  * At, rows pruned past 60 days). The search no longer excludes
  * labeled threads; the label is still applied at the end for
  * tidiness but never gates anything. */
-
 function guessDocType_(fileName) {
   var fn = String(fileName || "").toLowerCase();
   if (fn.indexOf("w-9") >= 0 || fn.indexOf("w9") >= 0) return "W-9";
@@ -933,7 +956,6 @@ function guessDocType_(fileName) {
   if (fn.indexOf("photo") >= 0 || fn.indexOf("id") >= 0) return "Photo ID";
   return "Other";
 }
-
 /* Fallback for the intake (v0.51.0): a packet recipient with NO
  * Staff Logins row — possible for Tower sends made before the
  * one-button rebuild, which recorded the packet without adding the
@@ -954,8 +976,8 @@ function packetRecordFor_(email) {
 
 /* Pull the bare email address out of a From/To header value. */
 function gmailAddr_(header) {
-  var m = String(header || "").match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/);
-  return m ? m[0].toLowerCase() : "";
+var m = String(header || "").match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/);
+return m ? m[0].toLowerCase() : "";
 }
 
 /* "Intake Seen" tab in Master Hours (v0.53.0): the email-reply
@@ -965,13 +987,13 @@ function gmailAddr_(header) {
  * same thread files its new documents without re-filing the
  * first reply's. */
 function intakeSeenSheet_() {
-  var ss = SpreadsheetApp.openById(SHEET_ID);
-  var sh = ss.getSheetByName("Intake Seen");
-  if (!sh) {
-    sh = ss.insertSheet("Intake Seen");
-    sh.getRange(1, 1, 1, 2).setValues([["Message ID", "Filed At"]]);
-  }
-  return sh;
+var ss = SpreadsheetApp.openById(SHEET_ID);
+var sh = ss.getSheetByName("Intake Seen");
+if (!sh) {
+sh = ss.insertSheet("Intake Seen");
+sh.getRange(1, 1, 1, 2).setValues([["Message ID", "Filed At"]]);
+}
+return sh;
 }
 
 function checkDocumentReplies_() {
@@ -986,66 +1008,66 @@ function checkDocumentReplies_() {
   // sender is always the owner's own address, so it is a constant.
   var owner = OWNER_EMAIL_;
 
-  // Load the dedupe ledger; prune rows older than 60 days (the
-  // search window) while we're here.
-  var seenSh = intakeSeenSheet_();
-  var seenVals = seenSh.getDataRange().getValues();
-  var seen = {};
-  var keepRows = [];
-  var cutoff = new Date().getTime() - 60 * 24 * 60 * 60 * 1000;
-  for (var s = 1; s < seenVals.length; s++) {
-    var seenId = String(seenVals[s][0] || "");
-    if (!seenId) continue;
-    var filedAt = seenVals[s][1] instanceof Date ? seenVals[s][1].getTime() : new Date(seenVals[s][1]).getTime();
-    if (filedAt && filedAt < cutoff) continue; // stale — pruned
-    seen[seenId] = true;
-    keepRows.push([seenId, seenVals[s][1]]);
-  }
-  if (keepRows.length !== seenVals.length - 1) {
-    seenSh.clearContents();
-    seenSh.getRange(1, 1, 1, 2).setValues([["Message ID", "Filed At"]]);
-    if (keepRows.length) seenSh.getRange(2, 1, keepRows.length, 2).setValues(keepRows);
-  }
+// Load the dedupe ledger; prune rows older than 60 days (the
+// search window) while we're here.
+var seenSh = intakeSeenSheet_();
+var seenVals = seenSh.getDataRange().getValues();
+var seen = {};
+var keepRows = [];
+var cutoff = new Date().getTime() - 60 * 24 * 60 * 60 * 1000;
+for (var s = 1; s < seenVals.length; s++) {
+var seenId = String(seenVals[s][0] || "");
+if (!seenId) continue;
+var filedAt = seenVals[s][1] instanceof Date ? seenVals[s][1].getTime() : new Date(seenVals[s][1]).getTime();
+if (filedAt && filedAt < cutoff) continue; // stale — pruned
+seen[seenId] = true;
+keepRows.push([seenId, seenVals[s][1]]);
+}
+if (keepRows.length !== seenVals.length - 1) {
+seenSh.clearContents();
+seenSh.getRange(1, 1, 1, 2).setValues([["Message ID", "Filed At"]]);
+if (keepRows.length) seenSh.getRange(2, 1, keepRows.length, 2).setValues(keepRows);
+}
 
-  // No -label: exclusion: the ledger, not the label, dedupes.
-  var threads = GmailApp.search('subject:"Welcome to Travel Event Staffing" has:attachment newer_than:60d', 0, 20);
+// No -label: exclusion: the ledger, not the label, dedupes.
+var threads = GmailApp.search('subject:"Welcome to Travel Event Staffing" has:attachment newer_than:60d', 0, 20);
   for (var t = 0; t < threads.length; t++) {
     var thread = threads[t];
     var messages = thread.getMessages();
+    
+// Identify the staffer ONCE for the whole thread: (1) any
+// message whose sender is on the roster / a Packets row, or
+// (2) the thread-starter packet message's recipient (To).
+// A reply from a personal address still files, because the
+// packet itself names who the thread belongs to.
+var rec = null, recEmail = "";
+for (var i = 0; i < messages.length && !rec; i++) {
+var snd = gmailAddr_(messages[i].getFrom());
+if (!snd) continue;
+var rSnd = staffRecordFor_(snd);
+if (!rSnd) rSnd = packetRecordFor_(snd); // packet sent, but no Staff Logins row (pre-v0.51.0)
+if (rSnd) { rec = rSnd; recEmail = snd; }
+}
+for (var j = 0; j < messages.length && !rec; j++) {
+if (gmailAddr_(messages[j].getFrom()) !== owner) continue; // packet sends come from the account owner
+var to = gmailAddr_(messages[j].getTo());
+if (!to) continue;
+var rTo = staffRecordFor_(to);
+if (!rTo) rTo = packetRecordFor_(to);
+if (rTo) { rec = rTo; recEmail = to; }
+}
+if (!rec) continue; // no staffer identified — leave the thread untouched
 
-    // Identify the staffer ONCE for the whole thread: (1) any
-    // message whose sender is on the roster / a Packets row, or
-    // (2) the thread-starter packet message's recipient (To).
-    // A reply from a personal address still files, because the
-    // packet itself names who the thread belongs to.
-    var rec = null, recEmail = "";
-    for (var i = 0; i < messages.length && !rec; i++) {
-      var snd = gmailAddr_(messages[i].getFrom());
-      if (!snd) continue;
-      var rSnd = staffRecordFor_(snd);
-      if (!rSnd) rSnd = packetRecordFor_(snd); // packet sent, but no Staff Logins row (pre-v0.51.0)
-      if (rSnd) { rec = rSnd; recEmail = snd; }
-    }
-    for (var j = 0; j < messages.length && !rec; j++) {
-      if (gmailAddr_(messages[j].getFrom()) !== owner) continue; // packet sends come from the account owner
-      var to = gmailAddr_(messages[j].getTo());
-      if (!to) continue;
-      var rTo = staffRecordFor_(to);
-      if (!rTo) rTo = packetRecordFor_(to);
-      if (rTo) { rec = rTo; recEmail = to; }
-    }
-    if (!rec) continue; // no staffer identified — leave the thread untouched
-
-    var filedInThread = false;
-    var filedTypes = [];
+var filedInThread = false;
+var filedTypes = [];
     for (var m = 0; m < messages.length; m++) {
       var msg = messages[m];
-      var msgId = msg.getId();
-      if (seen[msgId]) continue; // already filed — never twice
-      // Skip the thread-starter packet sends: an owner-sent
-      // message whose subject is not a reply carries the BLANK
-      // masters, not a staffer's documents.
-      if (gmailAddr_(msg.getFrom()) === owner && String(msg.getSubject() || "").indexOf("Re:") !== 0) continue;
+var msgId = msg.getId();
+if (seen[msgId]) continue; // already filed — never twice
+// Skip the thread-starter packet sends: an owner-sent
+// message whose subject is not a reply carries the BLANK
+// masters, not a staffer's documents.
+if (gmailAddr_(msg.getFrom()) === owner && String(msg.getSubject() || "").indexOf("Re:") !== 0) continue;
       var atts = msg.getAttachments();
       var filedHere = 0;
       for (var a = 0; a < atts.length; a++) {
@@ -1062,7 +1084,7 @@ function checkDocumentReplies_() {
         if (cType.indexOf("image/") === 0 && att.getSize() < 10240 && dType === "Other") continue;
         var ext = lower.slice(lower.lastIndexOf(".") + 1);
         var docName = fmtDate_(new Date()) + "_" + rec.last + "-" + rec.first + "_" +
-          dType.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, "-") + "." + ext;
+          dType.replace(/[\/:*?"<>|]/g, "").replace(/\s+/g, "-") + "." + ext;
         var blob = att.copyBlob();
         blob.setName(docName);
         var filed = staffDocsPendingFolder_(rec.last, rec.first).createFile(blob);
@@ -1072,11 +1094,11 @@ function checkDocumentReplies_() {
         filedHere++;
       }
       if (filedHere) {
-        seenSh.appendRow([msgId, new Date()]);
-        seen[msgId] = true;
-        msg.markRead();
-        filedInThread = true;
-      }
+seenSh.appendRow([msgId, new Date()]);
+seen[msgId] = true;
+msg.markRead();
+filedInThread = true;
+}
     }
     if (filedInThread) thread.addLabel(label); // tidiness only — never a gate
     // "Documents received" acknowledgment (Bismark, Dec 1 2026):
@@ -1086,11 +1108,11 @@ function checkDocumentReplies_() {
     if (filedInThread && filedTypes.length && recEmail) {
       try {
         var ackList = filedTypes.map(function (x) { return "• " + x; }).join("\n");
-        MailApp.sendEmail({ to: recEmail, subject: "Documents received — Travel Event Staffing",
-          body: "Hi " + (rec.first || "there") + ",\n\n" +
-          "Thank you — we've received your documents:\n\n" + ackList + "\n\n" +
-          "We'll review them shortly. If anything needs another look, we'll post a note in your staff portal — no need to reply to this email.\n\n" +
-          "— Travel Event Staffing", name: "Travel Event Staffing" });
+        tesMutedMail_({ to: recEmail, subject: "Documents received — Travel Event Staffing", body:
+        "Hi " + (rec.first || "there") + ",\n\n" +
+        "Thank you — we've received your documents:\n\n" + ackList + "\n\n" +
+        "We'll review them shortly. If anything needs another look, we'll post a note in your staff portal — no need to reply to this email.\n\n" +
+        "— Travel Event Staffing", name: "Travel Event Staffing" });
       } catch (e) { Logger.log("doc ack email: " + (e && e.message || e)); }
     }
   }
@@ -1099,20 +1121,20 @@ function checkDocumentReplies_() {
 
 /* Run ONCE from the Apps Script editor to put the document intake
  * on its own 1-minute timer (v0.55.0, Bismark Dec 1 2026: the
- * 5-minute ride was too slow — documents should reach the Tower
- * in well under a minute from the staffer's email). The 5-minute
- * onboarding ride keeps its own intake call as a backstop; the
- * Intake Seen ledger makes double-runs harmless. */
-function runIntakeNow_() {
+ *  * 5-minute ride was too slow — documents should reach the Tower
+ *  * in well under a minute from the staffer's email). The 5-minute
+ *  * onboarding ride keeps its own intake call as a backstop; the
+ *  * Intake Seen ledger makes double-runs harmless. */
+ function runIntakeNow_() {
   try { checkDocumentReplies_(); } catch (e) { Logger.log("checkDocumentReplies_: " + (e && e.message || e)); }
-}
-function createIntakeTrigger() {
+ }
+ function createIntakeTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === "runIntakeNow_") ScriptApp.deleteTrigger(t);
-  });
+  })
   ScriptApp.newTrigger("runIntakeNow_").timeBased().everyMinutes(1).create();
-}
-
+ }
+ 
 /* ---------- Money trackers: Vendor Pay + Invoices Due ----------
  * Two tabs in Master Hours, created on first use. Vendor Pay = what
  * we owe outside vendors. Invoices Due = what clients owe us, seeded
@@ -1249,22 +1271,20 @@ function readCoordRows_() {
   }
   return rows;
 }
-
 function readCoordination_() {
   return { rows: readCoordRows_().map(function (r) {
     return { event: r.event, when: r.when, name: r.name, flight: r.flight,
       driver: r.driver, greeter: r.greeter, status: r.status };
   }) };
 }
-
 function coordHeaders_(sh) {
   // Cols G/H carry the flow's bookkeeping; headers are set on first
   // write, the same way coordScrub_ has always set "Status".
   if (String(sh.getRange(1, 7).getValue() || "") !== "Status") sh.getRange(1, 7).setValue("Status");
   if (String(sh.getRange(1, 8).getValue() || "") !== "Notified") sh.getRange(1, 8).setValue("Notified");
 }
-
 var TRIP_TERMINAL = ["pob", "no-show", "cancelled", "declined"];
+
 function boardView_() {
   // The live Coordination page's data: trips still in play. A row
   // leaves this view when it reaches a terminal status (POB /
@@ -1299,7 +1319,6 @@ function coordScrub_(event, name, pobTime) {
   }
   return { error: "no unmatched coordination row for " + name };
 }
-
 /* ---------- Client POB text — outbox + Twilio sender (V24) ----------
  * The client has NO page and gets NO email (Bismark, Dec 1 2026) —
  * on POB they get a TEXT message. Every confirmed POB appends ONE
@@ -1323,24 +1342,19 @@ function clientContactsSheet_() {
   }
   return sh;
 }
-
 function clientTextsSheet_() {
   var ss = SpreadsheetApp.openById(COORD_SHEET_ID);
   var sh = ss.getSheetByName("Client Texts");
   if (!sh) {
     sh = ss.insertSheet("Client Texts");
     sh.getRange(1, 1, 1, 8).setValues([["Timestamp", "Event", "Passenger", "Flight", "POB Time", "Client Phone", "Status", "Driver"]]);
-  }
   // Tabs created before V24 have no Driver header in col H — set it
   // when missing (existing rows simply have no driver value).
   if (!String(sh.getRange(1, 8).getValue() || "").trim()) sh.getRange(1, 8).setValue("Driver");
+  }
   return sh;
 }
-
 function botFlight_(body) {
-  // Flight watcher F1 (Dec 2, 2026). The watcher names a Coordination
-  // row by number; before anything is written, the row must still hold
-  // the flight + greeter the watcher saw (rows move during the day).
   var sh = coordSheet_();
   var row = parseInt(body.row, 10);
   if (!row || row < 2) return { error: "bad row" };
@@ -1352,9 +1366,6 @@ function botFlight_(body) {
   if (!greeter || greeter.toLowerCase() !== String(body.greeter || "").trim().toLowerCase())
     return { error: "row greeter mismatch" };
   var out = { ok: true, row: row };
-  // Status stamp: the bot may set "Landed" only into an empty cell or
-  // over its own earlier stamp — never over a human status (Arrived,
-  // With client, POB, No-show, Cancelled all win).
   if (body.status) {
     var cur = String(vals[6] || "").trim();
     if (body.status === "Landed" && (cur === "" || cur === "Landed")) {
@@ -1365,21 +1376,16 @@ function botFlight_(body) {
       out.currentStatus = cur;
     }
   }
-  // Greeter email — the watcher's alert leg until F3 sharpens delivery
-  // to push-only for app-ready staff.
   if (body.greeterSubject && body.greeterBody) {
     var em = staffEmailByName_(greeter);
     if (em) {
-      MailApp.sendEmail({ to: em, subject: String(body.greeterSubject).slice(0, 200), body: String(body.greeterBody).slice(0, 4000), name: "Travel Event Staffing" });
+      tesMutedMail_({ to: em, subject: String(body.greeterSubject).slice(0, 200), body: String(body.greeterBody).slice(0, 4000), name: "Travel Event Staffing" });
       out.greeterMailed = true;
     } else {
       out.greeterMailed = false;
     }
   }
   if (body.bossSms) { sendBossSms_(String(body.bossSms)); out.bossSms = true; }
-  // Flight Log tab (in the Coordination spreadsheet): every watcher
-  // action, plus every HELD client message — client flight texts are
-  // generated but never sent until the Twilio campaign scope is sorted.
   try {
     var ss = sh.getParent();
     var log = ss.getSheetByName("Flight Log");
@@ -1391,7 +1397,6 @@ function botFlight_(body) {
 }
 
 function staffEmailByName_(fullName) {
-  // Coordination carries "First Last"; Staff Logins carries Last | First.
   var parts = String(fullName || "").trim().toLowerCase().split(/\s+/);
   if (parts.length < 2) return "";
   var first = parts[0], last = parts.slice(1).join(" ");
@@ -1423,11 +1428,10 @@ function queueClientText_(event, passenger, flight, pobTime, driver) {
     return "no-contact";
   }
 }
-
 /* ---------- Twilio sender (V24, Dec 1 2026) ----------
  * Drains the "Client Texts" outbox: every row still "Pending"
  * WITH a client phone is texted once via Twilio's Messages API
- * (Messaging Service MG333cf2e0…, the approved LOW_VOLUME
+ * (Messaging Service MG333cf2e0…, the approved LOW VOLUME
  * campaign), from the number on that service. The Messaging
  * Service SID below is a public identifier; the Account SID and
  * the Auth Token live ONLY in Script Properties
@@ -1456,7 +1460,6 @@ function normalizePhoneE164_(raw) {
   if (d.length === 11 && d.charAt(0) === "1") return "+" + d;
   return "";
 }
-
 
 /* Boss SMS (V30 — Bismark's T6 requirement): texts Bismark's mobile
  * directly via Twilio, so offer acceptances and staff emergency alerts
@@ -1644,7 +1647,6 @@ function addToShiftExpenses_(tab, shiftId, amount) {
  * timezone labels: times ride on the shift's own zone (col S) as
  * an ICS TZID, so the staffer's calendar renders the job's local
  * time. Shifts with TBD/blank times become all-day events. */
-
 function genCalToken_() {
   // 24 chars from the same unambiguous alphabet as the temp
   // passwords (no 0/O/1/l/I lookalikes) — long enough to be
@@ -1701,8 +1703,6 @@ function staffByCalToken_(k) {
 
 function parseTimeMins_(str) {
   // "8:30 AM" -> minutes since midnight (null when unparseable).
-  // Minutes are optional — "10am" / "3 PM" parse too (BUG-014: job
-  // offers carry the boss's raw text, and "10am" was computing 0 hrs).
   var m = String(str || "").trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([AP]M)?$/i);
   if (!m) return null;
   var h = Number(m[1]) % 12;
@@ -1729,7 +1729,9 @@ function icsFold_(line) {
 }
 
 function icsP2_(n) { return (n < 10 ? "0" : "") + n; }
+
 function icsDateStr_(y, mo, d) { return y + icsP2_(mo) + icsP2_(d); } // mo is 1-based
+
 function icsTimeStr_(mins) { return icsP2_(Math.floor(mins / 60)) + icsP2_(mins % 60) + "00"; }
 
 function buildIcs_(who, shifts) {
@@ -1786,11 +1788,11 @@ function calFeed_(k) {
       return d >= loB && d <= hiB;
     });
     allB.sort(function (a, b) { return new Date(a.year, MONTHS.indexOf(a.month), a.day) - new Date(b.year, MONTHS.indexOf(b.month), b.day); });
-    return ContentService.createTextOutput(buildIcs_({ first: "All", last: "Staff", boss: true }, allB)).setMimeType(ContentService.MimeType.ICAL);
+    return ContentService.createTextOutput(buildIcs_({ first: "All", last: "Staff", boss: true }, allB)).setMimeType(ContentService.MimeType.TEXT);
   }
   var who = staffByCalToken_(k);
   if (!who) {
-    return ContentService.createTextOutput("Calendar feed not found.").setMimeType(ContentService.MimeType.TEXT);
+    return ContentService.createTextOutput("Calendar feed not found.").setMimeType(ContentService.MimeType.ICAL);
   }
   var mine = readShiftsCached_("2026").filter(function (s) {
     return s.last.toLowerCase() === who.last.toLowerCase() && s.first.toLowerCase() === who.first.toLowerCase();
@@ -1813,6 +1815,10 @@ function calFeed_(k) {
 function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
+    // Xero OAuth callback (Xero sync module): Xero redirects the
+    // browser here after Bismark allows access. One-time state
+    // nonce checked inside; returns a plain confirmation page.
+    if (p.code && p.state) return xeroAuthCallback_(p);
     // PUBLIC: the live Coordination page (tower/board.html) polls this
     // with no login — it returns ONLY the unstamped trips (passenger
     // names already shared with the client for the event), nothing else.
@@ -1856,21 +1862,12 @@ function doGet(e) {
       return json_(mineDocs.slice(0, 50));
     }
     if (p.action === "mydocfile") {
-      // V48 (Dec 6 2026 — Bismark: "how can we let staff see their
-      // onboarding docs also"): the actual FILE behind one My
-      // Documents row, served BY the endpoint. The Drive files live
-      // in TESSA FILES, which is owner-only on purpose (a W-9 holds
-      // an SSN — the files must never be link-shared or viewer-added
-      // in Drive), so the portal's old Drive "View" link dead-ended
-      // at a Google access request for every staffer. Here the
-      // caller is already token-verified (above) and the row must be
-      // THEIR OWN — the log row's email must equal the caller's —
-      // so a staffer can only ever pull their own paperwork (their
-      // onboarding docs AND their 1099s, which share this log).
-      // Rejected rows carry no file (deleted at rejection, V28).
-      // Returns base64; the portal rebuilds a Blob and opens it, so
-      // the document also opens inside the app with no Drive sign-in
-      // and no ad banner over it (the portal's docview rule).
+      // V48 (Dec 6 2026): the actual FILE behind one My Documents row,
+      // served BY the endpoint. Drive files live in owner-only TESSA
+      // FILES (a W-9 holds an SSN - never link-shared), so the old
+      // Drive View link dead-ended at an access request. The caller is
+      // token-verified and the row must be THEIR OWN (log email equals
+      // caller email). Covers onboarding docs AND 1099s (same log).
       var dfRow = Number(p.row);
       if (!dfRow || dfRow < 2) return json_({ error: "bad-row" });
       var dfDoc = null;
@@ -1879,64 +1876,61 @@ function doGet(e) {
       if (dfDoc.email.toLowerCase() !== email) return json_({ error: "not-yours" });
       if (!dfDoc.fileId) return json_({ error: "no-file" });
       var dfFile = DriveApp.getFileById(dfDoc.fileId);
-      var dfBlob = dfFile.getBlob();
-      if (dfBlob.getBytes().length > 10000000) return json_({ error: "too-large" });
-      return json_({ ok: true, fileName: dfFile.getName(), mime: dfBlob.getContentType() || "application/octet-stream",
-        data: Utilities.base64Encode(dfBlob.getBytes()) });
+    var dfBlob = dfFile.getBlob();
+    if (dfBlob.getBytes().length > 100000000) return json_({ error: "too-large" });
+    return json_({ ok: true, fileName: dfFile.getName(), mime: dfBlob.getContentType() || "application/octet-stream",
+    data: Utilities.base64Encode(dfBlob.getBytes()) });
+  
     }
     if (p.action === "packetform") {
-      // V48: a BLANK packet master (W-9, Direct Deposit, Liability
-      // Waiver, Code of Conduct) served the same way as mydocfile.
-      // The portal's Blank forms links pointed straight at Drive,
-      // where the masters sit in owner-only TESSA FILES — staff hit
-      // the same access wall. Any signed-in staffer may pull a blank
-      // form (they carry no one's data); the item must be one of the
-      // four masters, nothing else is reachable through this door.
+      // V48: a BLANK packet master served the same way (the masters
+      // sit in owner-only Drive too). Item must be one of the four
+      // PACKET_MASTERS; nothing else is reachable through this door.
       var pfMaster = null;
       PACKET_MASTERS.forEach(function (mm) { if (mm.item === String(p.item || "")) pfMaster = mm; });
       if (!pfMaster) return json_({ error: "unknown-form" });
       var pfFile = DriveApp.getFileById(pfMaster.id);
-      var pfBlob = pfFile.getBlob();
-      return json_({ ok: true, fileName: pfFile.getName(), mime: pfBlob.getContentType() || "application/octet-stream",
-        data: Utilities.base64Encode(pfBlob.getBytes()) });
+    var pfBlob = pfFile.getBlob();
+    return json_({ ok: true, fileName: pfFile.getName(), mime: pfBlob.getContentType() || "application/octet-stream",
+    data: Utilities.base64Encode(pfBlob.getBytes()) });
     }
-    if (p.action === "mytrips") {
-      // Trip cards (V22): the Coordination rows assigned to the
-      // caller — Greeter (col F) or Driver (col E) exactly matching
-      // their Staff Logins name ("First Last", case-insensitive).
-      // Terminal rows come back too; the portal renders the state.
-      var recT = staffRecordFor_(email);
-      var bossT = isAdmin_(email);
-      if (!recT && !bossT) return json_([]);
-      if (recT && !bossT && String(recT.status).toLowerCase() !== "approved") return json_([]);
-      var myNameT = recT ? (recT.first + " " + recT.last).trim().toLowerCase() : "";
-      var tripsT = [];
-      readCoordRows_().forEach(function (r) {
-        var roleT = "";
-        if (myNameT && r.greeter.trim().toLowerCase() === myNameT) roleT = "greeter";
-        else if (myNameT && r.driver.trim().toLowerCase() === myNameT) roleT = "driver";
-        else if (bossT && !myNameT) roleT = r.greeter ? "greeter" : "driver"; // admin with no staff row sees all
-        if (!roleT) return;
-        tripsT.push({ row: r.row, event: r.event, datetime: r.when, passenger: r.name,
-          flight: r.flight, driver: r.driver, greeter: r.greeter, status: r.status, role: roleT });
-      });
-      return json_(tripsT);
-    }
+      if (p.action === "mytrips") {
+    // Trip cards (V22): the Coordination rows assigned to the
+    // caller — Greeter (col F) or Driver (col E) exactly matching
+    // their Staff Logins name ("First Last", case-insensitive).
+    // Terminal rows come back too; the portal renders the state.
+    var recT = staffRecordFor_(email);
+    var bossT = isAdmin_(email);
+    if (!recT && !bossT) return json_([]);
+    if (recT && !bossT && String(recT.status).toLowerCase() !== "approved") return json_([]);
+    var myNameT = recT ? (recT.first + " " + recT.last).trim().toLowerCase() : "";
+    var tripsT = [];
+    readCoordRows_().forEach(function (r) {
+      var roleT = "";
+      if (myNameT && r.greeter.trim().toLowerCase() === myNameT) roleT = "greeter";
+      else if (myNameT && r.driver.trim().toLowerCase() === myNameT) roleT = "driver";
+      else if (bossT && !myNameT) roleT = r.greeter ? "greeter" : "driver"; // admin with no staff row sees all
+      if (!roleT) return;
+      tripsT.push({ row: r.row, event: r.event, datetime: r.when, passenger: r.name,
+        flight: r.flight, driver: r.driver, greeter: r.greeter, status: r.status, role: roleT });
+    });
+    return json_(tripsT);
+  }
     if (p.action === "mycal") {
       // Personal calendar feed (V25): the caller's subscribe link.
       // Approved staff only (the same gate as myshifts); the token
       // is generated + stored in Staff Logins col K on first ask.
       if (ADMIN_EMAILS.indexOf(email) >= 0) {
-        // V28: the boss feed — Bismark's own subscribe link carries a
-        // Settings-held token and returns EVERY staffer's shifts, so
-        // a job a staffer accepts lands on his calendar too.
-        var bTok = readSetting_("bossCalToken");
-        if (!bTok) {
-          bTok = "boss-" + Utilities.getUuid().replace(/-/g, "").slice(0, 24);
-          writeSetting_("bossCalToken", bTok);
-        }
-        return json_({ ok: true, boss: true, feedUrl: ScriptApp.getService().getUrl() + "?action=calfeed&k=" + encodeURIComponent(bTok) });
-      }
+    // V28: the boss feed — Bismark's own subscribe link carries a
+    // Settings-held token and returns EVERY staffer's shifts, so
+    // a job a staffer accepts lands on his calendar too.
+    var bTok = readSetting_("bossCalToken");
+    if (!bTok) {
+      bTok = "boss-" + Utilities.getUuid().replace(/-/g, "").slice(0, 24);
+      writeSetting_("bossCalToken", bTok);
+    }
+    return json_({ ok: true, boss: true, feedUrl: ScriptApp.getService().getUrl() + "?action=calfeed&k=" + encodeURIComponent(bTok) });
+  }
       var recCal = staffRecordFor_(email);
       if (!recCal) return json_({ ok: false, linked: false });
       if (String(recCal.status).toLowerCase() !== "approved") return json_({ ok: false, linked: true, approved: false });
@@ -1944,7 +1938,18 @@ function doGet(e) {
       if (!calTok) return json_({ ok: false, linked: false });
       return json_({ ok: true, feedUrl: ScriptApp.getService().getUrl() + "?action=calfeed&k=" + encodeURIComponent(calTok.token) });
     }
+    if (p.action === "mybio") {
+      var myBio = bioFor_(email);
+      if (!myBio) return json_({ ok: true, profile: null });
+      return json_({ ok: true, profile: myBio });
+    }
+    if (p.action === "biophoto") return json_(bioPhotoData_(email, p.fileId));
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
+    if (p.action === "bios") return json_(readBios_());
+    if (p.action === "bioCard") {
+      var cardB = bioFor_(String(p.email || ""));
+      return json_(cardB ? { ok: true, profile: cardB } : { error: "not-found" });
+    }
     if (p.action === "pendingExpenses") {
       return json_(readExpenseLog_().filter(function (x) { return x.status === "Pending"; }));
     }
@@ -1952,12 +1957,12 @@ function doGet(e) {
       return json_(readClockLog_().filter(function (x) { return x.status === "Pending"; }));
     }
     if (p.action === "openClocks") {
-      // V46: sessions still Open (clocked in, not yet out) — the
-      // Tower's "Clocked in right now" list. Admin-gated like
-      // pendingClocks (same section of doGet).
-      return json_(readClockLog_().filter(function (x) { return x.status === "Open"; }));
-    }
-    if (p.action === "staffView") {
+// V46: sessions still Open (clocked in, not yet out) — the
+// Tower's "Clocked in right now" list. Admin-gated like
+// pendingClocks (same section of doGet).
+return json_(readClockLog_().filter(function (x) { return x.status === "Open"; }));
+}
+if (p.action === "staffView") {
       // Admin back door: exactly what a staffer's portal page shows them —
       // their shifts (with owed flags) and their expense submissions.
       var vLast = String(p.last || "").toLowerCase(), vFirst = String(p.first || "").toLowerCase();
@@ -1977,40 +1982,50 @@ function doGet(e) {
     if (p.action === "staffDocuments") {
       var allDocs = readDocLog_();
       allDocs.reverse();
-      return json_(allDocs.slice(0, 200));
+      // Bismark (Dec 7 2026): the Tower Approved list shows at most
+      // the 5 most recent non-pending documents. Capped HERE, in the
+      // data, so the list is short even from a cached copy of the
+      // Tower page. Pending rows always pass through in full; the
+      // full history stays in the Staff Documents log.
+      var pendDocs = allDocs.filter(function (d) { return d.status === "Pending"; });
+      var doneDocs = allDocs.filter(function (d) { return d.status !== "Pending"; }).slice(0, 5);
+      return json_(pendDocs.concat(doneDocs).slice(0, 200));
     }
     if (p.action === "vendorPay") return json_(readVendors_());
     if (p.action === "invoicesDue") return json_(readInvoicesDue_());
     if (p.action === "packets") return json_(readPackets_());
     if (p.action === "coordination") return json_(readCoordination_());
-    if (p.action === "tripNotifyList") {
-      // Airport Pickups panel (V22): every Coordination row with a
-      // greeter, flagged whether that greeter's list already went
-      // out. "Notified" (col H) counts only while it names the
-      // CURRENT greeter — reassign the row and it needs sending
-      // again. Ensures the Status/Notified headers on first use.
-      coordHeaders_(coordSheet_());
-      return json_(readCoordRows_().filter(function (r) { return !!r.greeter.trim(); }).map(function (r) {
-        return { row: r.row, event: r.event, datetime: r.when, passenger: r.name, flight: r.flight,
-          driver: r.driver, greeter: r.greeter,
-          notified: r.notified.trim().toLowerCase().indexOf(r.greeter.trim().toLowerCase()) === 0 };
-      }));
-    }
+    
+      if (p.action === "tripNotifyList") {
+    // Airport Pickups panel (V22): every Coordination row with a
+    // greeter, flagged whether that greeter's list already went
+    // out. "Notified" (col H) counts only while it names the
+    // CURRENT greeter — reassign the row and it needs sending
+    // again. Ensures the Status/Notified headers on first use.
+    coordHeaders_(coordSheet_());
+    return json_(readCoordRows_().filter(function (r) { return !!r.greeter.trim(); }).map(function (r) {
+      return { row: r.row, event: r.event, datetime: r.when, passenger: r.name, flight: r.flight,
+        driver: r.driver, greeter: r.greeter,
+        notified: r.notified.trim().toLowerCase().indexOf(r.greeter.trim().toLowerCase()) === 0 };
+    }));
+  }
     if (p.action === "tripsBoard") {
       // F2 Trips board (Dec 2 2026): every Coordination row with
       // its live status, Flight Log timeline, landed time and
       // no-show-window flag — admin only (behind the gate above).
       return json_(tripsBoard_());
     }
-    if (p.action === "layout") {
+  if (p.action === "layout") {
       var savedOrder = [];
       try { savedOrder = JSON.parse(readSetting_("panelOrder") || "[]"); } catch (e) { savedOrder = []; }
       var savedSizes = {};
       try { savedSizes = JSON.parse(readSetting_("panelSizes") || "{}"); } catch (e) { savedSizes = {}; }
-      return json_({ order: savedOrder, sizes: savedSizes });
+      var savedPos = {};
+      try { savedPos = JSON.parse(readSetting_("panelPos") || "{}"); } catch (e) { savedPos = {}; }
+      return json_({ order: savedOrder, sizes: savedSizes, pos: savedPos });
     }
     if (p.action === "clients") {
-      var ssC = SpreadsheetApp.openById(SHEET_ID);
+        var ssC = SpreadsheetApp.openById(SHEET_ID);
       var shC = ssC.getSheetByName("Clients");
       var namesC = [];
       if (shC && shC.getLastRow() > 1) namesC = shC.getRange(2, 1, shC.getLastRow() - 1, 1).getValues().map(function (r) { return String(r[0] || "").trim(); }).filter(function (x) { return !!x; });
@@ -2022,12 +2037,12 @@ function doGet(e) {
       var outL = [];
       if (shL) {
         // Column L "Core" (v0.49.0): Bismark flags his core staff
-        // "Yes" here; job offers go to them first when an offer is
-        // core-first. Header set only when empty, same pattern as
-        // the col K Calendar Token header. Nobody is flagged by
-        // code — Bismark fills the column himself.
-        if (!shL.getRange(1, 12).getValue()) shL.getRange(1, 12).setValue("Core");
-        var vL = shL.getDataRange().getValues();
+    // "Yes" here; job offers go to them first when an offer is
+    // core-first. Header set only when empty, same pattern as
+    // the col K Calendar Token header. Nobody is flagged by
+    // code — Bismark fills the column himself.
+    if (!shL.getRange(1, 12).getValue()) shL.getRange(1, 12).setValue("Core");
+    var vL = shL.getDataRange().getValues();
         for (var j = 1; j < vL.length; j++) {
           if (!vL[j][0] && !vL[j][1] && !vL[j][2]) continue;
           outL.push({ email: String(vL[j][0] || ""), last: String(vL[j][1] || ""), first: String(vL[j][2] || ""), role: String(vL[j][3] || "staff"), status: String(vL[j][4] || ""), mustReset: String(vL[j][5] || ""), zone: String(vL[j][7] || ""), core: String(vL[j][11] || "").trim().toLowerCase() === "yes" });
@@ -2130,7 +2145,7 @@ function careerApply_(body) {
     "",
     "Submitted: " + Utilities.formatDate(new Date(), sheetTz_(), "MMM d, yyyy 'at' h:mm a z")
   ];
-  MailApp.sendEmail(ADMIN_EMAILS[0],
+  tesMutedMail_(ADMIN_EMAILS[0],
     "New Careers application — " + fullName + " (" + (position || "no position picked") + ")",
     lines.join("\n"),
     { attachments: attachments, name: "Travel Event Staffing" });
@@ -2163,7 +2178,7 @@ function contactSubmit_(body) {
     "",
     "Submitted: " + Utilities.formatDate(new Date(), sheetTz_(), "MMM d, yyyy 'at' h:mm a z")
   ];
-  MailApp.sendEmail(ADMIN_EMAILS[0],
+  tesMutedMail_(ADMIN_EMAILS[0],
     "New inquiry from the website — " + clientName,
     lines.join("\n"),
     { name: "Travel Event Staffing" });
@@ -2222,36 +2237,36 @@ function doPost(e) {
       var subj = String(body.subject || "(no subject)").slice(0, 200);
       var text = String(body.body || "");
       if (!text) return json_({ error: "empty body" });
-      MailApp.sendEmail({ to: tos.join(","), subject: subj, body: text, name: "Travel Event Staffing" });
+      tesMutedMail_({ to: tos.join(","), subject: subj, body: text, name: "Travel Event Staffing" });
       return json_({ sent: tos.length, to: tos });
     }
     if (body.action === "staffAlert") {
-      // Staff emergency alert (v0.46.0): the portal's red "Emergency —
-      // can't make my shift" button. Any APPROVED staffer may call it
-      // (same gate as the time clock); the caller's name comes from
-      // their Staff Logins record, never from the request body, and
-      // the recipient is FIXED — Bismark's inbox — never taken from
-      // the request. The message also lives in the staffer's office
-      // DM thread (the portal posts it there itself); this action is
-      // only the immediate email leg. Text is capped at 1000 chars.
-      var recS = staffRecordFor_(email);
-      var isBossS = ADMIN_EMAILS.indexOf(email) >= 0;
-      if (!isBossS && (!recS || String(recS.status).toLowerCase() !== "approved")) {
-        return json_({ error: "unauthorized", detail: "account not approved" });
-      }
-      var sText = String(body.text || "").slice(0, 1000).trim();
-      if (!sText) return json_({ error: "empty text" });
-      var sName = recS ? ((recS.first + " " + recS.last).trim() || email) : email;
-      var sWhen = Utilities.formatDate(new Date(), sheetTz_(), "MMM d, yyyy 'at' h:mm a z");
-      MailApp.sendEmail(ADMIN_EMAILS[0],
-        "🚨 Staff emergency — " + sName,
-        sName + " (" + email + ") sent an emergency alert from the staff portal:\n\n" +
-        sText + "\n\nSent: " + sWhen +
-        "\n\nThe full thread is in the Command Tower → Event Chats → Office Messages.");
-      sendBossSms_("🚨 Staff emergency — " + sName + ": " + sText);
-      return json_({ ok: true });
+    // Staff emergency alert (v0.46.0): the portal's red "Emergency —
+    // can't make my shift" button. Any APPROVED staffer may call it
+    // (same gate as the time clock); the caller's name comes from
+    // their Staff Logins record, never from the request body, and
+    // the recipient is FIXED — Bismark's inbox — never taken from
+    // the request. The message also lives in the staffer's office
+    // DM thread (the portal posts it there itself); this action is
+    // only the immediate email leg. Text is capped at 1000 chars.
+    var recS = staffRecordFor_(email);
+    var isBossS = ADMIN_EMAILS.indexOf(email) >= 0;
+    if (!isBossS && (!recS || String(recS.status).toLowerCase() !== "approved")) {
+      return json_({ error: "unauthorized", detail: "account not approved" });
     }
-    if (body.action === "submitExpense") {
+    var sText = String(body.text || "").slice(0, 1000).trim();
+    if (!sText) return json_({ error: "empty text" });
+    var sName = recS ? ((recS.first + " " + recS.last).trim() || email) : email;
+    var sWhen = Utilities.formatDate(new Date(), sheetTz_(), "MMM d, yyyy 'at' h:mm a z");
+    tesMutedMail_(ADMIN_EMAILS[0],
+      "🚨 Staff emergency — " + sName,
+      sName + " (" + email + ") sent an emergency alert from the staff portal:\n\n" +
+      sText + "\n\nSent: " + sWhen +
+      "\n\nThe full thread is in the Command Tower → Event Chats → Office Messages.");
+      sendBossSms_("🚨 Staff emergency — " + sName + ": " + sText);
+    return json_({ ok: true });
+  }
+  if (body.action === "submitExpense") {
       // Staff submit against their OWN shifts only; name comes from the
       // Staff Logins record, never from the request body.
       var isBoss = ADMIN_EMAILS.indexOf(email) >= 0;
@@ -2294,6 +2309,183 @@ function doPost(e) {
       var expensesNow = null;
       if (EXPENSE_AUTO_POST) expensesNow = addToShiftExpenses_(eTab, String(body.shiftId || ""), amount);
       return json_({ ok: true, status: status, receipt: receiptUrl, expensesNow: expensesNow });
+    }
+    if (body.action === "addInvoice") {
+      // Boss-only (Dec 7 2026, Bismark): HE adds a staffer's invoice
+      // from the Tower. Filed with the expense-receipt folder rule —
+      // TESSA FILES > Staff Invoices > <Year> > <Month> > <YYYY-MM-DD> — and
+      // logged in Staff Documents as an Approved "Invoice" under the
+      // STAFFER's email, so the Xero mark-paid sync attaches it to
+      // that staffer's bill. No pending step: the boss uploaded it.
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+      var iLast = String(body.last || ""), iFirst = String(body.first || "");
+      if (!iLast || !iFirst) throw new Error("addInvoice needs the staffer's last and first name.");
+      var iRec = staffRecordByName_(iLast, iFirst);
+      if (!iRec) throw new Error("No approved staff record for " + iFirst + " " + iLast + ".");
+      if (!body.fileData) throw new Error("No file attached — nothing was saved.");
+      var iDate = String(body.date || fmtDate_(new Date()));
+      var iExt = "bin"; var iFn = String(body.fileName || ""); var iDot = iFn.lastIndexOf(".");
+      if (iDot > 0) iExt = iFn.slice(iDot + 1).toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
+      var invName = iDate + "_" + iRec.last + "-" + iRec.first + "_Invoice." + iExt;
+      var iBlob = Utilities.newBlob(Utilities.base64Decode(body.fileData), body.fileMime || "application/octet-stream", invName);
+      var iFile = invoicesFolder_(iDate).createFile(iBlob);
+      docLog_().appendRow([new Date(), iRec.email, iRec.last, iRec.first, "Invoice", invName, iFile.getUrl(), "Invoice for " + iDate, "Approved", iFile.getId()]);
+      SpreadsheetApp.flush();
+      return json_({ ok: true, url: iFile.getUrl(), fileName: invName });
+    }
+    if (body.action === "genStaffInvoice") {
+      // Boss-only (Dec 10 2026, Bismark): one-click staff invoice from
+      // APPROVED times x rate. Expenses are EXCLUDED entirely — they
+      // come out of his pocket and never appear on the invoice or in
+      // its total. Amounts are recomputed here from Master Hours; the
+      // request only names the staffer and which owed shifts to bundle
+      // (shiftId when the row has one, else date+event+job — the same
+      // owed/yellow rows markPaid acts on). Numbered in the staff
+      // series TES INV 001, 002, ... (Staff Invoice Log tab); the
+      // client INV sequence is separate and untouched. Generating the
+      // same staffer + shift set twice returns the existing invoice
+      // instead of minting a new number.
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+      var gLast = String(body.last || ""), gFirst = String(body.first || "");
+      if (!gLast || !gFirst) throw new Error("genStaffInvoice needs the staffer's last and first name.");
+      var gRec = staffRecordByName_(gLast, gFirst);
+      if (!gRec) throw new Error("No approved staff record for " + gFirst + " " + gLast + ".");
+      var gTab = body.tab || "2026";
+      // Dedupe first: the same staffer + shift set returns the invoice
+      // already generated — even if those shifts have since been paid.
+      var wantedPre = Array.isArray(body.shifts) ? body.shifts.slice(0, 100) : [];
+      if (wantedPre.length) {
+        var preKeys = wantedPre.map(function (d) {
+          d = d || {};
+          return d.shiftId ? String(d.shiftId)
+            : (String(d.date || "") + "|" + String(d.event || "") + "|" + String(d.job || "") + "|" + num_(d.hours));
+        }).sort().join(", ");
+        var preVals = staffInvoiceLog_().getDataRange().getValues();
+        for (var pi = 1; pi < preVals.length; pi++) {
+          if (String(preVals[pi][3] || "").toLowerCase() === gRec.email.toLowerCase()
+            && String(preVals[pi][4] || "") === preKeys) {
+            return json_({ ok: true, existing: true, number: String(preVals[pi][0] || ""),
+              amount: num_(preVals[pi][6]), hours: num_(preVals[pi][5]),
+              fileName: String(preVals[pi][7] || ""), viewUrl: String(preVals[pi][8] || "") });
+          }
+        }
+      }
+      var ssG = SpreadsheetApp.openById(SHEET_ID);
+      var shG = ssG.getSheetByName(gTab);
+      if (!shG) throw new Error("Tab not found: " + gTab);
+      var owedRows = [];
+      var lastRowG = shG.getLastRow();
+      if (lastRowG >= 2) {
+        var rngG = shG.getRange(2, 1, lastRowG - 1, 25);
+        var valsG = rngG.getValues();
+        var bgsG = rngG.getBackgrounds();
+        for (var rG = 0; rG < valsG.length; rG++) {
+          var vG = valsG[rG];
+          if (String(vG[0] || "").toLowerCase() !== gRec.last.toLowerCase()) continue;
+          if (String(vG[1] || "").toLowerCase() !== gRec.first.toLowerCase()) continue;
+          if (String(bgsG[rG][0] || "").toLowerCase() !== YELLOW) continue;
+          owedRows.push({
+            shiftId: String(vG[17] || ""),
+            date: shiftDateStr_(vG[2], vG[3], vG[4]),
+            event: String(vG[5] || ""), job: String(vG[8] || ""),
+            hours: num_(vG[9]), rate: num_(vG[10])
+            // vG[12] is Expenses — deliberately never read here.
+          });
+        }
+      }
+      if (!owedRows.length) throw new Error("No owed shifts found for " + gRec.first + " " + gRec.last + " — nothing to invoice.");
+      var wanted = Array.isArray(body.shifts) ? body.shifts.slice(0, 100) : [];
+      var picked = [];
+      if (!wanted.length) {
+        picked = owedRows.slice();
+      } else {
+        var usedG = {};
+        for (var w = 0; w < wanted.length; w++) {
+          var wd = wanted[w] || {};
+          var foundG = -1;
+          for (var o = 0; o < owedRows.length; o++) {
+            if (usedG[o]) continue;
+            var orow = owedRows[o];
+            if (wd.shiftId && orow.shiftId && String(wd.shiftId) === orow.shiftId) { foundG = o; break; }
+            if (!wd.shiftId && String(wd.date || "") === orow.date
+              && String(wd.event || "").toLowerCase() === orow.event.toLowerCase()
+              && String(wd.job || "").toLowerCase() === orow.job.toLowerCase()) { foundG = o; break; }
+          }
+          if (foundG < 0) throw new Error("One of those shifts is no longer owed — refresh the Money Tracker and try again.");
+          usedG[foundG] = true;
+          picked.push(owedRows[foundG]);
+        }
+      }
+      picked.sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
+      var lines = picked.map(function (s) {
+        return { shiftId: s.shiftId, date: s.date, event: s.event, job: s.job, hours: s.hours, rate: s.rate,
+          pay: Math.round(s.hours * s.rate * 100) / 100 };
+      });
+      var totalAmt = Math.round(lines.reduce(function (a, l) { return a + l.pay; }, 0) * 100) / 100;
+      var totalHrs = Math.round(lines.reduce(function (a, l) { return a + l.hours; }, 0) * 100) / 100;
+      if (!(totalAmt > 0)) throw new Error("Those shifts add up to $0 in approved time — nothing to invoice.");
+      var shiftKeys = lines.map(function (l) {
+        return l.shiftId || (l.date + "|" + l.event + "|" + l.job + "|" + l.hours);
+      }).sort();
+      var lockG = LockService.getScriptLock();
+      if (!lockG.tryLock(15000)) throw new Error("Another invoice is being generated — try again in a few seconds.");
+      try {
+        var logG = staffInvoiceLog_();
+        var logVals = logG.getDataRange().getValues();
+        var maxNum = 0;
+        for (var li = 1; li < logVals.length; li++) {
+          var lm = String(logVals[li][0] || "").match(/TES INV\s*(\d+)/i);
+          if (lm) maxNum = Math.max(maxNum, parseInt(lm[1], 10));
+          var sameSet = String(logVals[li][3] || "").toLowerCase() === gRec.email.toLowerCase()
+            && String(logVals[li][4] || "") === shiftKeys.join(", ");
+          if (sameSet) {
+            return json_({ ok: true, existing: true, number: String(logVals[li][0] || ""),
+              amount: num_(logVals[li][6]), hours: num_(logVals[li][5]),
+              fileName: String(logVals[li][7] || ""), viewUrl: String(logVals[li][8] || "") });
+          }
+        }
+        var numStr = String(maxNum + 1);
+        while (numStr.length < 3) numStr = "0" + numStr;
+        var invNumber = "TES INV " + numStr;
+        var todayG = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+        var latestDate = lines[lines.length - 1].date || todayG;
+        var fileNameG = latestDate + "_TES-INV-" + numStr + "_" + gRec.last + "-" + gRec.first + "_Invoice.pdf";
+        var moneyG = function (n) { return "$" + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ","); };
+        var rowsHtml = lines.map(function (l) {
+          return "<tr><td>" + escHtml_(l.date) + "</td><td>" + escHtml_(l.event) + "</td><td>" + escHtml_(l.job)
+            + "</td><td class='r'>" + l.hours + "</td><td class='r'>" + moneyG(l.rate)
+            + "</td><td class='r'>" + moneyG(l.pay) + "</td></tr>";
+        }).join("");
+        var htmlG = "<html><head><meta charset='utf-8'><style>"
+          + "body{font-family:Helvetica,Arial,sans-serif;color:#1a1a1a;margin:48px}"
+          + "h1{font-size:22px;margin:0;color:#8a6d1f}h2{font-size:15px;margin:2px 0 24px;color:#555;font-weight:normal}"
+          + ".meta{margin-bottom:24px;font-size:13px;line-height:1.7}"
+          + "table{width:100%;border-collapse:collapse;font-size:13px}"
+          + "th{text-align:left;border-bottom:2px solid #c9a227;padding:6px 8px}"
+          + "td{border-bottom:1px solid #ddd;padding:6px 8px}.r{text-align:right}"
+          + ".total{margin-top:16px;text-align:right;font-size:16px;font-weight:bold}"
+          + ".foot{margin-top:36px;font-size:11px;color:#777}</style></head><body>"
+          + "<h1>Travel Event Staffing</h1><h2>Staff Invoice</h2>"
+          + "<div class='meta'><strong>Invoice:</strong> " + escHtml_(invNumber) + "<br>"
+          + "<strong>Date:</strong> " + escHtml_(todayG) + "<br>"
+          + "<strong>Pay to:</strong> " + escHtml_(gRec.first + " " + gRec.last) + "</div>"
+          + "<table><thead><tr><th>Date</th><th>Event</th><th>Job</th><th class='r'>Hours</th><th class='r'>Rate</th><th class='r'>Pay</th></tr></thead>"
+          + "<tbody>" + rowsHtml + "</tbody></table>"
+          + "<div class='total'>Total due: " + moneyG(totalAmt) + "</div>"
+          + "<div class='foot'>Generated from approved times in the Command Tower. Thank you — we appreciate you.</div>"
+          + "</body></html>";
+        var pdfBlob = Utilities.newBlob(htmlG, MimeType.HTML, fileNameG).getAs(MimeType.PDF);
+        pdfBlob.setName(fileNameG);
+        var invFile = invoicesFolder_(latestDate).createFile(pdfBlob);
+        docLog_().appendRow([new Date(), gRec.email, gRec.last, gRec.first, "Invoice", fileNameG, invFile.getUrl(),
+          invNumber + " — generated from approved times", "Approved", invFile.getId()]);
+        logG.appendRow([invNumber, todayG, gRec.first + " " + gRec.last, gRec.email, shiftKeys.join(", "), totalHrs, totalAmt, fileNameG, invFile.getUrl()]);
+        SpreadsheetApp.flush();
+        return json_({ ok: true, existing: false, number: invNumber, amount: totalAmt, hours: totalHrs,
+          fileName: fileNameG, viewUrl: invFile.getUrl() });
+      } finally {
+        lockG.releaseLock();
+      }
     }
     if (body.action === "submitDocument") {
       // Onboarding documents: staff upload their OWN paperwork; the
@@ -2344,37 +2536,37 @@ function doPost(e) {
       // until Bismark approves — approval posts the hours and marks the
       // shift yellow (owed), so it flows into Who We Owe.
       // V46 (Dec 4 2026): an admin may clock a staffer in/out from the
-      // Tower — body.last/body.first then name the STAFFER, whose Staff
-      // Logins record supplies the name AND the email the punch is
-      // logged under. Logging under the staffer's own email is what
-      // lets their portal see the open punch and clock out against it,
-      // and the duplicate-open check below runs against the staffer's
-      // sessions, never the admin's. (Before V46 the admin path logged
-      // the punch under the ADMIN's email: invisible to the staffer,
-      // un-clock-out-able by them, and the duplicate check missed.)
-      var isBossC = ADMIN_EMAILS.indexOf(email) >= 0;
+// Tower — body.last/body.first then name the STAFFER, whose Staff
+// Logins record supplies the name AND the email the punch is
+// logged under. Logging under the staffer's own email is what
+// lets their portal see the open punch and clock out against it,
+// and the duplicate-open check below runs against the staffer's
+// sessions, never the admin's. (Before V46 the admin path logged
+// the punch under the ADMIN's email: invisible to the staffer,
+// un-clock-out-able by them, and the duplicate check missed.)
+var isBossC = ADMIN_EMAILS.indexOf(email) >= 0;
       var recC = staffRecordFor_(email);
       if (!isBossC && (!recC || String(recC.status).toLowerCase() !== "approved")) {
         return json_({ error: "unauthorized", detail: "account not approved for the time clock" });
       }
       var cEmail = email, cLast, cFirst;
-      if (isBossC && (String(body.last || "") || String(body.first || ""))) {
-        var recT = staffRecordByName_(String(body.last || ""), String(body.first || ""));
-        if (!recT || !recT.email) throw new Error("No approved staff login on file for " + (String(body.first || "") + " " + String(body.last || "")).trim() + " — they need one before you can clock them in.");
-        cEmail = recT.email; cLast = recT.last; cFirst = recT.first;
-      } else if (isBossC) {
-        cLast = String(body.last || ""); cFirst = String(body.first || "");
-      } else {
-        cLast = recC.last; cFirst = recC.first;
-      }
-      var cTab = body.tab || "2026";
+if (isBossC && (String(body.last || "") || String(body.first || ""))) {
+var recT = staffRecordByName_(String(body.last || ""), String(body.first || ""));
+if (!recT || !recT.email) throw new Error("No approved staff login on file for " + (String(body.first || "") + " " + String(body.last || "")).trim() + " — they need one before you can clock them in.");
+cEmail = recT.email; cLast = recT.last; cFirst = recT.first;
+} else if (isBossC) {
+cLast = String(body.last || ""); cFirst = String(body.first || "");
+} else {
+cLast = recC.last; cFirst = recC.first;
+}
+    var cTab = body.tab || "2026";
       var ssC = SpreadsheetApp.openById(SHEET_ID);
       var shC = ssC.getSheetByName(cTab);
       if (!shC) throw new Error("Tab not found: " + cTab);
       var cRow = findShiftRowById_(shC, body.shiftId || "");
       if (!cRow) throw new Error("Shift not found: " + (body.shiftId || ""));
       var cVals = shC.getRange(cRow, 1, 1, 23).getValues()[0];
-      if (String(cVals[0]).toLowerCase() !== cLast.toLowerCase() || String(cVals[1]).toLowerCase() !== cFirst.toLowerCase()) {
+      if (!isBossC && (String(cVals[0]).toLowerCase() !== cLast.toLowerCase() || String(cVals[1]).toLowerCase() !== cFirst.toLowerCase())) {
         throw new Error("That shift belongs to someone else.");
       }
       var logC = clockLog_();
@@ -2403,44 +2595,45 @@ function doPost(e) {
       SpreadsheetApp.flush();
       var respO = { ok: true, status: "Pending", clockOut: outIso, hours: hrsC, fence: fenceOut, forEmail: cEmail }; if (isBossC && autoApprovePunch_(logC, openS.row, cTab, String(body.shiftId || ""), hrsC)) { respO.status = "Approved " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"); respO.autoApproved = true; } return json_(respO);
     }
-    if (body.action === "tripStatus") {
-      // Trip cards (V22): a greeter/driver works their own pickup
-      // from the portal. The caller must be the row's greeter or
-      // driver (exact name match from their Staff Logins record) or
-      // an admin. The tap stamps the Coordination sheet's Status
-      // column "<Status> <time>"; a confirmed POB also queues the
-      // client's text in the "Client Texts" outbox (drained by
-      // the V24 Twilio sender).
-      var TRIP_STATUSES = ["Accepted", "Declined", "Arrived", "Landed", "With client", "POB", "No-show", "Cancelled"];
-      var isBossTr = ADMIN_EMAILS.indexOf(email) >= 0;
-      var recTr = staffRecordFor_(email);
-      if (!isBossTr && (!recTr || String(recTr.status).toLowerCase() !== "approved")) {
-        return json_({ error: "unauthorized", detail: "account not approved for trip updates" });
-      }
-      var tStatus = String(body.status || "");
-      if (TRIP_STATUSES.indexOf(tStatus) < 0) throw new Error("Unknown trip status: " + tStatus);
-      var tRow = Number(body.row);
-      if (!tRow || tRow < 2) throw new Error("Bad trip row.");
-      var shTr = coordSheet_();
-      var tVals = shTr.getRange(tRow, 1, 1, 6).getValues()[0];
-      var tEvent = String(tVals[0] || ""), tName = String(tVals[2] || ""), tFlight = String(tVals[3] || "");
-      var tDriver = String(tVals[4] || ""), tGreeter = String(tVals[5] || "");
-      if (!isBossTr) {
-        var myNameTr = (recTr.first + " " + recTr.last).trim().toLowerCase();
-        if (tGreeter.trim().toLowerCase() !== myNameTr && tDriver.trim().toLowerCase() !== myNameTr) {
-          throw new Error("That pickup isn't assigned to you.");
-        }
-      }
-      var tTime = String(body.time || "").trim();
-      var tWritten = tTime ? tStatus + " " + tTime : tStatus;
-      if (String(shTr.getRange(1, 7).getValue() || "") !== "Status") shTr.getRange(1, 7).setValue("Status");
-      shTr.getRange(tRow, 7).setValue(tWritten);
-      SpreadsheetApp.flush();
-      var outTr = { ok: true, written: tWritten };
-      if (tStatus === "POB") outTr.clientText = queueClientText_(tEvent, tName, tFlight, tTime, tDriver);
-      return json_(outTr);
+    
+      if (body.action === "tripStatus") {
+    // Trip cards (V22): a greeter/driver works their own pickup
+    // from the portal. The caller must be the row's greeter or
+    // driver (exact name match from their Staff Logins record) or
+    // an admin. The tap stamps the Coordination sheet's Status
+    // column "<Status> <time>"; a confirmed POB also queues the
+    // client's text in the "Client Texts" outbox (drained by
+    // the V24 Twilio sender).
+    var TRIP_STATUSES = ["Accepted", "Declined", "Arrived", "Landed", "With client", "POB", "No-show", "Cancelled"];
+    var isBossTr = ADMIN_EMAILS.indexOf(email) >= 0;
+    var recTr = staffRecordFor_(email);
+    if (!isBossTr && (!recTr || String(recTr.status).toLowerCase() !== "approved")) {
+      return json_({ error: "unauthorized", detail: "account not approved for trip updates" });
     }
-    if (body.action === "driverNotified") {
+    var tStatus = String(body.status || "");
+    if (TRIP_STATUSES.indexOf(tStatus) < 0) throw new Error("Unknown trip status: " + tStatus);
+    var tRow = Number(body.row);
+    if (!tRow || tRow < 2) throw new Error("Bad trip row.");
+    var shTr = coordSheet_();
+    var tVals = shTr.getRange(tRow, 1, 1, 6).getValues()[0];
+    var tEvent = String(tVals[0] || ""), tName = String(tVals[2] || ""), tFlight = String(tVals[3] || "");
+    var tDriver = String(tVals[4] || ""), tGreeter = String(tVals[5] || "");
+    if (!isBossTr) {
+      var myNameTr = (recTr.first + " " + recTr.last).trim().toLowerCase();
+      if (tGreeter.trim().toLowerCase() !== myNameTr && tDriver.trim().toLowerCase() !== myNameTr) {
+        throw new Error("That pickup isn't assigned to you.");
+      }
+    }
+    var tTime = String(body.time || "").trim();
+    var tWritten = tTime ? tStatus + " " + tTime : tStatus;
+    if (String(shTr.getRange(1, 7).getValue() || "") !== "Status") shTr.getRange(1, 7).setValue("Status");
+    shTr.getRange(tRow, 7).setValue(tWritten);
+    SpreadsheetApp.flush();
+    var outTr = { ok: true, written: tWritten };
+    if (tStatus === "POB") outTr.clientText = queueClientText_(tEvent, tName, tFlight, tTime, tDriver);
+    return json_(outTr);
+  }
+        if (body.action === "driverNotified") {
       // F2 close-out (Dec 2 2026): the greeter's tap after
       // Bismark's no-show trigger — stamps the trip closed with
       // the driver-notified time and logs the timeline entry.
@@ -2448,7 +2641,7 @@ function doPost(e) {
       // live in driverNotified_.
       return json_(driverNotified_(body, email));
     }
-    if (body.action === "offerShift") {
+  if (body.action === "offerShift") {
       // V28 (BUG-006 — Bismark's rule): the moment a staffer ACCEPTS
       // a job offer, the shift exists. The portal calls this right
       // after recording the answer; the row lands in Master Hours
@@ -2501,10 +2694,15 @@ function doPost(e) {
         tz: OFFER_TZ_[String(body.city || "")] || "America/New_York",
         siteAddress: String(body.address || ""), siteLat: 0, siteLng: 0, siteRadius: 500 };
       var savedO = saveShiftBody_(body.tab || "2026", sO);
-      sendBossSms_((recO ? ((recO.first + " " + recO.last).trim() || email) : email) + " accepted the job: " + sO.event + " \u2014 " + oMonth + " " + oDay + ", " + oYear + (sO.job ? " (" + sO.job + ")" : "") + ". The shift is on the schedule.");
+      sendBossSms_((recO ? ((recO.first + " " + recO.last).trim() || email) : email) + " accepted the job: " + sO.event + " — " + oMonth + " " + oDay + ", " + oYear + (sO.job ? " (" + sO.job + ")" : "") + ". The shift is on the schedule.");
       return json_({ ok: true, shiftId: savedO.shiftId, row: savedO.row });
     }
+
+    if (body.action === "saveBio") return json_(saveBio_(email, body));
+    if (body.action === "bioDraft") return json_(bioDraft_(email, body));
+
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
+    
     if (body.action === "reviewClock") {
       var logR = clockLog_();
       var rRow = Number(body.row);
@@ -2597,8 +2795,17 @@ function doPost(e) {
       var mRow = Number(body.row) || 0;
       if (mRow < 2) throw new Error("markVendorPaid needs a row");
       var todayV = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+      var vRowX = null;
+      readVendors_().forEach(function (v) { if (v.row === mRow) vRowX = v; });
       vendorSheet_().getRange(mRow, 5).setValue(todayV);
       SpreadsheetApp.flush();
+      // Xero sync (module): mirror this vendor payment. Never blocks.
+      try {
+        if (vRowX) {
+          xeroOnVendorPaid_({ row: mRow, vendor: vRowX.vendor, event: vRowX.event, client: vRowX.client, amount: vRowX.amount, paidDate: todayV, note: vRowX.note });
+          xeroDrain_();
+        }
+      } catch (eV) { /* Xero sync must never break mark-paid */ }
       return json_({ ok: true, paidDate: todayV });
     }
     if (body.action === "markInvoicePaid") {
@@ -2611,6 +2818,11 @@ function doPost(e) {
       // page. Every list filters Status = Paid out of what's due.
       invoiceSheet_().getRange(iRow, 5).setValue("Paid");
       SpreadsheetApp.flush();
+      try {
+        var iVals = invoiceSheet_().getRange(iRow, 1, 1, 6).getValues()[0];
+        xeroOnClientInvoicePaid_({ invoice: String(iVals[0] || ""), client: String(iVals[1] || ""), amount: num_(iVals[3]),
+          paidDate: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") });
+      } catch (eI) { /* Xero sync must never break mark-paid */ }
       return json_({ ok: true, paid: true });
     }
     if (body.action === "unmarkInvoicePaid") {
@@ -2620,33 +2832,41 @@ function doPost(e) {
       // Undo a mark-paid: the invoice goes back to Open (due to us).
       invoiceSheet_().getRange(uRow, 5).setValue("Open");
       SpreadsheetApp.flush();
+      try {
+        var uVals = invoiceSheet_().getRange(uRow, 1, 1, 6).getValues()[0];
+        xeroOnClientInvoiceUnpaid_({ invoice: String(uVals[0] || "") });
+      } catch (eU) { /* Xero sync must never break an undo */ }
       return json_({ ok: true, paid: false });
+    }
+    if (body.action === "newClientInvoice") {
+      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+      return json_(newClientInvoice_(body));
     }
     if (body.action === "coordScrub") {
       if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
       return json_(coordScrub_(body.event, body.name, body.pobTime));
     }
-    if (body.action === "markTripsNotified") {
-      // Airport Pickups panel (V22): after the Tower sends a
-      // greeter their pickup list, stamp col H "Notified" with who
-      // it went to + when — "<Greeter> · <yyyy-MM-dd HH:mm>".
-      if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
-      var shN = coordSheet_();
-      coordHeaders_(shN);
-      var stampN = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm");
-      var rowsN = Array.isArray(body.rows) ? body.rows : [];
-      var markedN = 0;
-      rowsN.forEach(function (rn) {
-        var n = Number(rn);
-        if (!n || n < 2) return;
-        var g = String(shN.getRange(n, 6).getValue() || "").trim();
-        shN.getRange(n, 8).setValue((g ? g + " · " : "") + stampN);
-        markedN++;
-      });
-      SpreadsheetApp.flush();
-      return json_({ ok: true, marked: markedN });
-    }
-    if (body.action === "noShowTrigger") {
+      if (body.action === "markTripsNotified") {
+    // Airport Pickups panel (V22): after the Tower sends a
+    // greeter their pickup list, stamp col H "Notified" with who
+    // it went to + when — "<Greeter> · <yyyy-MM-dd HH:mm>".
+    if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
+    var shN = coordSheet_();
+    coordHeaders_(shN);
+    var stampN = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm");
+    var rowsN = Array.isArray(body.rows) ? body.rows : [];
+    var markedN = 0;
+    rowsN.forEach(function (rn) {
+      var n = Number(rn);
+      if (!n || n < 2) return;
+      var g = String(shN.getRange(n, 6).getValue() || "").trim();
+      shN.getRange(n, 8).setValue((g ? g + " · " : "") + stampN);
+      markedN++;
+    });
+    SpreadsheetApp.flush();
+    return json_({ ok: true, marked: markedN });
+  }
+      if (body.action === "noShowTrigger") {
       // F2 Trips board (Dec 2 2026): Bismark's client-approved
       // no-show trigger. The system NEVER declares a no-show by
       // itself — this action is the only path, it sits behind the
@@ -2656,7 +2876,7 @@ function doPost(e) {
       if (ADMIN_EMAILS.indexOf(email) < 0) return json_({ error: "unauthorized" });
       return json_(noShowTrigger_(body));
     }
-    if (body.action === "sendPacket") {
+  if (body.action === "sendPacket") {
       // Tower: Bismark sends an onboarding packet (a checklist) to one
       // staffer. The forms go out via packetMail (below) and a short
       // note via TessaMsg; this action records the packet so its
@@ -2683,65 +2903,66 @@ function doPost(e) {
       sendPacketEmail_(pmEmail, String(body.first || ""), null, pmItems);
       return json_({ ok: true });
     }
-    if (body.action === "onboardStaff") {
-      // Tower (v0.51.0): Bismark's ONE onboarding button for a NEW
-      // person. The Tower sends only name + email; everything else
-      // happens here, in one action: the Staff Logins row (appended
-      // if the person isn't there yet), the portal account + temp
-      // password, and ONE welcome email carrying the portal link,
-      // their sign-in, and the 4 packet forms attached (the fixed
-      // packet — no item picking). A person whose row is already
-      // stamped Onboarded (col J) gets NO second packet: the action
-      // returns "already-onboarded" and the Tower shows a neutral
-      // note. A failure leaves col J blank, so the 5-minute checker
-      // retries the row automatically.
-      var obEmail = String(body.email || "").trim();
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(obEmail)) return json_({ ok: false, error: "That email doesn't look right." });
-      var obLast = String(body.last || "").trim(), obFirst = String(body.first || "").trim();
-      var obZone = String(body.zone || "").trim();
-      var ssOb = SpreadsheetApp.openById(SHEET_ID);
-      var shOb = ssOb.getSheetByName("Staff Logins");
-      if (!shOb) throw new Error("Staff Logins tab not found");
-      if (!shOb.getRange(1, 10).getValue()) shOb.getRange(1, 10).setValue("Onboarded");
-      var obVals = shOb.getDataRange().getValues();
-      var obRow = 0, obStamped = false;
-      for (var oi = 1; oi < obVals.length; oi++) {
-        if (String(obVals[oi][0] || "").trim().toLowerCase() === obEmail.toLowerCase()) {
-          obRow = oi + 1;
-          obStamped = !!String(obVals[oi][9] || "").trim();
-          break;
-        }
+      if (body.action === "onboardStaff") {
+    // Tower (v0.51.0): Bismark's ONE onboarding button for a NEW
+    // person. The Tower sends only name + email; everything else
+    // happens here, in one action: the Staff Logins row (appended
+    // if the person isn't there yet), the portal account + temp
+    // password, and ONE welcome email carrying the portal link,
+    // their sign-in, and the 4 packet forms attached (the fixed
+    // packet — no item picking). A person whose row is already
+    // stamped Onboarded (col J) gets NO second packet: the action
+    // returns "already-onboarded" and the Tower shows a neutral
+    // note. A failure leaves col J blank, so the 5-minute checker
+    // retries the row automatically.
+    var obEmail = String(body.email || "").trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(obEmail)) return json_({ ok: false, error: "That email doesn't look right" });
+    var obLast = String(body.last || "").trim(), obFirst = String(body.first || "").trim();
+  var obZone = String(body.zone || "").trim();
+    var ssOb = SpreadsheetApp.openById(SHEET_ID);
+    var shOb = ssOb.getSheetByName("Staff Logins");
+    if (!shOb) throw new Error("Staff Logins tab not found");
+    if (!shOb.getRange(1, 10).getValue()) shOb.getRange(1, 10).setValue("Onboarded");
+    var obVals = shOb.getDataRange().getValues();
+    var obRow = 0, obStamped = false;
+    for (var oi = 1; oi < obVals.length; oi++) {
+      if (String(obVals[oi][0] || "").trim().toLowerCase() === obEmail.toLowerCase()) {
+        obRow = oi + 1;
+        obStamped = !!String(obVals[oi][9] || "").trim();
+        break;
       }
-      if (obRow && obStamped) return json_({ ok: false, error: "already-onboarded" });
-      if (!obRow) {
-        // A Email | B Last | C First | D Role | E Status | F Must
-        // Reset | G Temp Password | H Zone | I Phone | J Onboarded
-        // | K Calendar Token | L Core — F starts "Yes"; G–L blank
-        // (the routine fills G; K is minted by mycal, L is Bismark's).
-        shOb.appendRow([obEmail, obLast, obFirst, "staff", "approved", "Yes", "", "", "", "", "", ""]);
-        obRow = shOb.getLastRow();
-        SpreadsheetApp.flush();
-      }
-      // V28: the Tower's onboarding form now carries the staffer's
-      // work location (Zone, col H) and a Core flag (col L) from day
-      // one — write them whenever the form provided them.
-      if (obZone) shOb.getRange(obRow, 8).setValue(obZone);
-      if (body.core === true) shOb.getRange(obRow, 12).setValue("Yes");
-      else if (body.core === false) shOb.getRange(obRow, 12).setValue("");
-      var obOk = onboardStaffRow_(shOb, obRow);
-      // v0.52.1: a pre-existing login with a DIFFERENT password is
-      // its own outcome — nothing was sent, and retrying will not
-      // fix it, so the Tower must say so instead of "will retry".
-      if (!obOk && ONBOARD_ROW_ERROR_ === "ACCOUNT_EXISTS_OTHER_PASSWORD") return json_({ ok: false, error: "account-exists" });
-      return json_(obOk ? { ok: true } : { ok: false, error: "onboarding failed — will retry automatically" });
     }
-    if (body.action === "reviewDocument") {
+    if (obRow && obStamped) return json_({ ok: false, error: "already-onboarded" });
+    if (!obRow) {
+      // A Email | B Last | C First | D Role | E Status | F Must
+      // Reset | G Temp Password | H Zone | I Phone | J Onboarded
+      // | K Calendar Token | L Core — F starts "Yes"; G–L blank
+      // (the routine fills G; K is minted by mycal, L is Bismark's).
+      shOb.appendRow([obEmail, obLast, obFirst, "staff", "approved", "Yes", "", "", "", "", "", ""]);
+      obRow = shOb.getLastRow();
+      SpreadsheetApp.flush();
+    }
+    // V28: the Tower's onboarding form now carries the staffer's
+  // work location (Zone, col H) and a Core flag (col L) from day
+  // one — write them whenever the form provided them.
+  if (obZone) shOb.getRange(obRow, 8).setValue(obZone);
+  if (body.core === true) shOb.getRange(obRow, 12).setValue("Yes");
+  else if (body.core === false) shOb.getRange(obRow, 12).setValue("");
+  var obOk = onboardStaffRow_(shOb, obRow);
+  // v0.52.1: a pre-existing login with a DIFFERENT password is
+  // its own outcome — nothing was sent, and retrying will not
+  // fix it, so the Tower must say so instead of "will retry".
+  if (!obOk && ONBOARD_ROW_ERROR_ === "ACCOUNT_EXISTS_OTHER_PASSWORD") return json_({ ok: false, error: "account-exists" });
+    return json_(obOk ? { ok: true } : { ok: false, error: "onboarding failed — will retry automatically" });
+  }
+
+  if (body.action === "reviewDocument") {
       // Approval-first documents: approve moves the file out of the
       // _Pending holding folder into the person's Onboarding folder
       // (TESSA FILES > Onboarding > <city> > name, V28); reject
       // DELETES the file from Drive (V28 — Bismark: a rejected
-      // document was sent in error and should not stay in Drive)
-      // and the staffer sees "Needs redo" in the portal.
+    // document was sent in error and should not stay in Drive)
+    // and the staffer sees "Needs redo" in the portal.
       var dcLog = docLog_();
       var dcRow = Number(body.row);
       if (!dcRow || dcRow < 2) throw new Error("Bad document row.");
@@ -2751,13 +2972,13 @@ function doPost(e) {
       if (dcDecision === "approve") {
         var dcFileId = String(dcVals[9] || "");
         if (!dcFileId) throw new Error("No Drive file id on that document row.");
-        // V23: the Tower sends the doc type Bismark confirmed in the
-        // approval queue (email-reply filings can arrive as "Other —
-        // type to confirm"); write it to the log before approving.
-        var dcType = String(body.docType || "");
-        if (dcType && DOC_TYPES.indexOf(dcType) >= 0 && dcType !== String(dcVals[4] || "")) {
-          dcLog.getRange(dcRow, 5).setValue(dcType);
-        }
+      // V23: the Tower sends the doc type Bismark confirmed in the
+      // approval queue (email-reply filings can arrive as "Other —
+      // type to confirm"); write it to the log before approving.
+      var dcType = String(body.docType || "");
+      if (dcType && DOC_TYPES.indexOf(dcType) >= 0 && dcType !== String(dcVals[4] || "")) {
+        dcLog.getRange(dcRow, 5).setValue(dcType);
+      }
         DriveApp.getFileById(dcFileId).moveTo(approvedDocsFolder_(String(dcVals[2] || ""), String(dcVals[3] || ""), String(dcVals[1] || "")));
         dcLog.getRange(dcRow, 9).setValue("Approved");
         SpreadsheetApp.flush();
@@ -2765,10 +2986,10 @@ function doPost(e) {
       }
       if (dcDecision === "reject") {
         // V28 (Bismark): a rejected document was sent in error —
-        // delete the file from Drive; it does not stay in _Pending.
-        var rjFileId = String(dcVals[9] || "");
-        if (rjFileId) { try { DriveApp.getFileById(rjFileId).setTrashed(true); } catch (eRj) {} }
-        dcLog.getRange(dcRow, 9).setValue("Rejected");
+      // delete the file from Drive; it does not stay in _Pending.
+      var rjFileId = String(dcVals[9] || "");
+      if (rjFileId) { try { DriveApp.getFileById(rjFileId).setTrashed(true); } catch (eRj) {} }
+      dcLog.getRange(dcRow, 9).setValue("Rejected");
         SpreadsheetApp.flush();
         return json_({ ok: true, status: "Rejected" });
       }
@@ -2784,9 +3005,19 @@ function doPost(e) {
         var sizesIn = {};
         Object.keys(body.sizes).slice(0, 40).forEach(function (k) {
           var s = body.sizes[k] || {};
-          sizesIn[String(k)] = { w: Math.max(1, Math.min(4, Number(s.w) || 1)), h: Math.max(1, Math.min(3, Number(s.h) || 1)) };
+          sizesIn[String(k)] = { w: Math.max(1, Math.min(4, Number(s.w) || 1)), h: Math.max(1, Math.min(6, Number(s.h) || 1)) };
         });
         writeSetting_("panelSizes", JSON.stringify(sizesIn));
+      }
+      // Panel positions (free-form layout, Dec 7 2026):
+      // { panelId: { c: grid column, r: grid row } } in "panelPos".
+      if (body.pos && typeof body.pos === "object") {
+        var posIn = {};
+        Object.keys(body.pos).slice(0, 40).forEach(function (k) {
+          var pp = body.pos[k] || {};
+          posIn[String(k)] = { c: Math.max(1, Math.min(8, Number(pp.c) || 1)), r: Math.max(1, Math.min(300, Number(pp.r) || 1)) };
+        });
+        writeSetting_("panelPos", JSON.stringify(posIn));
       }
       return json_({ ok: true, order: orderIn });
     }
@@ -2799,9 +3030,10 @@ function doPost(e) {
       if (!shM) throw new Error("Tab not found: " + tab2);
       var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
       var marked = 0;
+      var paidLinesX = [];
       var lastRowM = shM.getLastRow();
       if (lastRowM >= 2) {
-        var rngM = shM.getRange(2, 1, lastRowM - 1, 18);
+        var rngM = shM.getRange(2, 1, lastRowM - 1, 25);
         var valsM = rngM.getValues();
         var bgsM = rngM.getBackgrounds();
         for (var rM = 0; rM < valsM.length; rM++) {
@@ -2809,11 +3041,39 @@ function doPost(e) {
             shM.getRange(rM + 2, 17).setValue(today);
             shM.getRange(rM + 2, 1, 1, 18).setBackground(null);
             marked++;
+            paidLinesX.push({ shiftId: String(valsM[rM][17] || ""), date: shiftDateStr_(valsM[rM][2], valsM[rM][3], valsM[rM][4]),
+              event: String(valsM[rM][5] || ""), job: String(valsM[rM][8] || ""), client: String(valsM[rM][23] || ""),
+              total: num_(valsM[rM][11]), expenses: num_(valsM[rM][12]) });
           }
         }
       }
       SpreadsheetApp.flush();
       bustShiftsCache_(tab2);
+      // Xero sync (module): mirror this mark-paid into Xero. Never blocks.
+      try {
+        var recX = staffRecordByName_(body.last, body.first);
+        var expByShiftX = {};
+        readExpenseLog_().forEach(function (x) {
+          if (String(x.status).indexOf("Approved") === 0 && x.shiftId) {
+            (expByShiftX[x.shiftId] = expByShiftX[x.shiftId] || []).push(x);
+          }
+        });
+        var linesX = [];
+        paidLinesX.forEach(function (pl) {
+          if (pl.total > 0) linesX.push({ shiftId: pl.shiftId, date: pl.date, event: pl.event, job: pl.job, client: pl.client, amount: pl.total, kind: "shift", receiptUrl: "" });
+          var expSum = 0;
+          (expByShiftX[pl.shiftId] || []).forEach(function (x) {
+            expSum += x.amount;
+            linesX.push({ shiftId: pl.shiftId, date: pl.date, event: pl.event, job: String(x.reason || "Expense"), client: pl.client, amount: x.amount, kind: "expense", receiptUrl: String(x.receipt || "") });
+          });
+          var restExp = Math.round((pl.expenses - expSum) * 100) / 100;
+          if (restExp > 0) linesX.push({ shiftId: pl.shiftId, date: pl.date, event: pl.event, job: "Expenses", client: pl.client, amount: restExp, kind: "expense", receiptUrl: "" });
+        });
+        if (linesX.length) {
+          xeroOnMarkPaid_({ email: recX ? recX.email : "", last: body.last, first: body.first, paidDate: today, lines: linesX });
+          xeroDrain_();
+        }
+      } catch (eX) { /* Xero sync must never break mark-paid */ }
       var remaining = readShifts_(tab2).filter(function (x) { return x.owed && x.last.toLowerCase() === last && x.first.toLowerCase() === first; }).length;
       return json_({ marked: marked, paidDate: today, name: body.first + " " + body.last, remainingOwed: remaining });
     }
@@ -2840,6 +3100,16 @@ function doPost(e) {
       bustShiftsCache_(tabX);
       return json_({ ok: true, cancelled: goneX });
     }
+    if (body.action === "reviewBio") {
+      var rb = bioFor_(String(body.email || ""));
+      if (!rb) return json_({ error: "not-found" });
+      var rbStatus = String(body.decision || "") === "approve" ? "Approved" : "Rejected";
+      staffBiosSheet_().getRange(rb.row, 9).setValue(rbStatus);
+      staffBiosSheet_().getRange(rb.row, 10).setValue(new Date());
+      SpreadsheetApp.flush();
+      return json_({ ok: true, status: rbStatus });
+    }
+    if (body.action === "bioOnePager") return json_(bioOnePager_(String(body.email || "")));
     if (body.action !== "saveShift") return json_({ error: "unknown action" });
     return json_(saveShiftBody_(body.tab || "2026", body.shift || {}));
   } catch (err) {
@@ -2905,6 +3175,8 @@ function saveShiftBody_(tabName, s) {
     var saved = rowToShift_(rowVals, rowBg);
     saved.row = target;
     return saved;
+  
+
 }
 
 /* ---------- 1099 delivery (Dec 2 2026) ----------
@@ -2953,9 +3225,6 @@ function drop1099LogSheet_() {
   return sh;
 }
 
-/* The roster the filename matcher works against: every Staff
- * Logins row that carries an email and a name (same direct read
- * checkNewStaffOnboarding_ does). */
 function roster1099_() {
   var ss = SpreadsheetApp.openById(SHEET_ID);
   var sh = ss.getSheetByName("Staff Logins");
@@ -2975,11 +3244,6 @@ function norm1099_(s) {
   return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
-/* Match a drop-folder file name to ONE roster member. The whole
- * "LastFirst" (or "FirstLast") string must appear in the file
- * name, punctuation ignored — "Roberts, Paul - 1099 - 2026.pdf"
- * and "Paul Roberts 1099.pdf" both hit; a file naming two
- * different staffers is ambiguous and files for neither. */
 function match1099Staffer_(fileName, roster) {
   var squash = norm1099_(String(fileName || "").replace(/\.[^.]*$/, ""));
   var hits = [];
@@ -2996,9 +3260,6 @@ function match1099Staffer_(fileName, roster) {
 function file1099Drop_() {
   var drop = DriveApp.getFolderById(DROP_1099_FOLDER_ID);
   var roster = roster1099_();
-  // Idempotency lock #2 (lock #1 is the move out of the drop
-  // folder): never file a Drive file id the Staff Documents log
-  // already carries.
   var filedIds = {};
   readDocLog_().forEach(function (r) { if (r.fileId) filedIds[r.fileId] = true; });
   var logSh = drop1099LogSheet_();
@@ -3008,11 +3269,11 @@ function file1099Drop_() {
     if (String(logVals[li][3] || "") !== "Filed" && String(logVals[li][2] || "")) skipLogged[String(logVals[li][2])] = true;
   }
   function logSkip_(file, outcome, detail) {
-    if (skipLogged[file.getId()]) return; // one skip row per file, ever
+    if (skipLogged[file.getId()]) return;
     skipLogged[file.getId()] = true;
     logSh.appendRow([new Date(), file.getName(), file.getId(), outcome, detail]);
   }
-  var notices = {}; // email -> { rec, years: [] }
+  var notices = {};
   var filed = 0, skipped = 0;
   var files = drop.getFiles();
   while (files.hasNext()) {
@@ -3028,7 +3289,6 @@ function file1099Drop_() {
     }
     var rec = m.rec;
     var year = (name.match(/20\d{2}/) || [""])[0];
-    // Same order as reviewDocument's approve: move first, then log.
     file.moveTo(approvedDocsFolder_(rec.last, rec.first, rec.email));
     docLog_().appendRow([new Date(), rec.email, rec.last, rec.first, DOC_TYPE_1099_, name, file.getUrl(),
       year ? ("1099 for " + year + " — filed from the 1099 Drop folder") : "Filed from the 1099 Drop folder",
@@ -3040,13 +3300,10 @@ function file1099Drop_() {
     filed++;
   }
   SpreadsheetApp.flush();
-  // One announcement email per staffer per run (the same pattern
-  // as the documents-received ack): the 1099 itself lives in the
-  // portal — My Documents, and the Messages documents card.
   Object.keys(notices).forEach(function (em) {
     var n = notices[em];
     try {
-      MailApp.sendEmail({ to: em, subject: "Your 1099 is ready — Travel Event Staffing",
+      tesMutedMail_({ to: em, subject: "Your 1099 is ready — Travel Event Staffing",
         body: "Hi " + (n.rec.first || "there") + ",\n\n" +
         "Your 1099" + (n.years.length ? " for " + n.years.join(", ") : "") + " is ready in your staff portal — open Documents (or Messages) and tap View to see or download it.\n\n" +
         "— Travel Event Staffing", name: "Travel Event Staffing" });
@@ -3056,18 +3313,12 @@ function file1099Drop_() {
   return { filed: filed, skipped: skipped };
 }
 
-/* Trigger handler (mirrors runIntakeNow_): a filing error is
- * logged, never thrown into the timer. */
 function run1099DropNow_() {
   try { file1099Drop_(); } catch (e) { Logger.log("file1099Drop_: " + (e && e.message || e)); }
-  // V48: the onboarding backfill rides this 15-minute timer too —
-  // paperwork filed by hand into a staffer's Drive folder appears
-  // in their portal My Documents without anyone running anything.
+  // V48: the onboarding backfill rides this 15-minute timer too.
   try { backfillOnboardingDocs_(); } catch (e2) { Logger.log("backfillOnboardingDocs_: " + (e2 && e2.message || e2)); }
 }
 
-/* Run ONCE from the Apps Script editor to put the 1099 watcher on
- * its own 15-minute timer (safe to re-run — it replaces its own). */
 function create1099Trigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === "run1099DropNow_") ScriptApp.deleteTrigger(t);
@@ -3097,9 +3348,6 @@ function create1099Trigger() {
  * "Notified" stamp and is never overloaded. */
 
 function flightLogSheet_() {
-  // The Flight Log tab in the COORDINATION spreadsheet — the same
-  // tab botFlight_ writes (it keeps its own inline copy; this is
-  // the get-or-create for the F2 actions).
   var ss = SpreadsheetApp.openById(COORD_SHEET_ID);
   var log = ss.getSheetByName("Flight Log");
   if (!log) { log = ss.insertSheet("Flight Log"); log.appendRow(["When", "Flight", "Row", "Note", "Client message (HELD)"]); }
@@ -3112,12 +3360,6 @@ function flightLogAppend_(flight, row, note) {
 }
 
 function flightLogByRow_() {
-  // One read of the Flight Log, grouped by Coordination row:
-  // { <row>: { landedAt: Date|null, landedText, landedEpoch,
-  //            alerted: bool, entries: [{when, note}] } }.
-  // "alerted" = the watcher logged a no-show-window note for the
-  // row (its F1 clock fired); the board shows it as a flag only —
-  // the trigger stays Bismark's call after client approval.
   var out = {};
   var ss = SpreadsheetApp.openById(COORD_SHEET_ID);
   var log = ss.getSheetByName("Flight Log");
@@ -3143,8 +3385,6 @@ function flightLogByRow_() {
 }
 
 function tripStatusBase_(status) {
-  // The stage a Status text belongs to — the same prefix matching
-  // the portal's tripStage() and boardView_'s terminal test use.
   var st = String(status || "").trim().toLowerCase();
   if (!st) return "";
   var bases = ["accepted", "declined", "arrived", "landed", "with client", "pob", "no-show", "cancelled"];
@@ -3169,9 +3409,6 @@ function tripsBoard_() {
 }
 
 function noShowTrigger_(body) {
-  // Bismark's trigger (admin-gated at the dispatch). Refuses any
-  // trip that isn't Landed / Arrived — a human progress or
-  // terminal status always wins, the same rule botFlight_ follows.
   var row = Number(body.row);
   if (!row || row < 2) throw new Error("Bad trip row.");
   var sh = coordSheet_();
@@ -3194,10 +3431,6 @@ function noShowTrigger_(body) {
 }
 
 function driverNotified_(body, email) {
-  // The greeter's close-out tap. Mirrors tripStatus's gate: the
-  // caller must be an approved staffer who is the row's GREETER
-  // (the driver notification is the greeter's job per the spec) or
-  // an admin, and the row must be waiting in "No-show confirmed".
   var isBoss = ADMIN_EMAILS.indexOf(email) >= 0;
   var rec = staffRecordFor_(email);
   if (!isBoss && (!rec || String(rec.status).toLowerCase() !== "approved"))
@@ -3223,6 +3456,7 @@ function driverNotified_(body, email) {
     "Driver notified by " + (greeter || "the greeter") + " — trip closed (no-show)");
   return { ok: true, written: written };
 }
+
 
 /* ============================================================
  * BIRTHDAY TEXTS (V38, Dec 2, 2026). Wording approved verbatim
@@ -3351,3 +3585,485 @@ function createBirthdayTriggers() {
   ScriptApp.newTrigger("runBirthdaysNow_").timeBased().atHour(9).nearMinute(0).everyDays(1).inTimezone("America/New_York").create();
   ScriptApp.newTrigger("sendQueuedStaffTexts_").timeBased().everyMinutes(1).create();
 }
+
+function tesMutedMail_(){ return null; }
+
+/* =====================================================================
+ * CLIENT INVOICE WATCHER (Dec 9 2026, Bismark's order): he builds each
+ * client invoice as a Google Sheet named "INV <num> <label>" and keeps
+ * it in TESSA FILES > Invoices — new ones loose in that folder, filed
+ * ones in its year subfolders. This watcher (hooked into the 5-minute
+ * xeroDrain_) files every NEW invoice into the Invoices Due tracker
+ * (Status Open) and queues it for Xero as an ACCREC sales invoice
+ * through the outbox. The "Client Invoice Log" tab is the
+ * never-process-twice ledger. On the FIRST run, files already sitting
+ * in the year subfolders are baselined (they predate the tracker or
+ * are already tracked); loose files in the Invoices root are always
+ * processed live. An invoice number already in the tracker is logged
+ * and skipped — never double-added, never double-posted to Xero.
+ * This watcher sends NO email.
+ * ===================================================================== */
+var TES_INVOICE_ROOT_ID_ = "1_pw7mvwUWjoGk7O0foHM3WO1kzYRPcje"; // TESSA FILES > Invoices
+
+function clientInvoiceLogSheet_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Client Invoice Log");
+  if (!sh) {
+    sh = ss.insertSheet("Client Invoice Log");
+    sh.getRange(1, 1, 1, 8).setValues([["Timestamp", "FileId", "File Name", "Invoice", "Client", "Amount", "Status", "Detail"]]);
+  }
+  return sh;
+}
+
+function clientInvoiceNumKey_(s) { return String(s || "").replace(/[^0-9]/g, ""); }
+
+function clientInvoiceClientName_(billToText, fileName) {
+  var t = (String(billToText || "") + " " + String(fileName || "")).toLowerCase();
+  if (/abercombie|abercrombie|akorn|#akb/.test(t)) return "Akorn";
+  if (/b ?school/.test(t)) return "Bschool Travel";
+  if (/ultimate/.test(t)) return "Ultimate Transportation";
+  var m = String(billToText || "").match(/BILL TO:\s*([^\n]+)/i);
+  if (m && m[1].trim()) return m[1].trim().replace(/^bill to:\s*/i, "").replace(/\s+/g, " ");
+  return "";
+}
+
+/* Read the fields the watcher needs out of one of Bismark's invoice
+ * sheets: the NO: number, the BILL TO block, the Event Name, and the
+ * Total (falling back to Balance). Scans the first sheet's A1:J80. */
+function parseClientInvoiceSheet_(fileId) {
+  var out = { no: "", billTo: "", event: "", amount: 0 };
+  var ss = SpreadsheetApp.openById(fileId);
+  var sh = ss.getSheets()[0];
+  var vals = sh.getRange(1, 1, 80, 10).getValues();
+  function rightNum_(row, j) {
+    for (var k = j + 1; k < row.length; k++) {
+      var a = num_(String(row[k] == null ? "" : row[k]).replace(/[$,]/g, ""));
+      if (a) return a;
+    }
+    return 0;
+  }
+  function rightText_(row, j) {
+    for (var k = j + 1; k < row.length; k++) {
+      if (String(row[k] || "").trim()) return String(row[k]).trim();
+    }
+    return "";
+  }
+  for (var i = 0; i < vals.length; i++) {
+    for (var j = 0; j < vals[i].length; j++) {
+      var cell = String(vals[i][j] || "").trim();
+      if (!cell) continue;
+      var low = cell.toLowerCase();
+      if (low === "no:" || low === "no") { if (!out.no) out.no = rightText_(vals[i], j); }
+      else if (low.indexOf("bill to:") >= 0 && cell.length > 8) { out.billTo = cell; }
+      else if (low.indexOf("event name:") === 0) { if (!out.event) out.event = rightText_(vals[i], j); }
+      else if (low === "total:" || low === "total") { var t1 = rightNum_(vals[i], j); if (t1) out.amount = t1; }
+      else if (low === "balance") { if (!out.amount) { var t2 = rightNum_(vals[i], j); if (t2) out.amount = t2; } }
+    }
+  }
+  return out;
+}
+
+function fileClientInvoices_() {
+  var root = DriveApp.getFolderById(TES_INVOICE_ROOT_ID_);
+  var log = clientInvoiceLogSheet_();
+  var logVals = log.getDataRange().getValues();
+  var logged = {};
+  for (var i = 1; i < logVals.length; i++) if (logVals[i][1]) logged[String(logVals[i][1])] = true;
+  var firstRun = logVals.length <= 1;
+  var dueNums = {};
+  readInvoicesDue_().forEach(function (r) { var k = clientInvoiceNumKey_(r.invoice); if (k) dueNums[k] = true; });
+  var jobs = [];
+  var subs = root.getFolders();
+  while (subs.hasNext()) {
+    var sub = subs.next();
+    if (!/^\d{4}$/.test(sub.getName())) continue; // YEAR folders only (2026, 2025, ...) — Bismark's rule, Dec 9
+    var fit = sub.getFiles();
+    while (fit.hasNext()) { var f1 = fit.next(); if (/^inv/i.test(f1.getName()) && !logged[f1.getId()]) jobs.push({ file: f1, baseline: firstRun }); }
+  }
+  // Files sitting loose in the Invoices root are drafts Bismark has not
+  // finished — NEVER filed. An invoice counts only once he moves it
+  // into a year folder. (Dec 9 correction: the first version filed
+  // loose files and put unfinished INV 236/237/238 in the tracker.)
+  jobs.forEach(function (job) { processClientInvoiceFile_(job.file, job.baseline, log, dueNums); });
+}
+
+function processClientInvoiceFile_(file, baseline, log, dueNums) {
+  var name = file.getName();
+  var m = name.match(/inv\s*(\d+)/i);
+  var invLabel = m ? ("INV " + m[1]) : name;
+  function logRow_(client, amount, status, detail) {
+    log.appendRow([new Date(), file.getId(), name, invLabel, client || "", amount || "", status, detail || ""]);
+    SpreadsheetApp.flush();
+  }
+  if (baseline) { logRow_("", "", "Baseline", "already in the folder when the watcher started — not auto-filed"); return; }
+  if (file.getMimeType() !== MimeType.GOOGLE_SHEETS) { logRow_("", "", "Needs review", "not a Google Sheet — file it by hand"); return; }
+  var parsed = {};
+  try { parsed = parseClientInvoiceSheet_(file.getId()); }
+  catch (e) { logRow_("", "", "Needs review", "could not open the sheet: " + String(e && e.message || e).slice(0, 120)); return; }
+  var client = clientInvoiceClientName_(parsed.billTo, name);
+  if (!parsed.amount) { logRow_(client, "", "Needs review", "no Total found in the sheet — add it to the tracker by hand"); return; }
+  var key = clientInvoiceNumKey_(invLabel);
+  if (dueNums[key]) { logRow_(client, parsed.amount, "Already tracked", "invoice number already in Invoices Due — not added again, not sent to Xero"); return; }
+  var sent = Utilities.formatDate(file.getDateCreated(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  var note = parsed.event || name.replace(/inv\s*\d+/i, "").replace(/#\S+/g, "").trim();
+  var detail = "";
+  if (parsed.no && clientInvoiceNumKey_(parsed.no) !== key) detail = "heads up: the sheet's own NO: reads " + parsed.no + " — filed under the file name " + invLabel;
+  invoiceSheet_().appendRow([invLabel, client, sent, parsed.amount, "Open", note]);
+  SpreadsheetApp.flush();
+  dueNums[key] = true;
+  try {
+    xeroOnClientInvoice_({ invoice: invLabel, client: client, event: parsed.event || note, amount: parsed.amount, date: sent, fileId: file.getId() });
+  } catch (eX) { /* the Xero queue must never break filing */ }
+  logRow_(client, parsed.amount, "Filed", detail || "added to Invoices Due + queued for Xero");
+}
+
+/* ===== New client invoice draft (Dec 10 2026, Bismark) ============
+ * The Tower button copies one of Bismark's own template masters
+ * (TESSA FILES > Invoices > Templates — a folder the watcher never
+ * scans, since it only reads year-named folders), stamps the next
+ * INV number, prefills client/event/conf, and drops the draft LOOSE
+ * in the Invoices root. Loose = unfinished: Bismark edits it in
+ * Sheets and moves it into the year folder himself, and only then
+ * does the watcher file tracker + Xero. This action creates NO
+ * tracker row, NO Xero record, and sends NO email. */
+var TES_INVOICE_TEMPLATES_ID_ = "1fK72_R3EHjEMHHw5NGhqHwbE_mubafjk"; // Invoices > Templates
+var TES_INVOICE_TEMPLATE_FLAT_ = "TEMPLATE — 8hr Flat (Bschool)";
+var TES_INVOICE_TEMPLATE_HOURLY_ = "TEMPLATE — Hourly";
+
+/* Per-client billing minimums (Bismark, Dec 10 2026): Akorn/A&K
+ * 4-hr min, Bschool 8-hr flat, Ultimate (Rudy) 5-hr min, Big Wave
+ * 5-hr min, everyone else 4-hr min unless pre-agreed. The minimum
+ * picks the template master: Bschool's 8hr-flat table, or the
+ * hourly table whose rate column is headed by the minimum. */
+function clientInvoiceRule_(client) {
+  var t = String(client || "").toLowerCase();
+  if (/b ?school/.test(t)) return { minimum: "8-hr flat", template: TES_INVOICE_TEMPLATE_FLAT_, minHours: 8 };
+  if (/ultimate|rudy/.test(t)) return { minimum: "5-hr min", template: TES_INVOICE_TEMPLATE_HOURLY_, minHours: 5 };
+  if (/big ?wave/.test(t)) return { minimum: "5-hr min", template: TES_INVOICE_TEMPLATE_HOURLY_, minHours: 5 };
+  return { minimum: "4-hr min", template: TES_INVOICE_TEMPLATE_HOURLY_, minHours: 4 };
+}
+
+/* Next client INV number: the highest number already used ANYWHERE
+ * — Drive file names in the Invoices root (drafts) and year folders
+ * (filed), the Invoices Due tracker, and the Client Invoice Log —
+ * plus one, never below 239 (INV 238 was the last generated).
+ * Numbers are never reused. Caller holds the script lock. */
+function nextClientInvoiceNumber_() {
+  var max = 238;
+  function consider_(s) {
+    var m = String(s || "").match(/inv\s*0*(\d+)/i);
+    if (m) { var n = parseInt(m[1], 10); if (n > max) max = n; }
+  }
+  var root = DriveApp.getFolderById(TES_INVOICE_ROOT_ID_);
+  var fit = root.getFiles();
+  while (fit.hasNext()) consider_(fit.next().getName());
+  var subs = root.getFolders();
+  while (subs.hasNext()) {
+    var sub = subs.next();
+    if (!/^\d{4}$/.test(sub.getName())) continue;
+    var sit = sub.getFiles();
+    while (sit.hasNext()) consider_(sit.next().getName());
+  }
+  readInvoicesDue_().forEach(function (r) { consider_(r.invoice); });
+  var logVals = clientInvoiceLogSheet_().getDataRange().getValues();
+  for (var i = 1; i < logVals.length; i++) { consider_(logVals[i][3]); consider_(logVals[i][2]); }
+  return max + 1;
+}
+
+function newClientInvoice_(body) {
+  var client = String(body.client || "").trim();
+  var eventName = String(body.eventName || "").trim();
+  var eventDates = String(body.eventDates || "").trim();
+  var conf = String(body.conf || "").trim();
+  if (!client) throw new Error("Pick the client first.");
+  if (!eventName) throw new Error("Give the event a name first.");
+  var rule = clientInvoiceRule_(client);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  var copy = null;
+  try {
+    var num = nextClientInvoiceNumber_();
+    var label = "INV " + num;
+    var tplFolder = DriveApp.getFolderById(TES_INVOICE_TEMPLATES_ID_);
+    var tit = tplFolder.getFilesByName(rule.template);
+    if (!tit.hasNext()) throw new Error("Template master not found: " + rule.template);
+    var fileName = label + " " + client + " " + eventName;
+    copy = tit.next().makeCopy(fileName, DriveApp.getFolderById(TES_INVOICE_ROOT_ID_));
+    var sh = SpreadsheetApp.openById(copy.getId()).getSheets()[0];
+    var vals = sh.getRange(1, 1, 40, 9).getValues();
+    var headerRow = 0, totalRow = 0;
+    for (var i = 0; i < vals.length; i++) {
+      for (var j = 0; j < vals[i].length; j++) {
+        var cell = String(vals[i][j] || "");
+        var low = cell.trim().toLowerCase();
+        if (!cell.trim()) continue;
+        if (low === "no:" || low === "no") sh.getRange(i + 1, j + 2).setValue(label);
+        else if (cell.indexOf("Billing Information") >= 0)
+          sh.getRange(i + 1, j + 1).setValue(cell.replace(/\b32807\b/g, "32825"));
+        else if (cell.indexOf("BILL TO:") >= 0) {
+          var block = cell.replace(/(BILL TO:\s*)[^\n]*/i, "$1" + client);
+          if (conf) block = block.replace(/(Conf #\s*)[^\n]*/i, "$1" + conf);
+          sh.getRange(i + 1, j + 1).setValue(block);
+        }
+        else if (low.indexOf("event name:") === 0) sh.getRange(i + 1, j + 2).setValue(eventName);
+        else if (low.indexOf("event dates:") === 0) sh.getRange(i + 1, j + 2).setValue(eventDates);
+        if (j === 0 && low === "date" && String(vals[i][8] || "").trim().toLowerCase() === "total") headerRow = i + 1;
+        if (j === 6 && (low === "total:" || low === "total")) totalRow = i + 1;
+      }
+    }
+    if (headerRow && totalRow && totalRow > headerRow + 1) {
+      // Clear any residual line data (masters ship clean; this keeps
+      // a hand-edited master from leaking old lines into a draft).
+      // Column I formulas stay — they blank themselves on empty rows.
+      var blank = [];
+      for (var r = headerRow + 1; r < totalRow; r++) blank.push(["", "", "", "", "", "", "", ""]);
+      sh.getRange(headerRow + 1, 1, blank.length, 8).setValues(blank);
+      sh.getRange(totalRow + 1, 8).setValue(""); // Paid / Taxes starts empty
+      if (rule.template === TES_INVOICE_TEMPLATE_HOURLY_)
+        sh.getRange(headerRow, 6).setValue(rule.minHours + " Hour Rate");
+    }
+    SpreadsheetApp.flush();
+    return { ok: true, number: label, fileName: fileName, url: copy.getUrl(), minimum: rule.minimum };
+  } catch (e) {
+    // A failed stamp must not burn the number: trash the half-made
+    // draft so the next attempt mints the same number again.
+    if (copy) { try { copy.setTrashed(true); } catch (eT) {} }
+    throw e;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ===== Staff Bio Cards (Dec 10 2026, Bismark) ======================
+ * Staff build their own profile in the portal: headshot + up to 4
+ * event photos, a bio (typed, or drafted for them from a few
+ * pointers), specialties, languages, years. APPROVAL-FIRST, like
+ * everything else: saving puts the card in Pending; only Bismark's
+ * Approve in the Tower makes it client-sendable, and ANY edit after
+ * approval drops it back to Pending. The client one-pager is a PDF
+ * Bismark sends himself — nothing is emailed from here (TEST MODE).
+ * Photos live unshared in TESSA FILES > Staff Photos > <name> and
+ * are served through this endpoint only (owner or boss), the same
+ * pattern as mydocfile. The bio drafter is a template composer in
+ * this file — no external AI service, no new cost. */
+var BIO_MAX_EVENT_PHOTOS_ = 4;
+var BIO_PHOTO_MAX_BYTES_ = 8 * 1024 * 1024;
+var BIO_PHOTO_TYPES_ = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/heic": "heic", "image/heif": "heif" };
+
+function staffBiosSheet_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("Staff Bios");
+  if (!sh) {
+    sh = ss.insertSheet("Staff Bios");
+    sh.getRange(1, 1, 1, 10).setValues([["Email", "Name", "Headshot file ID", "Event photo file IDs", "Bio", "Specialties", "Languages", "Years", "Status", "Updated"]]);
+  }
+  return sh;
+}
+
+function readBios_() {
+  var vals = staffBiosSheet_().getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < vals.length; i++) {
+    if (!vals[i][0]) continue;
+    out.push({
+      row: i + 1, email: String(vals[i][0] || "").toLowerCase(), name: String(vals[i][1] || ""),
+      headshotId: String(vals[i][2] || ""),
+      eventIds: String(vals[i][3] || "").split(",").map(function (s) { return s.trim(); }).filter(function (s) { return !!s; }),
+      bio: String(vals[i][4] || ""), specialties: String(vals[i][5] || ""),
+      languages: String(vals[i][6] || ""), years: String(vals[i][7] || ""),
+      status: String(vals[i][8] || "Draft"),
+      updated: vals[i][9] instanceof Date ? Utilities.formatDate(vals[i][9], sheetTz_(), "yyyy-MM-dd") : String(vals[i][9] || "")
+    });
+  }
+  return out;
+}
+
+function bioFor_(email) {
+  var e = String(email || "").toLowerCase(), found = null;
+  readBios_().forEach(function (b) { if (b.email === e) found = b; });
+  return found;
+}
+
+function bioFolder_(name) {
+  function child_(parent, n) {
+    var it = parent.getFoldersByName(n);
+    return it.hasNext() ? it.next() : parent.createFolder(n);
+  }
+  var root = null;
+  try { root = DriveApp.getFolderById("19pkxz8Cev32NQFRi_0B8A91eEJNzj_Wp"); } catch (e) { root = null; }
+  if (!root) {
+    var rootIt = DriveApp.getFoldersByName("TESSA FILES");
+    root = rootIt.hasNext() ? rootIt.next() : DriveApp.createFolder("TESSA FILES");
+  }
+  return child_(child_(root, "Staff Photos"), String(name || "Staff").replace(/[\\/:*?"<>|]/g, "").trim() || "Staff");
+}
+
+function bioSavePhoto_(folder, file, label) {
+  var mime = String((file && file.fileMime) || "").toLowerCase();
+  var ext = BIO_PHOTO_TYPES_[mime];
+  if (!ext) {
+    var fn = String((file && file.fileName) || ""), dot = fn.lastIndexOf(".");
+    var e2 = dot > 0 ? fn.slice(dot + 1).toLowerCase() : "";
+    if (["jpg", "jpeg", "png", "webp", "gif", "heic", "heif"].indexOf(e2) >= 0) { ext = e2 === "jpeg" ? "jpg" : e2; mime = "image/" + (ext === "jpg" ? "jpeg" : ext); }
+  }
+  if (!ext) throw new Error("Photos must be JPG, PNG, WebP, GIF or HEIC images.");
+  var bytes = Utilities.base64Decode(String(file.fileData || ""));
+  if (!bytes.length) throw new Error("That photo came through empty — nothing was saved.");
+  if (bytes.length > BIO_PHOTO_MAX_BYTES_) throw new Error("That photo is over 8 MB — pick a smaller one.");
+  var blob = Utilities.newBlob(bytes, mime, label + "." + ext);
+  return folder.createFile(blob).getId();
+}
+
+function bioTrash_(fileId) {
+  if (!fileId) return;
+  try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) { /* already gone */ }
+}
+
+/* Staffer saves their OWN profile. Name/email come from the Staff
+ * Logins record, never from the request body. Every save lands in
+ * Pending — approval never survives an edit. */
+function saveBio_(email, body) {
+  var rec = staffRecordFor_(email);
+  if (!rec || String(rec.status).toLowerCase() !== "approved") return { error: "unauthorized", detail: "account not approved" };
+  var name = (rec.first + " " + rec.last).trim();
+  var existing = bioFor_(email);
+  var folder = bioFolder_(name);
+  var headshotId = existing ? existing.headshotId : "";
+  if (body.removeHeadshot && headshotId) { bioTrash_(headshotId); headshotId = ""; }
+  if (body.headshot && body.headshot.fileData) {
+    var newHead = bioSavePhoto_(folder, body.headshot, name.replace(/\s+/g, "-") + "_headshot");
+    if (headshotId && headshotId !== newHead) bioTrash_(headshotId);
+    headshotId = newHead;
+  }
+  var keep = Array.isArray(body.keepEventIds) ? body.keepEventIds.map(String) : (existing ? existing.eventIds.slice() : []);
+  var oldIds = existing ? existing.eventIds : [];
+  keep = keep.filter(function (id) { return oldIds.indexOf(id) >= 0; });
+  var incoming = Array.isArray(body.newEventPhotos) ? body.newEventPhotos.filter(function (f) { return f && f.fileData; }) : [];
+  if (keep.length + incoming.length > BIO_MAX_EVENT_PHOTOS_) {
+    throw new Error("Up to " + BIO_MAX_EVENT_PHOTOS_ + " event photos — remove one first. Nothing was saved.");
+  }
+  oldIds.forEach(function (id) { if (keep.indexOf(id) < 0) bioTrash_(id); });
+  var eventIds = keep.slice();
+  incoming.forEach(function (f, i) {
+    eventIds.push(bioSavePhoto_(folder, f, name.replace(/\s+/g, "-") + "_event-" + (eventIds.length + 1)));
+  });
+  var rowVals = [email, name, headshotId, eventIds.join(","),
+    String(body.bio || "").slice(0, 2000).trim(),
+    String(body.specialties || "").slice(0, 300).trim(),
+    String(body.languages || "").slice(0, 300).trim(),
+    String(body.years || "").slice(0, 40).trim(),
+    "Pending", new Date()];
+  var sh = staffBiosSheet_();
+  if (existing) sh.getRange(existing.row, 1, 1, 10).setValues([rowVals]);
+  else sh.appendRow(rowVals);
+  SpreadsheetApp.flush();
+  return { ok: true, status: "Pending", headshotId: headshotId, eventIds: eventIds };
+}
+
+/* Bio drafter: a template composer, not an external AI service —
+ * varied sentence structures chosen by a hash of the pointers, so
+ * two staff with similar pointers still read differently. The
+ * staffer edits the draft before saving; nothing is auto-saved. */
+function bioDraft_(email, body) {
+  var rec = staffRecordFor_(email);
+  if (!rec || String(rec.status).toLowerCase() !== "approved") return { error: "unauthorized", detail: "account not approved" };
+  var first = rec.first || "Our teammate";
+  var years = String(body.years || "").trim();
+  var spec = String(body.specialties || "").trim().replace(/\.$/, "");
+  var langs = String(body.languages || "").trim().replace(/\.$/, "");
+  var cities = String(body.cities || "").trim().replace(/\.$/, "");
+  var fun = String(body.funFact || "").trim().replace(/\.$/, "");
+  var seedStr = (email + years + spec + langs + cities + fun).toLowerCase();
+  var h = 0;
+  for (var i = 0; i < seedStr.length; i++) h = ((h << 5) - h + seedStr.charCodeAt(i)) | 0;
+  function pick(arr) { return arr[Math.abs(h + arr.length * 7) % arr.length]; }
+  var yrsNum = parseInt(years, 10);
+  var yrsPhrase = years ? (isNaN(yrsNum) ? years : (yrsNum + (yrsNum === 1 ? " year" : " years"))) : "";
+  var openers = [
+    first + " brings" + (yrsPhrase ? " " + yrsPhrase + " of" : "") + " hands-on event experience to every assignment" + (cities ? ", with programs delivered across " + cities : "") + ".",
+    "With" + (yrsPhrase ? " " + yrsPhrase + " in the field" : " a calm, can-do approach") + ", " + first + " is the kind of teammate clients ask for by name" + (cities ? " — from " + cities + " and beyond" : "") + ".",
+    first + " is a Travel Event Staffing professional" + (yrsPhrase ? " with " + yrsPhrase + " of experience" : "") + (cities ? ", at home on programs in " + cities : "") + "."
+  ];
+  var middles = [];
+  if (spec) middles.push(pick([
+    "Specialties include " + spec + " — handled with the polish and pace live events demand.",
+    "Known for " + spec + ", " + first + " keeps guests informed, on schedule, and smiling.",
+    "From " + spec + ", every detail is covered before guests ever have to ask."
+  ]));
+  if (langs) middles.push(pick([
+    first + " works comfortably in " + langs + ", so international guests always have a friendly point of contact.",
+    "Fluent in " + langs + ", " + first + " makes every guest feel looked after in their own language."
+  ]));
+  var closers = [
+    "Reliable, warm, and unflappable when plans change, " + first + " is ready to make your next program seamless.",
+    "Clients count on " + first + " for a steady hand and a genuine welcome — exactly what we promise on every event.",
+    "Put " + first + " on your program and consider your guests in expert hands."
+  ];
+  var parts = [pick(openers)].concat(middles);
+  if (fun) parts.push("A little more about " + first + ": " + fun.charAt(0).toLowerCase() + fun.slice(1) + ".");
+  parts.push(pick(closers));
+  return { ok: true, bio: parts.join(" ") };
+}
+
+function bioPhotoData_(email, fileId) {
+  var id = String(fileId || "");
+  if (!id) return { error: "no-file" };
+  var owner = null;
+  readBios_().forEach(function (b) {
+    if (b.headshotId === id || b.eventIds.indexOf(id) >= 0) owner = b;
+  });
+  if (!owner) return { error: "not-found" };
+  if (!isAdmin_(email) && owner.email !== email) return { error: "not-yours" };
+  var file = DriveApp.getFileById(id);
+  var blob = file.getBlob();
+  if (blob.getBytes().length > 15000000) return { error: "too-large" };
+  return { ok: true, fileName: file.getName(), mime: blob.getContentType() || "image/jpeg",
+    data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+function bioEsc_(s) {
+  return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/* Client one-pager: TES-branded PDF, APPROVED cards only. Filed in
+ * the staffer's Staff Photos folder; Bismark sends it himself. */
+function bioOnePager_(targetEmail) {
+  var b = bioFor_(targetEmail);
+  if (!b) return { error: "not-found", detail: "No bio card for that staffer yet." };
+  if (b.status !== "Approved") return { error: "not-approved", detail: "This card is " + b.status + " — approve it before it goes to a client." };
+  function imgTag_(fileId, style) {
+    if (!fileId) return "";
+    try {
+      var blob = DriveApp.getFileById(fileId).getBlob();
+      return "<img style=\"" + style + "\" src=\"data:" + (blob.getContentType() || "image/jpeg") + ";base64," + Utilities.base64Encode(blob.getBytes()) + "\">";
+    } catch (e) { return ""; }
+  }
+  var meta = [];
+  if (b.specialties) meta.push("<b>Specialties:</b> " + bioEsc_(b.specialties));
+  if (b.languages) meta.push("<b>Languages:</b> " + bioEsc_(b.languages));
+  if (b.years) meta.push("<b>Experience:</b> " + bioEsc_(b.years) + (/^\d+$/.test(b.years.trim()) ? " years" : ""));
+  var eventImgs = b.eventIds.map(function (id) {
+    return imgTag_(id, "width:23%;height:110px;object-fit:cover;border-radius:8px;margin-right:2%");
+  }).join("");
+  var html = "<html><head><meta charset=\"utf-8\"><style>" +
+    "body{font-family:Helvetica,Arial,sans-serif;color:#1a1a1a;margin:0;padding:36px 42px}" +
+    ".brand{background:#111;color:#f7d57b;padding:16px 20px;border-radius:10px;font-size:20px;font-weight:bold;letter-spacing:1px}" +
+    ".brand small{display:block;color:#fff;font-size:11px;letter-spacing:3px;margin-top:3px}" +
+    "h1{font-size:28px;margin:22px 0 4px}.meta{color:#444;font-size:13px;line-height:1.7;margin:10px 0}" +
+    ".bio{font-size:15px;line-height:1.65;margin:14px 0}.foot{margin-top:26px;border-top:2px solid #f7d57b;padding-top:10px;color:#666;font-size:11px}" +
+    "</style></head><body>" +
+    "<div class=\"brand\">TRAVEL EVENT STAFFING<small>EVENT LOGISTICS &amp; MANAGEMENT</small></div>" +
+    "<table style=\"width:100%;margin-top:20px\"><tr><td style=\"width:170px;vertical-align:top\">" +
+    imgTag_(b.headshotId, "width:160px;height:190px;object-fit:cover;border-radius:10px") +
+    "</td><td style=\"vertical-align:top;padding-left:18px\"><h1>" + bioEsc_(b.name) + "</h1>" +
+    "<div class=\"meta\">" + meta.join("<br>") + "</div>" +
+    "<div class=\"bio\">" + bioEsc_(b.bio) + "</div></td></tr></table>" +
+    (eventImgs ? "<div style=\"margin-top:18px\">" + eventImgs + "</div>" : "") +
+    "<div class=\"foot\">Travel Event Staffing — professional event staff, guides, and greeters. We look forward to welcoming your guests.</div>" +
+    "</body></html>";
+  var fileName = b.name.replace(/\s+/g, "-") + "_Bio-Card.pdf";
+  var pdfBlob = Utilities.newBlob(html, MimeType.HTML, fileName).getAs(MimeType.PDF);
+  var file = bioFolder_(b.name).createFile(pdfBlob.setName(fileName));
+  return { ok: true, url: file.getUrl(), fileName: fileName };
+}
+

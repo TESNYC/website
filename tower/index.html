@@ -261,6 +261,15 @@
   <div class="panel" id="p-invoices">
     <h2>📥 Invoices Due to Us <span id="invDueCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p class="x-note" style="color:#b8b8b8;margin-bottom:10px">What clients still owe us. When one pays, tap Mark paid and it clears off the list.</p>
+    <button type="button" id="newInvBtn" style="margin-bottom:10px">🧾 New client invoice</button>
+    <form class="shift" id="newInvForm" style="display:none;margin-bottom:10px">
+      <label>Client <input id="newInvClient" placeholder="Start typing…" autocomplete="off"></label>
+      <label>Event Name <input id="newInvEvent" placeholder="e.g. Innovation NYC"></label>
+      <label>Event Dates <input id="newInvDates" placeholder="e.g. 12/15-17/2026"></label>
+      <label>Conf # <input id="newInvConf" placeholder="optional"></label>
+      <div style="display:flex;gap:8px;align-items:end"><button type="submit" id="newInvCreate">Create draft</button></div>
+    </form>
+    <p id="newInvMsg" style="margin-bottom:10px"></p>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>Client</th><th>Invoice</th><th>Amount</th><th></th></tr></thead>
       <tbody id="invDueBody"><tr><td colspan="4">Loading…</td></tr></tbody>
@@ -467,9 +476,9 @@
 <script src="firebase-config.js?v=210"></script>
 <script src="../portal/app-login.js?v=15"></script>
 <script src="auth.js?v=226"></script>
-<script src="sync.js?v=251"></script>
+<script src="sync.js?v=252"></script>
 <script src="messaging.js?v=14"></script>
-<script src="tower.js?v=303"></script>
+<script src="tower.js?v=304"></script>
 <script src="../portal/ads.js?v=3"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>

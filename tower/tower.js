@@ -1068,6 +1068,46 @@ async function loadInvoicesDue(){
   }
 }
 
+/* New client invoice (Dec 10 2026, Bismark): starts a draft from his
+ * own Sheets template — next INV number stamped, client/event/conf
+ * prefilled, dropped loose in the Invoices root. We finish it in
+ * Sheets and move it into the year folder; only then does it file. */
+const newInvBtn = document.getElementById("newInvBtn");
+if (newInvBtn) {
+  const form = document.getElementById("newInvForm");
+  const msg = document.getElementById("newInvMsg");
+  wireClientPick_(document.getElementById("newInvClient"));
+  newInvBtn.addEventListener("click", () => {
+    form.style.display = form.style.display === "none" ? "" : "none";
+    if (form.style.display !== "none") document.getElementById("newInvClient").focus();
+  });
+  form.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const client = document.getElementById("newInvClient").value.trim();
+    const eventName = document.getElementById("newInvEvent").value.trim();
+    const eventDates = document.getElementById("newInvDates").value.trim();
+    const conf = document.getElementById("newInvConf").value.trim();
+    if (!client || !eventName) {
+      msg.textContent = "We need the client and the event name first.";
+      msg.style.color = "var(--red)"; return;
+    }
+    const btn = document.getElementById("newInvCreate");
+    btn.disabled = true; btn.textContent = "Creating…";
+    msg.textContent = "";
+    try {
+      const r = await TowerSync.newClientInvoice({ client, eventName, eventDates, conf });
+      msg.innerHTML = "✓ " + esc(r.number) + " draft created — " + esc(r.minimum) +
+        '. <a href="' + esc(r.url) + '" target="_blank" rel="noopener">Open in Sheets</a>';
+      msg.style.color = "#7fc97f";
+      form.reset(); form.style.display = "none";
+    } catch (e) {
+      msg.textContent = "Could not create the draft: " + e.message;
+      msg.style.color = "var(--red)";
+    }
+    btn.disabled = false; btn.textContent = "Create draft";
+  });
+}
+
 const invDueBodyEl = document.getElementById("invDueBody");
 if (invDueBodyEl) invDueBodyEl.addEventListener("click", async ev => {
   const undoBtn = ev.target.closest(".inv-undo");

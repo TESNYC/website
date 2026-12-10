@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+/* TES OnSite app on iPad: show the Tower's DESKTOP layout, not the
+ * phone-style stacked view (Bismark, Dec 3 2026). iPad portrait widths
+ * (768-834pt) fall under the Tower's 1024/1100px desktop breakpoints, so
+ * in the app on an iPad we give the page a 1280px layout viewport - every
+ * desktop media query and JS width check then engages, scaled to fit.
+ * Phones in the app and every browser (desktop included) are untouched:
+ * this only runs inside the native app on an iPad-form-factor device. */
+(function(){
+  function apply(){
+    try{
+      var C=window.Capacitor;
+      if(!C||typeof C.isNativePlatform!=="function"||!C.isNativePlatform())return false;
+      var ua=navigator.userAgent||"";
+      var ipad=/iPad/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)||(Math.min(screen.width,screen.height)>=768&&navigator.maxTouchPoints>0);
+      if(!ipad)return true;
+      var m=document.querySelector('meta[name="viewport"]');
+      if(m)m.setAttribute("content","width=1280");
+      document.documentElement.classList.add("ipad-desktop");
+      return true;
+    }catch(e){return false;}
+  }
+  if(!apply()){
+    document.addEventListener("DOMContentLoaded",apply);
+    window.addEventListener("load",apply);
+  }
+})();
+</script>
+
+<title>Money Trackers — Command Tower — Travel Event Staffing</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="tower.css?v=187">
+<link rel="stylesheet" href="login.css?v=2">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="../assets/logo-black.svg">
+<link rel="manifest" href="../manifest.json">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="TES Staff">
+<link rel="apple-touch-icon" href="../assets/logo-black.svg">
+</head>
+<body class="locked">
+<header>
+  <h1><img class="logo-img" src="../assets/logo-black.svg" alt="Travel Event Staffing logo">MONEY TRACKERS</h1>
+  <div>
+    <a class="btn ghost" href="index.html" style="text-decoration:none">← Back to Command Tower</a>
+  </div>
+  <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
+</header>
+<main id="pageMain">
+  <div class="notice" id="trkNotice">Loading the trackers from Master Hours…</div>
+
+  <div class="stats">
+    <div class="stat"><div class="label">Vendor Pay Owed</div><div class="value" id="trkVenTotal">—</div><div class="sub" id="trkVenSub">unpaid vendor rows</div></div>
+    <div class="stat"><div class="label">Staff Payroll Owed</div><div class="value" id="trkStaffTotal">—</div><div class="sub" id="trkStaffSub">unpaid shifts</div></div>
+    <div class="stat"><div class="label">Invoices Due to Us</div><div class="value" id="trkInvTotal">—</div><div class="sub" id="trkInvSub">open client invoices</div></div>
+    <div class="stat"><div class="label">Net Open</div><div class="value" id="trkNet">—</div><div class="sub">due to us minus vendor + staff owed</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>💸 Vendor Pay</h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">What we owe outside vendors. Add and mark paid from the Vendor Pay panel in the Command Tower.</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Vendor</th><th>Event</th><th>Amount</th><th>Due</th><th>Paid</th><th>Note</th></tr></thead>
+      <tbody id="trkVenBody"><tr><td colspan="6">Loading…</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <div class="panel">
+    <h2>👥 Staff Payroll Owed</h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">What we owe our own staff — the yellow rows in Master Hours. Pay and mark paid from Who We Owe in the Command Tower.</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Staff</th><th>Shifts</th><th>Amount Owed</th></tr></thead>
+      <tbody id="trkStaffBody"><tr><td colspan="3">Loading…</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <div class="panel">
+    <h2>📥 Invoices Due to Us</h2>
+    <p style="color:#b8b8b8;margin-bottom:10px">What clients still owe us. Mark paid from the Command Tower; if one was marked in error, undo it below.</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Client</th><th>Invoice</th><th>Amount</th></tr></thead>
+      <tbody id="trkInvBody"><tr><td colspan="3">Loading…</td></tr></tbody>
+    </table></div>
+    <div id="trkInvPaidWrap" style="display:none;margin-top:14px">
+      <p style="color:#b8b8b8;margin-bottom:6px">Paid invoices — marked paid in error? Undo puts it back on the due list:</p>
+      <div style="overflow-x:auto"><table>
+        <tbody id="trkInvPaidBody"></tbody>
+      </table></div>
+    </div>
+  </div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="firebase-config.js?v=210"></script>
+<script src="../portal/app-login.js?v=15"></script>
+<script src="auth.js?v=226"></script>
+<script src="sync.js?v=252"></script>
+<script src="trackers.js?v=215"></script>
+<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
+</body>
+</html>
