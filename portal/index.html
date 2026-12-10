@@ -204,17 +204,58 @@
       <button type="button" class="docview packet-form" data-form="Code of Conduct" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">Code of Conduct</button>
     </div>
   </div>
+
+  <div class="panel" id="profilePanel" style="display:none">
+    <h2>🪪 My Profile — Bio Card</h2>
+    <p style="color:#b8b8b8;margin-bottom:12px">Your bio card is what we share with clients when we put you on a program. Add a headshot, a few photos of you working events, and a short bio. Bismark approves every card before it goes to a client — any change sends it back for approval.</p>
+    <p id="profStatus" style="margin-bottom:12px"></p>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px">
+      <div>
+        <div style="color:#b8b8b8;font-size:.85rem;margin-bottom:6px">Headshot</div>
+        <img id="profHeadImg" alt="" style="width:130px;height:155px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:none">
+        <div id="profHeadEmpty" style="width:130px;height:155px;border-radius:10px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;color:#b8b8b8;font-size:.85rem;text-align:center;padding:8px">No headshot yet</div>
+        <label style="display:block;margin-top:8px;font-size:.9rem">Choose headshot <input id="profHeadFile" type="file" accept="image/*"></label>
+      </div>
+      <div style="flex:1;min-width:240px">
+        <div style="color:#b8b8b8;font-size:.85rem;margin-bottom:6px">Working at events (up to 4)</div>
+        <div id="profEventImgs" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+        <label style="display:block;margin-top:8px;font-size:.9rem">Add event photos <input id="profEventFiles" type="file" accept="image/*" multiple></label>
+      </div>
+    </div>
+    <form class="shift" id="profileForm">
+      <label style="grid-column:1/-1">Your bio <textarea id="profBio" rows="4" maxlength="2000" placeholder="A few sentences about you — your experience, what you do best, what guests love about you."></textarea></label>
+      <label>Specialties <input id="profSpec" placeholder="e.g. Airport greets, city tours, hospitality desk"></label>
+      <label>Languages <input id="profLang" placeholder="e.g. English, Spanish"></label>
+      <label>Years of experience <input id="profYears" placeholder="e.g. 6"></label>
+      <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+        <button type="submit" id="profSave">Save Profile</button>
+        <button type="button" id="profHelpBtn" style="background:none;color:var(--gold);border:1px solid var(--line)">✨ Help me write it</button>
+      </div>
+    </form>
+    <div id="profHelp" style="display:none;margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:14px">
+      <p style="color:#b8b8b8;margin-bottom:10px">Give us a few pointers and we will draft your bio — edit it before you save.</p>
+      <form class="shift" id="profHelpForm">
+        <label>Years of experience <input id="phYears" placeholder="e.g. 6"></label>
+        <label>Specialties <input id="phSpec" placeholder="e.g. airport greets and city tours"></label>
+        <label>Languages <input id="phLang" placeholder="e.g. English and Spanish"></label>
+        <label>Cities you work <input id="phCities" placeholder="e.g. New York and Boston"></label>
+        <label style="grid-column:1/-1">One fun fact <input id="phFun" placeholder="e.g. has greeted guests from 40 countries"></label>
+        <div style="display:flex;gap:8px;align-items:end"><button type="submit" id="phGo">Draft My Bio</button></div>
+      </form>
+    </div>
+    <p id="profMsg" style="margin-top:10px"></p>
+  </div>
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true; window.PORTAL_LOGIN = true;</script>
-<script src="../tower/sync.js?v=248"></script>
+<script src="../tower/sync.js?v=251"></script>
 <script src="app-login.js?v=15"></script>
 <script src="../tower/auth.js?v=226"></script>
 <script src="../tower/messaging.js?v=14"></script>
-<script src="portal.js?v=244"></script>
+<script src="portal.js?v=245"></script>
 <script src="ads.js?v=3"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>

@@ -441,6 +441,13 @@ const TowerSync = {
   async loadMyDocuments(){ return this._get({action:"mydocuments"}); },
   async loadMyDocumentFile(row){ return this._get({action:"mydocfile", row: row}); },
   async loadPacketForm(item){ return this._get({action:"packetform", item: item}); },
+  async loadMyBio(){ return this._get({action:"mybio"}); },
+  async saveBio(payload){ return this._post(Object.assign({action:"saveBio"}, payload)); },
+  async bioDraft(payload){ return this._post(Object.assign({action:"bioDraft"}, payload)); },
+  async loadBioPhoto(fileId){ return this._get({action:"biophoto", fileId: fileId}); },
+  async loadBios(){ return this._get({action:"bios"}); },
+  async reviewBio(email, decision){ return this._post({action:"reviewBio", email: email, decision: decision}); },
+  async bioOnePager(email){ return this._post({action:"bioOnePager", email: email}); },
   async loadStaffDocuments(){ return this._get({action:"staffDocuments"}); },
   async onboardStaff(person){
     // Admin (v0.51.0): {email, last, first} — ONE action onboards a

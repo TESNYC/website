@@ -94,6 +94,7 @@ function renderMine_(data) {
     setupClock(shifts);
     setupExpenses(shifts);
     setupDocuments();
+    setupProfile();
     initInbox();
     initOffersP(data.name);
     const startToday = new Date(); startToday.setHours(0, 0, 0, 0);
@@ -1177,3 +1178,175 @@ async function doTripStatus(btn){
     btn.disabled = false;
   }
 }
+
+/* ---------- My Profile — bio card (Dec 10 2026) ----------
+ * Staff build their client bio card here: headshot + up to 4 event
+ * photos + bio/specialties/languages/years. Saving sends the card
+ * to Bismark for approval; nothing reaches a client until he
+ * approves it in the Tower. Photos are served by the endpoint
+ * (owner-only), never from shared Drive links. */
+let PROF_ = null;        // saved profile from the endpoint
+let PROF_KEEP_ = [];     // existing event photo IDs kept
+let PROF_NEW_ = [];      // new event photo Files queued
+let PROF_HEAD_FILE_ = null;
+function profStatusHtml_(status) {
+  if (status === "Approved") return '<span style="color:#8fd18f">✅ Approved — your card is ready to share with clients.</span>';
+  if (status === "Pending") return '<span style="color:var(--gold)">⏳ Pending approval — Bismark reviews every card before it goes to a client.</span>';
+  if (status === "Rejected") return '<span style="color:#e88">Needs changes — update your card and save again for another look.</span>';
+  return '<span style="color:#b8b8b8">Not saved yet — build your card below and save it for approval.</span>';
+}
+async function profPhotoUrl_(fileId) {
+  const r = await TowerSync.loadBioPhoto(fileId);
+  if (!r || r.error || !r.data) throw new Error((r && r.error) || "photo load failed");
+  return "data:" + (r.mime || "image/jpeg") + ";base64," + r.data;
+}
+function renderProfEvents_() {
+  const box = document.getElementById("profEventImgs");
+  if (!box) return;
+  box.innerHTML = "";
+  PROF_KEEP_.forEach(id => {
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "position:relative";
+    const img = document.createElement("img");
+    img.alt = "";
+    img.style.cssText = "width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block";
+    profPhotoUrl_(id).then(u => { img.src = u; }).catch(() => { img.alt = "photo"; });
+    const x = document.createElement("button");
+    x.type = "button"; x.textContent = "✕";
+    x.title = "Remove this photo";
+    x.style.cssText = "position:absolute;top:2px;right:2px;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,.65);color:#fff;border:none;cursor:pointer";
+    x.addEventListener("click", () => { PROF_KEEP_ = PROF_KEEP_.filter(k => k !== id); renderProfEvents_(); });
+    wrap.appendChild(img); wrap.appendChild(x); box.appendChild(wrap);
+  });
+  PROF_NEW_.forEach((f, i) => {
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "position:relative";
+    const img = document.createElement("img");
+    img.alt = "";
+    img.src = URL.createObjectURL(f);
+    img.style.cssText = "width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--gold-deep);display:block";
+    const x = document.createElement("button");
+    x.type = "button"; x.textContent = "✕";
+    x.title = "Remove this photo";
+    x.style.cssText = "position:absolute;top:2px;right:2px;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,.65);color:#fff;border:none;cursor:pointer";
+    x.addEventListener("click", () => { PROF_NEW_.splice(i, 1); renderProfEvents_(); });
+    wrap.appendChild(img); wrap.appendChild(x); box.appendChild(wrap);
+  });
+  if (!PROF_KEEP_.length && !PROF_NEW_.length) {
+    box.innerHTML = '<span style="color:#b8b8b8;font-size:.9rem">No event photos yet.</span>';
+  }
+}
+async function setupProfile() {
+  const panel = document.getElementById("profilePanel");
+  if (!panel || panel.dataset.wired) return;
+  panel.dataset.wired = "1";
+  panel.style.display = "";
+  const msg = document.getElementById("profMsg");
+  try {
+    const r = await TowerSync.loadMyBio();
+    PROF_ = (r && r.profile) || null;
+  } catch (e) { PROF_ = null; }
+  document.getElementById("profStatus").innerHTML = profStatusHtml_(PROF_ ? PROF_.status : "");
+  if (PROF_) {
+    document.getElementById("profBio").value = PROF_.bio || "";
+    document.getElementById("profSpec").value = PROF_.specialties || "";
+    document.getElementById("profLang").value = PROF_.languages || "";
+    document.getElementById("profYears").value = PROF_.years || "";
+    PROF_KEEP_ = (PROF_.eventIds || []).slice();
+    if (PROF_.headshotId) {
+      profPhotoUrl_(PROF_.headshotId).then(u => {
+        const img = document.getElementById("profHeadImg");
+        img.src = u; img.style.display = "";
+        document.getElementById("profHeadEmpty").style.display = "none";
+      }).catch(() => {});
+    }
+  }
+  renderProfEvents_();
+  document.getElementById("profHeadFile").addEventListener("change", ev => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    PROF_HEAD_FILE_ = f;
+    const img = document.getElementById("profHeadImg");
+    img.src = URL.createObjectURL(f); img.style.display = "";
+    document.getElementById("profHeadEmpty").style.display = "none";
+  });
+  document.getElementById("profEventFiles").addEventListener("change", ev => {
+    const files = Array.prototype.slice.call(ev.target.files || []);
+    const room = 4 - PROF_KEEP_.length - PROF_NEW_.length;
+    if (files.length > room) {
+      msg.textContent = "Up to 4 event photos — only the first " + Math.max(room, 0) + " were added.";
+      msg.style.color = "#e88";
+    }
+    PROF_NEW_ = PROF_NEW_.concat(files.slice(0, Math.max(room, 0)));
+    ev.target.value = "";
+    renderProfEvents_();
+  });
+  document.getElementById("profHelpBtn").addEventListener("click", () => {
+    const h = document.getElementById("profHelp");
+    h.style.display = h.style.display === "none" ? "" : "none";
+    const y = document.getElementById("profYears").value, s = document.getElementById("profSpec").value, l = document.getElementById("profLang").value;
+    if (y) document.getElementById("phYears").value = y;
+    if (s) document.getElementById("phSpec").value = s;
+    if (l) document.getElementById("phLang").value = l;
+  });
+  document.getElementById("profHelpForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const btn = document.getElementById("phGo");
+    btn.disabled = true; btn.textContent = "Drafting…";
+    try {
+      const r = await TowerSync.bioDraft({
+        years: document.getElementById("phYears").value.trim(),
+        specialties: document.getElementById("phSpec").value.trim(),
+        languages: document.getElementById("phLang").value.trim(),
+        cities: document.getElementById("phCities").value.trim(),
+        funFact: document.getElementById("phFun").value.trim()
+      });
+      if (!r || r.error) throw new Error((r && (r.detail || r.error)) || "draft failed");
+      document.getElementById("profBio").value = r.bio;
+      if (document.getElementById("phSpec").value.trim()) document.getElementById("profSpec").value = document.getElementById("phSpec").value.trim();
+      if (document.getElementById("phLang").value.trim()) document.getElementById("profLang").value = document.getElementById("phLang").value.trim();
+      if (document.getElementById("phYears").value.trim()) document.getElementById("profYears").value = document.getElementById("phYears").value.trim();
+      msg.textContent = "Draft ready in the bio box — make it yours, then Save Profile.";
+      msg.style.color = "var(--gold)";
+      document.getElementById("profBio").focus();
+    } catch (e) {
+      msg.textContent = "Could not draft that: " + (e.message || e);
+      msg.style.color = "#e88";
+    }
+    btn.disabled = false; btn.textContent = "Draft My Bio";
+  });
+  document.getElementById("profileForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const btn = document.getElementById("profSave");
+    btn.disabled = true; btn.textContent = "Saving…";
+    msg.textContent = "";
+    try {
+      const payload = {
+        bio: document.getElementById("profBio").value.trim(),
+        specialties: document.getElementById("profSpec").value.trim(),
+        languages: document.getElementById("profLang").value.trim(),
+        years: document.getElementById("profYears").value.trim(),
+        keepEventIds: PROF_KEEP_.slice()
+      };
+      if (PROF_HEAD_FILE_) payload.headshot = await fileToPayload(PROF_HEAD_FILE_);
+      if (PROF_NEW_.length) {
+        payload.newEventPhotos = [];
+        for (const f of PROF_NEW_) payload.newEventPhotos.push(await fileToPayload(f));
+      }
+      const r = await TowerSync.saveBio(payload);
+      if (!r || r.error) throw new Error((r && (r.detail || r.error)) || "save failed");
+      PROF_KEEP_ = (r.eventIds || []).slice();
+      PROF_NEW_ = []; PROF_HEAD_FILE_ = null;
+      document.getElementById("profHeadFile").value = "";
+      document.getElementById("profStatus").innerHTML = profStatusHtml_(r.status);
+      renderProfEvents_();
+      msg.textContent = "Saved — your card is with Bismark for approval.";
+      msg.style.color = "var(--gold)";
+    } catch (e) {
+      msg.textContent = "Not saved: " + (e.message || e);
+      msg.style.color = "#e88";
+    }
+    btn.disabled = false; btn.textContent = "Save Profile";
+  });
+}
+

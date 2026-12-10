@@ -3458,3 +3458,144 @@ function setupShiftModal_(inApp){
   const csb = document.getElementById("cancelShiftBtn"); if (csb) csb.addEventListener("click", watchResult);
 }
 applyCleanView_();
+
+/* ---------- Staff Bio Cards (Dec 10 2026) ----------
+ * Small dropdown next to View As (Bismark's ask — not a full-screen
+ * list): type-search a name, the card pops up. Pending cards are
+ * flagged in the list. Approve / Reject here; approved cards get a
+ * client one-pager PDF link Bismark sends himself. */
+let BIOS_ = null;
+async function loadBios_(force) {
+  if (BIOS_ && !force) return BIOS_;
+  try { BIOS_ = await TowerSync.loadBios(); } catch (e) { BIOS_ = []; }
+  if (!Array.isArray(BIOS_)) BIOS_ = [];
+  const pend = BIOS_.filter(b => b.status === "Pending").length;
+  const badge = document.getElementById("bioPendBadge");
+  if (badge) badge.textContent = pend ? "· " + pend + " pending approval" : "";
+  return BIOS_;
+}
+function bioPickRows_() {
+  return (BIOS_ || []).map(b => ({
+    label: b.name,
+    sub: b.status === "Pending" ? "⏳ Pending approval" : b.status,
+    email: b.email
+  })).sort((a, b) => {
+    const pa = a.sub.indexOf("Pending") >= 0 ? 0 : 1, pb = b.sub.indexOf("Pending") >= 0 ? 0 : 1;
+    return pa - pb || a.label.localeCompare(b.label);
+  });
+}
+async function bioPhotoSrc_(fileId) {
+  const r = await TowerSync.loadBioPhoto(fileId);
+  if (!r || r.error || !r.data) throw new Error((r && r.error) || "photo load failed");
+  return "data:" + (r.mime || "image/jpeg") + ";base64," + r.data;
+}
+function closeBioModal_() {
+  const m = document.getElementById("bioModal");
+  if (m) m.style.display = "none";
+  document.body.style.overflow = "";
+}
+async function openBioCard_(email) {
+  const bios = await loadBios_(true);
+  const b = bios.filter(x => x.email === email)[0];
+  const modal = document.getElementById("bioModal");
+  const body = document.getElementById("bioModalBody");
+  if (!modal || !body) return;
+  document.getElementById("bioModalTitle").textContent = b ? "🪪 " + b.name : "🪪 Bio Card";
+  if (!b) { body.innerHTML = "<p>No bio card for that staffer yet.</p>"; modal.style.display = ""; return; }
+  const statusHtml = b.status === "Approved" ? '<span style="color:#8fd18f">✅ Approved — client-ready</span>'
+    : b.status === "Pending" ? '<span style="color:var(--gold)">⏳ Pending your approval</span>'
+    : b.status === "Rejected" ? '<span style="color:#e88">Rejected — waiting on their update</span>'
+    : esc(b.status);
+  const meta = [
+    b.specialties ? "<b>Specialties:</b> " + esc(b.specialties) : "",
+    b.languages ? "<b>Languages:</b> " + esc(b.languages) : "",
+    b.years ? "<b>Experience:</b> " + esc(b.years) + (/^\d+$/.test(String(b.years).trim()) ? " years" : "") : ""
+  ].filter(Boolean).join("<br>");
+  body.innerHTML =
+    '<div style="display:flex;gap:16px;flex-wrap:wrap">' +
+      '<div>' + (b.headshotId
+        ? '<img id="bioHeadImg" alt="" style="width:150px;height:180px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block">'
+        : '<div style="width:150px;height:180px;border-radius:10px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;color:#b8b8b8;font-size:.85rem;text-align:center;padding:8px">No headshot</div>') +
+      '</div>' +
+      '<div style="flex:1;min-width:230px">' +
+        '<div style="margin-bottom:8px">' + statusHtml + '</div>' +
+        (meta ? '<div style="color:#d8d8d8;line-height:1.7;margin-bottom:10px">' + meta + '</div>' : "") +
+        '<p style="line-height:1.65">' + esc(b.bio || "No bio written yet.") + '</p>' +
+      '</div>' +
+    '</div>' +
+    (b.eventIds && b.eventIds.length ? '<div id="bioEventImgs" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"></div>' : "") +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">' +
+      (b.status === "Pending"
+        ? '<button type="button" id="bioApprove" style="background:var(--gold-deep);color:#111;border:none;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer">✅ Approve card</button>' +
+          '<button type="button" id="bioReject" style="background:none;color:#e88;border:1px solid #e88;border-radius:10px;padding:10px 18px;cursor:pointer">Reject</button>'
+        : "") +
+      (b.status === "Approved"
+        ? '<button type="button" id="bioOnePager" style="background:var(--gold-deep);color:#111;border:none;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer">📄 Client one-pager PDF</button>'
+        : "") +
+    '</div>' +
+    '<p id="bioCardMsg" style="margin-top:10px"></p>';
+  modal.style.display = "";
+  modal.scrollTop = 0;
+  document.body.style.overflow = "hidden";
+  if (b.headshotId) bioPhotoSrc_(b.headshotId).then(u => { const i = document.getElementById("bioHeadImg"); if (i) i.src = u; }).catch(() => {});
+  (b.eventIds || []).forEach(id => {
+    const img = document.createElement("img");
+    img.alt = "";
+    img.style.cssText = "width:104px;height:104px;object-fit:cover;border-radius:8px;border:1px solid var(--line)";
+    bioPhotoSrc_(id).then(u => { img.src = u; }).catch(() => {});
+    const box = document.getElementById("bioEventImgs");
+    if (box) box.appendChild(img);
+  });
+  const msg = document.getElementById("bioCardMsg");
+  const ap = document.getElementById("bioApprove");
+  if (ap) ap.addEventListener("click", async () => {
+    ap.disabled = true; ap.textContent = "Approving…";
+    try {
+      const r = await TowerSync.reviewBio(b.email, "approve");
+      if (!r || r.error) throw new Error((r && r.error) || "approve failed");
+      await loadBios_(true);
+      openBioCard_(b.email);
+    } catch (e) { msg.textContent = "Not approved: " + (e.message || e); msg.style.color = "#e88"; ap.disabled = false; ap.textContent = "✅ Approve card"; }
+  });
+  const rj = document.getElementById("bioReject");
+  if (rj) rj.addEventListener("click", async () => {
+    if (rj.dataset.armed !== "1") { rj.dataset.armed = "1"; rj.textContent = "Tap again to reject"; return; }
+    rj.disabled = true;
+    try {
+      const r = await TowerSync.reviewBio(b.email, "reject");
+      if (!r || r.error) throw new Error((r && r.error) || "reject failed");
+      await loadBios_(true);
+      openBioCard_(b.email);
+    } catch (e) { msg.textContent = "Not rejected: " + (e.message || e); msg.style.color = "#e88"; rj.disabled = false; }
+  });
+  const op = document.getElementById("bioOnePager");
+  if (op) op.addEventListener("click", async () => {
+    op.disabled = true; op.textContent = "Building PDF…";
+    try {
+      const r = await TowerSync.bioOnePager(b.email);
+      if (!r || r.error) throw new Error((r && (r.detail || r.error)) || "one-pager failed");
+      msg.innerHTML = 'One-pager ready: <a href="' + esc(r.url) + '" target="_blank" rel="noopener" style="color:var(--gold)">' + esc(r.fileName) + '</a> ' +
+        '<button type="button" id="bioCopyLink" style="margin-left:6px;background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer">Copy link</button>';
+      msg.style.color = "";
+      const cp = document.getElementById("bioCopyLink");
+      if (cp) cp.addEventListener("click", () => {
+        if (navigator.clipboard) navigator.clipboard.writeText(r.url).then(() => { cp.textContent = "Copied ✓"; });
+      });
+    } catch (e) { msg.textContent = "No one-pager: " + (e.message || e); msg.style.color = "#e88"; }
+    op.disabled = false; op.textContent = "📄 Client one-pager PDF";
+  });
+}
+(function wireBioCards_() {
+  const inp = document.getElementById("bioCombo");
+  if (!inp) return;
+  loadBios_(false);
+  inp.addEventListener("focus", () => { loadBios_(true); });
+  namePick_(inp, bioPickRows_, row => { inp.value = row.label; openBioCard_(row.email); });
+  const close = document.getElementById("bioModalClose");
+  if (close) close.addEventListener("click", closeBioModal_);
+  const done = document.getElementById("bioModalDone");
+  if (done) done.addEventListener("click", closeBioModal_);
+  const modal = document.getElementById("bioModal");
+  if (modal) modal.addEventListener("click", e => { if (e.target === modal) closeBioModal_(); });
+})();
+
