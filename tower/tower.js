@@ -192,14 +192,42 @@ async function init(){
  * (yellow rows) + unpaid vendor rows, because technically we owe both.
  * The sub-line shows the split. The boss widget snapshot below keeps
  * its own staff-only wording. */
+/* Owed totals — the Money Tracker's one money number (Bismark, Dec 9):
+   staff payroll owed + vendor pay owed. The stat card and the home-screen
+   widget snapshot both read THIS, so they can never disagree. */
+function owedTotals_(){
+  const isOwedS = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
+  const unpaid = SHIFTS.filter(isOwedS);
+  const staffOwed = unpaid.reduce((a, s) => a + shiftDaily(s), 0);
+  const venOwed = (typeof venRows_ !== "undefined" ? venRows_ : []).filter(r => !r.paidDate).reduce((a, r) => a + (Number(r.amount) || 0), 0);
+  return { staffOwed: staffOwed, venOwed: venOwed, total: staffOwed + venOwed, staffCount: unpaid.length };
+}
+
 function updateOwedCard_(){
   const valEl = document.getElementById("statOwed"), subEl = document.getElementById("statOwedSub");
   if (!valEl || !subEl) return;
-  const isOwedS = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
-  const staffOwed = SHIFTS.filter(isOwedS).reduce((a, s) => a + shiftDaily(s), 0);
-  const venOwed = venRows_.filter(r => !r.paidDate).reduce((a, r) => a + (Number(r.amount) || 0), 0);
-  valEl.textContent = money(staffOwed + venOwed);
-  subEl.textContent = "Staff " + money(staffOwed) + " · Vendors " + money(venOwed);
+  const t = owedTotals_();
+  valEl.textContent = money(t.total);
+  subEl.textContent = "Staff " + money(t.staffOwed) + " · Vendors " + money(t.venOwed);
+}
+
+/* Boss home-screen widget snapshot. Written from render() and again from
+   loadVendors() — vendor rows land after the first render, and the widget
+   must carry the same combined Money Tracker total as the stat card
+   (Dec 9 fix: the widget showed staff-only while the card showed
+   staff + vendors). The shift count stays the staff shift count. */
+function writeBossSnapshot_(){
+  if (!window.TessaSnapshot) return;
+  const day = selectedDay();
+  const todays = SHIFTS.filter(s => sameDay(shiftDate(s), day));
+  const tNames = [...new Set(todays.map(s => ((s.first || "") + " " + (s.last || "")).trim()).filter(Boolean))];
+  const t = owedTotals_();
+  window.TessaSnapshot.write({
+    role: "boss", title: "IN THE TOWER",
+    line1: tNames.length + " working · " + day.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }),
+    line2: tNames.slice(0, 3).join(", ") + (tNames.length > 3 ? " +" + (tNames.length - 3) + " more" : ""),
+    line3: "We owe " + money(t.total) + " · " + t.staffCount + " shift" + (t.staffCount === 1 ? "" : "s")
+  });
 }
 
 function render(){
@@ -217,15 +245,7 @@ function render(){
   document.getElementById("statMonth").textContent = m.length;
   document.getElementById("statMonthSub").textContent = MONTHS[day.getMonth()] + " " + day.getFullYear();
   document.getElementById("statHours").textContent = todays.reduce((a,s)=>a+(Number(s.hours)||0),0);
-  if (window.TessaSnapshot) {
-    const tNames = [...new Set(todays.map(s => ((s.first || "") + " " + (s.last || "")).trim()).filter(Boolean))];
-    window.TessaSnapshot.write({
-      role: "boss", title: "IN THE TOWER",
-      line1: tNames.length + " working · " + day.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }),
-      line2: tNames.slice(0, 3).join(", ") + (tNames.length > 3 ? " +" + (tNames.length - 3) + " more" : ""),
-      line3: "We owe " + money(owed) + " · " + unpaid.length + " shift" + (unpaid.length === 1 ? "" : "s")
-    });
-  }
+  writeBossSnapshot_();
   if (SYNC.mode === "live" && loadFailed) {
     document.getElementById("statOwed").textContent = "—";
     document.getElementById("statOwedSub").textContent = "Couldn't load — tap Retry above to try again";
@@ -889,6 +909,7 @@ async function loadVendors(){
     wireClientPick_(document.getElementById("venMiniClient"));
     venRows_ = rows;
     updateOwedCard_();
+    writeBossSnapshot_();
     body.innerHTML = rows.length ? rows.map(r =>
       `<tr${r.paidDate ? "" : ' style="background:rgba(247,213,123,.08)"'}><td><strong>${r.vendor}</strong></td><td>${r.event || ""}${r.client ? `<div style="color:#b8b8b8;font-size:.82rem">${esc(r.client)}</div>` : ""}</td>` +
       `<td>${money(r.amount)}</td><td>${r.dueDate || "—"}</td><td>${r.paidDate || "—"}</td><td>${r.note || ""}</td>` +
