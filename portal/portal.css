@@ -164,6 +164,7 @@ input[type="time"],input[type="date"]{color-scheme:dark;font-size:1rem;letter-sp
 #docViewerBody img{display:block;width:100%;height:auto;border-radius:8px;background:#fff}
 #docViewerBody canvas{display:block;width:100%;height:auto;margin-bottom:10px;border-radius:8px;background:#fff}
 #docViewerBody iframe{width:100%;height:70dvh;border:0;border-radius:8px;background:#fff}
+.doc-download{display:block;width:100%;padding:13px 10px;margin:0 0 12px;border-radius:12px;font-size:1rem;font-weight:600}
 body.portal-modal-open{overflow:hidden}
 
 /* Expense form uniform fields (Bismark, Dec 11 2026): the Date field

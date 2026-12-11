@@ -10,8 +10,10 @@ android {
 dependencies {
     implementation project(':capacitor-community-admob')
     implementation project(':capacitor-app-launcher')
+    implementation project(':capacitor-filesystem')
     implementation project(':capacitor-geolocation')
     implementation project(':capacitor-push-notifications')
+    implementation project(':capacitor-share')
     implementation project(':capgo-capacitor-native-biometric')
     implementation project(':capgo-capacitor-social-login')
     implementation project(':tessa-widget')

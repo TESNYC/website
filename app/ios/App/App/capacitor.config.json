@@ -18,8 +18,10 @@
 	"packageClassList": [
 		"AdMobPlugin",
 		"AppLauncherPlugin",
+		"FilesystemPlugin",
 		"GeolocationPlugin",
 		"PushNotificationsPlugin",
+		"SharePlugin",
 		"NativeBiometricPlugin",
 		"SocialLoginPlugin",
 		"TessaWidgetPlugin"

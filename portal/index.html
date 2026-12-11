@@ -6,7 +6,7 @@
 <title>My Shifts — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="../tower/tower.css">
-<link rel="stylesheet" href="portal.css?v=6">
+<link rel="stylesheet" href="portal.css?v=7">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/tes-logo.svg">
 <link rel="manifest" href="../manifest.json">
@@ -270,6 +270,8 @@
     <div class="portal-modal-sheet">
       <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
       <h2 id="docViewerTitle" style="color:var(--gold-light);font-size:1.05rem;margin-bottom:10px;padding-right:44px">Document</h2>
+      <button type="button" id="docDownloadBtn" class="doc-download" style="display:none">⬇ Download</button>
+      <p id="docDownloadMsg" style="display:none;color:#b8b8b8;margin:0 0 10px"></p>
       <div id="docViewerBody"><p style="color:#b8b8b8">Opening…</p></div>
     </div>
   </div>
@@ -283,7 +285,7 @@
 <script src="app-login.js?v=16"></script>
 <script src="../tower/auth.js?v=226"></script>
 <script src="../tower/messaging.js?v=14"></script>
-<script src="portal.js?v=246"></script>
+<script src="portal.js?v=247"></script>
 <script src="ads.js?v=4"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>

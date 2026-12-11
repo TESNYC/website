@@ -509,12 +509,78 @@ async function viewPacketForm(btn) {
 }
 
 let docViewerUrl_ = "";
+/* The file currently in the viewer, kept only while it is open so the
+ * Download button can save the ORIGINAL bytes (Dec 11 2026, Bismark:
+ * "They should be able to download docs if they want"). */
+let docViewerFile_ = null;
 function closeDocViewer_() {
   const body = document.getElementById("docViewerBody");
   if (body) body.innerHTML = "";
   if (docViewerUrl_) { URL.revokeObjectURL(docViewerUrl_); docViewerUrl_ = ""; }
+  docViewerFile_ = null;
+  const dl = document.getElementById("docDownloadBtn");
+  if (dl) dl.style.display = "none";
+  const msg = document.getElementById("docDownloadMsg");
+  if (msg) { msg.style.display = "none"; msg.textContent = ""; }
   if (window.TessaAds) TessaAds.show();
 }
+
+function docDownloadName_(fileName, title, mime) {
+  let name = String(fileName || "").split(/[\\/]/).pop().trim();
+  if (!name) name = String(title || "Document").replace(/\s*\(blank form\)\s*$/i, "").trim() || "Document";
+  name = name.replace(/[\\/:*?"<>|]/g, "-").replace(/^\.+/, "");
+  if (!/\.[A-Za-z0-9]{2,5}$/.test(name)) {
+    const ext = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png",
+      "image/webp": "webp", "image/gif": "gif", "image/heic": "heic" }[mime] || "bin";
+    name += "." + ext;
+  }
+  return name;
+}
+
+/* Save the open document on the phone. In the apps, blob: links and
+ * a[download] are dead ends (WKWebView/Android WebView have no download
+ * surface), so the native route writes the original file to the app
+ * cache with @capacitor/filesystem and hands it to the OS share sheet
+ * with @capacitor/share — iPhone offers "Save to Files", Android the
+ * usual save/share targets. Older app builds without those plugins
+ * fall back to the web share sheet, then to a plain blob download. */
+async function downloadDocFile_() {
+  const f = docViewerFile_;
+  const btn = document.getElementById("docDownloadBtn");
+  const msg = document.getElementById("docDownloadMsg");
+  if (!f || !btn) return;
+  const say = (t) => { if (msg) { msg.textContent = t; msg.style.display = t ? "block" : "none"; } };
+  btn.disabled = true; btn.textContent = "Preparing…"; say("");
+  try {
+    const C = window.Capacitor;
+    const native = !!(C && typeof C.isNativePlatform === "function" && C.isNativePlatform());
+    const fs = native && C.Plugins && C.Plugins.Filesystem;
+    const share = native && C.Plugins && C.Plugins.Share;
+    if (fs && share) {
+      const written = await fs.writeFile({ path: f.name, data: f.data, directory: "CACHE" });
+      await share.share({ title: f.name, files: [written.uri] });
+    } else if (navigator.canShare && typeof File === "function") {
+      const file = new File([f.bytes], f.name, { type: f.mime || "application/octet-stream" });
+      if (!navigator.canShare({ files: [file] })) throw new Error("share-unsupported");
+      await navigator.share({ title: f.name, files: [file] });
+    } else if (!native && docViewerUrl_) {
+      const a = document.createElement("a");
+      a.href = docViewerUrl_; a.download = f.name;
+      document.body.appendChild(a); a.click(); a.remove();
+    } else {
+      say("Downloading needs the newest app update — update TES ONSITE, then try again.");
+    }
+  } catch (e) {
+    /* A dismissed share sheet is not an error worth shouting about. */
+    if (!e || (e.name !== "AbortError" && !/cancel/i.test(String(e.message || e)))) {
+      say("Couldn't prepare that download — try again.");
+    }
+  }
+  btn.disabled = false; btn.textContent = "⬇ Download";
+}
+document.addEventListener("click", function (e) {
+  if (e.target && e.target.id === "docDownloadBtn") downloadDocFile_();
+});
 
 async function openDocFile_(btn, title, fetchFn) {
   const modal = document.getElementById("docViewer");
@@ -525,6 +591,11 @@ async function openDocFile_(btn, title, fetchFn) {
   btn.disabled = true; btn.textContent = "Opening…";
   if (titleEl) titleEl.textContent = title || "Document";
   body.innerHTML = '<p style="color:#b8b8b8">Opening…</p>';
+  docViewerFile_ = null;
+  const dlBtn = document.getElementById("docDownloadBtn");
+  if (dlBtn) dlBtn.style.display = "none";
+  const dlMsg = document.getElementById("docDownloadMsg");
+  if (dlMsg) { dlMsg.style.display = "none"; dlMsg.textContent = ""; }
   openPortalModal_("docViewer");
   try {
     const res = await fetchFn();
@@ -535,6 +606,9 @@ async function openDocFile_(btn, title, fetchFn) {
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     if (docViewerUrl_) URL.revokeObjectURL(docViewerUrl_);
     docViewerUrl_ = URL.createObjectURL(new Blob([bytes], { type: mime || "application/octet-stream" }));
+    docViewerFile_ = { data: res.data, bytes: bytes, mime: mime,
+      name: docDownloadName_(res.fileName, title, mime) };
+    if (dlBtn) dlBtn.style.display = "block";
     if (mime.indexOf("image/") === 0) {
       body.innerHTML = "";
       const img = document.createElement("img");
@@ -544,8 +618,7 @@ async function openDocFile_(btn, title, fetchFn) {
     } else if (mime === "application/pdf") {
       await renderPdfInViewer_(body, bytes, docViewerUrl_);
     } else {
-      body.innerHTML = '<p style="color:#b8b8b8">This file type cannot be previewed here. ' +
-        '<a href="' + docViewerUrl_ + '" download style="color:var(--gold)">Download it</a> instead.</p>';
+      body.innerHTML = '<p style="color:#b8b8b8">This file type cannot be previewed here — use the Download button above.</p>';
     }
   } catch (e) {
     body.innerHTML = '<p style="color:#e06c5c">Couldn\'t open that document — close this and try again.</p>';

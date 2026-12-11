@@ -15,9 +15,11 @@
     "@capacitor/app-launcher": "^9.0.2",
     "@capacitor/cli": "^9.0.0",
     "@capacitor/core": "^9.0.0",
+    "@capacitor/filesystem": "^9.0.0",
     "@capacitor/geolocation": "^8.2.6",
     "@capacitor/ios": "^9.0.0",
     "@capacitor/push-notifications": "^9.0.2",
+    "@capacitor/share": "^9.0.2",
     "@capgo/capacitor-native-biometric": "^9.0.0",
     "@capgo/capacitor-social-login": "^9.0.0",
     "tessa-widget": "file:plugins/tessa-widget"
