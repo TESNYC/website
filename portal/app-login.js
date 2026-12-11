@@ -73,7 +73,7 @@
     stageEl = document.createElement("div");
     stageEl.style.cssText = "margin:auto;width:100%;max-width:430px;padding:24px 20px;display:flex;flex-direction:column;align-items:center;gap:16px";
     var seal = document.createElement("img");
-    seal.src = "../assets/logo-black.svg";
+    seal.src = "../assets/tes-logo.svg";
     seal.alt = "Travel Event Staffing";
     seal.style.cssText = "width:96px;height:96px";
     stageEl.appendChild(seal);

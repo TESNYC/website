@@ -61,9 +61,9 @@ window.TessaBusy = window.TessaBusy || (() => {
         const tags = document.getElementsByTagName("script");
         for (let i = 0; i < tags.length; i++) if (tags[i].src && tags[i].src.indexOf("sync.js") >= 0) { src = tags[i].src; break; }
       }
-      if (src) return new URL("../assets/logo-black.svg", src).href;
+      if (src) return new URL("../assets/tes-logo.svg", src).href;
     } catch (e) { /* fall through to the relative path */ }
-    return "../assets/logo-black.svg";
+    return "../assets/tes-logo.svg";
   }
   function ensure(){
     if (el && document.body && document.body.contains(el)) return el;
@@ -160,9 +160,9 @@ window.TessaBoot = window.TessaBoot || (() => {
         const tags = document.getElementsByTagName("script");
         for (let i = 0; i < tags.length; i++) if (tags[i].src && tags[i].src.indexOf("sync.js") >= 0) { src = tags[i].src; break; }
       }
-      if (src) return new URL("../assets/logo-black.svg", src).href;
+      if (src) return new URL("../assets/tes-logo.svg", src).href;
     } catch (e) { /* fall through to the relative path */ }
-    return "../assets/logo-black.svg";
+    return "../assets/tes-logo.svg";
   }
   function ensure(){
     if (el && document.body && document.body.contains(el)) return el;

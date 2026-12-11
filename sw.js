@@ -3,7 +3,7 @@
 // served stale while online); the cache is only an offline fallback for
 // the app shell. Cross-origin traffic (Firebase, the Apps Script sync
 // endpoint) is never intercepted.
-var CACHE = "tes-app-v19";
+var CACHE = "tes-app-v20";
 var SHELL = [
   "./",
   "portal/",
@@ -22,7 +22,7 @@ var SHELL = [
   "tower/firebase-config.js",
   "tower/tower.css",
   "assets/styles.css",
-  "assets/logo-black.svg",
+  "assets/tes-logo.svg",
   "manifest.json"
 ];
 
@@ -50,7 +50,7 @@ self.addEventListener("push", function (e) {
   var title = data.title || "Travel Event Staffing";
   var opts = {
     body: data.body || "",
-    icon: "assets/logo-black.svg",
+    icon: "assets/tes-logo.svg",
     data: { url: data.url || "portal/" }
   };
   e.waitUntil(self.registration.showNotification(title, opts));
