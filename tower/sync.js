@@ -442,6 +442,7 @@ const TowerSync = {
   async loadMyDocumentFile(row){ return this._get({action:"mydocfile", row: row}); },
   async loadPacketForm(item){ return this._get({action:"packetform", item: item}); },
   async loadMyBio(){ return this._get({action:"mybio"}); },
+  async markBioPromptShown(){ return this._post({action:"bioPromptShown"}); },
   async saveBio(payload){ return this._post(Object.assign({action:"saveBio"}, payload)); },
   async bioDraft(payload){ return this._post(Object.assign({action:"bioDraft"}, payload)); },
   async loadBioPhoto(fileId){ return this._get({action:"biophoto", fileId: fileId}); },

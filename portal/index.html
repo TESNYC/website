@@ -6,7 +6,7 @@
 <title>My Shifts — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="../tower/tower.css">
-<link rel="stylesheet" href="portal.css?v=5">
+<link rel="stylesheet" href="portal.css?v=6">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/tes-logo.svg">
 <link rel="manifest" href="../manifest.json">
@@ -71,6 +71,12 @@
     <div class="stat"><div class="label">Owed to Me</div><div class="value" id="pOwed">—</div><div class="sub">unpaid shifts (yellow rows)</div></div>
     <div class="stat"><div class="label">Hours — This Month</div><div class="value" id="pHours">—</div><div class="sub" id="pHoursSub">—</div></div>
     <div class="stat"><div class="label">My Shifts</div><div class="value" id="pCount">—</div><div class="sub">this year</div></div>
+  </div>
+
+  <div id="portalLaunchers" style="display:none">
+    <button type="button" class="portal-launch" data-open-modal="expenseModal">💸 Expenses</button>
+    <button type="button" class="portal-launch" data-open-modal="docsModal">📁 My Documents</button>
+    <button type="button" class="portal-launch" data-open-modal="profileModal">🪪 My Profile</button>
   </div>
 
   <div id="pushBox" style="margin-bottom:14px"></div>
@@ -161,89 +167,111 @@
     </table></div>
   </div>
 
-  <div class="panel" id="expensePanel" style="display:none">
-    <h2>Add an Expense</h2>
-    <p style="color:#b8b8b8;margin-bottom:12px">End of day? Log what you spent on a shift — amount, reason, and a photo of the receipt. Bismark approves each one; once approved, the amount is added to that shift's expenses (and to what you're owed). Receipts are filed for taxes.</p>
-    <form class="shift" id="expenseForm">
-      <label>Shift <select name="shiftId" id="exShift" required></select></label>
-      <label>Date <input name="date" id="exDate" type="date" required></label>
-      <label>Amount ($) <input name="amount" type="number" step="0.01" min="0.01" required></label>
-      <label>Reason <select name="reason">
-        <option>Tolls</option><option>Parking</option><option>Gas / Mileage</option>
-        <option>Meals</option><option>Supplies</option><option>Transport</option><option>Other</option>
-      </select></label>
-      <label>Note / vendor <input name="note" placeholder="e.g. JFK parking lot"></label>
-      <label>Receipt (photo or PDF) — required <input name="receipt" id="exFile" type="file" accept="image/*,application/pdf" required></label>
-      <div style="display:flex;gap:8px;align-items:end"><button type="submit" id="exSubmit">Submit Expense</button></div>
-    </form>
-    <p id="exMsg" style="margin-top:10px"></p>
-  </div>
+  <div class="portal-modal" id="expenseModal" style="display:none" role="dialog" aria-modal="true" aria-label="Expenses">
+    <div class="portal-modal-sheet">
+      <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
+      <div class="panel" id="expensePanel" style="display:none">
+        <h2>Add an Expense</h2>
+        <p style="color:#b8b8b8;margin-bottom:12px">End of day? Log what you spent on a shift — amount, reason, and a photo of the receipt. Bismark approves each one; once approved, the amount is added to that shift's expenses (and to what you're owed). Receipts are filed for taxes.</p>
+        <form class="shift" id="expenseForm">
+          <label>Shift <select name="shiftId" id="exShift" required></select></label>
+          <label>Date <input name="date" id="exDate" type="date" required></label>
+          <label>Amount ($) <input name="amount" type="number" step="0.01" min="0.01" required></label>
+          <label>Reason <select name="reason">
+            <option>Tolls</option><option>Parking</option><option>Gas / Mileage</option>
+            <option>Meals</option><option>Supplies</option><option>Transport</option><option>Other</option>
+          </select></label>
+          <label>Note / vendor <input name="note" placeholder="e.g. JFK parking lot"></label>
+          <label>Receipt (photo or PDF) — required <input name="receipt" id="exFile" type="file" accept="image/*,application/pdf" required></label>
+          <div style="display:flex;gap:8px;align-items:end"><button type="submit" id="exSubmit">Submit Expense</button></div>
+        </form>
+        <p id="exMsg" style="margin-top:10px"></p>
+      </div>
 
-  <div class="panel" id="myExpPanel" style="display:none">
-    <h2>My Expense Submissions</h2>
-    <div style="overflow-x:auto"><table>
-      <thead><tr><th>Date</th><th>Event</th><th>Amount</th><th>Reason</th><th>Status</th><th>Receipt</th></tr></thead>
-      <tbody id="exBody"><tr><td colspan="6">Loading…</td></tr></tbody>
-    </table></div>
-  </div>
-
-  <div class="panel" id="docsPanel" style="display:none">
-    <h2>📁 My Documents</h2>
-    <p style="color:#b8b8b8;margin-bottom:12px">To send us a document, reply to your onboarding email with the file attached. If something needs another look, reply again with the corrected file.</p>
-    <h3 style="margin:16px 0 8px">On file</h3>
-    <div style="overflow-x:auto"><table>
-      <thead><tr><th>Document</th><th>Uploaded</th><th>Note</th><th>Status</th><th>File</th></tr></thead>
-      <tbody id="docBody"><tr><td colspan="5">Loading…</td></tr></tbody>
-    </table></div>
-    <h3 style="margin:20px 0 8px">Blank forms</h3>
-    <p style="color:#b8b8b8;margin-bottom:8px">Need a fresh copy — for example, to update your direct deposit? Download the blank form, fill it in, and reply to your onboarding email with it attached.</p>
-    <div style="display:flex;flex-wrap:wrap;gap:8px">
-      <button type="button" class="docview packet-form" data-form="W-9" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">W-9</button>
-      <button type="button" class="docview packet-form" data-form="Direct Deposit Form" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">Direct Deposit Form</button>
-      <button type="button" class="docview packet-form" data-form="Liability Waiver" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">Liability Waiver</button>
-      <button type="button" class="docview packet-form" data-form="Code of Conduct" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">Code of Conduct</button>
+      <div class="panel" id="myExpPanel" style="display:none">
+        <h2>My Expense Submissions</h2>
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>Date</th><th>Event</th><th>Amount</th><th>Reason</th><th>Status</th><th>Receipt</th></tr></thead>
+          <tbody id="exBody"><tr><td colspan="6">Loading…</td></tr></tbody>
+        </table></div>
+      </div>
     </div>
   </div>
 
-  <div class="panel" id="profilePanel" style="display:none">
-    <h2>🪪 My Profile — Bio Card</h2>
-    <p style="color:#b8b8b8;margin-bottom:12px">Your bio card is what we share with clients when we put you on a program. Add a headshot, a few photos of you working events, and a short bio. Bismark approves every card before it goes to a client — any change sends it back for approval.</p>
-    <p id="profStatus" style="margin-bottom:12px"></p>
-    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px">
-      <div>
-        <div style="color:#b8b8b8;font-size:.85rem;margin-bottom:6px">Headshot</div>
-        <img id="profHeadImg" alt="" style="width:130px;height:155px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:none">
-        <div id="profHeadEmpty" style="width:130px;height:155px;border-radius:10px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;color:#b8b8b8;font-size:.85rem;text-align:center;padding:8px">No headshot yet</div>
-        <label style="display:block;margin-top:8px;font-size:.9rem">Choose headshot <input id="profHeadFile" type="file" accept="image/*"></label>
-      </div>
-      <div style="flex:1;min-width:240px">
-        <div style="color:#b8b8b8;font-size:.85rem;margin-bottom:6px">Working at events (up to 4)</div>
-        <div id="profEventImgs" style="display:flex;gap:8px;flex-wrap:wrap"></div>
-        <label style="display:block;margin-top:8px;font-size:.9rem">Add event photos <input id="profEventFiles" type="file" accept="image/*" multiple></label>
+  <div class="portal-modal" id="docsModal" style="display:none" role="dialog" aria-modal="true" aria-label="My Documents">
+    <div class="portal-modal-sheet">
+      <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
+      <div class="panel" id="docsPanel" style="display:none">
+        <h2>📁 My Documents</h2>
+        <p style="color:#b8b8b8;margin-bottom:12px">To send us a document, reply to your onboarding email with the file attached. If something needs another look, reply again with the corrected file.</p>
+        <h3 style="margin:16px 0 8px">On file</h3>
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>Document</th><th>Uploaded</th><th>Note</th><th>Status</th><th>File</th></tr></thead>
+          <tbody id="docBody"><tr><td colspan="5">Loading…</td></tr></tbody>
+        </table></div>
+        <h3 style="margin:20px 0 8px">Blank forms</h3>
+        <p style="color:#b8b8b8;margin-bottom:8px">Need a fresh copy — for example, to update your direct deposit? Download the blank form, fill it in, and reply to your onboarding email with it attached.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button type="button" class="docview packet-form" data-form="W-9" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">W-9</button>
+          <button type="button" class="docview packet-form" data-form="Direct Deposit Form" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">Direct Deposit Form</button>
+          <button type="button" class="docview packet-form" data-form="Liability Waiver" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">Liability Waiver</button>
+          <button type="button" class="docview packet-form" data-form="Code of Conduct" style="background:none;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">Code of Conduct</button>
+        </div>
       </div>
     </div>
-    <form class="shift" id="profileForm">
-      <label style="grid-column:1/-1">Your bio <textarea id="profBio" rows="4" maxlength="2000" placeholder="A few sentences about you — your experience, what you do best, what guests love about you."></textarea></label>
-      <label>Specialties <input id="profSpec" placeholder="e.g. Airport greets, city tours, hospitality desk"></label>
-      <label>Languages <input id="profLang" placeholder="e.g. English, Spanish"></label>
-      <label>Years of experience <input id="profYears" placeholder="e.g. 6"></label>
-      <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
-        <button type="submit" id="profSave">Save Profile</button>
-        <button type="button" id="profHelpBtn" style="background:none;color:var(--gold);border:1px solid var(--line)">✨ Help me write it</button>
+  </div>
+
+  <div class="portal-modal" id="profileModal" style="display:none" role="dialog" aria-modal="true" aria-label="My Profile — Bio Card">
+    <div class="portal-modal-sheet">
+      <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
+      <div class="panel" id="profilePanel" style="display:none">
+        <h2>🪪 My Profile — Bio Card</h2>
+        <p style="color:#b8b8b8;margin-bottom:12px">Your bio card is what we share with clients when we put you on a program. Add a headshot, a few photos of you working events, and a short bio. Bismark approves every card before it goes to a client — any change sends it back for approval.</p>
+        <p id="profStatus" style="margin-bottom:12px"></p>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px">
+          <div>
+            <div style="color:#b8b8b8;font-size:.85rem;margin-bottom:6px">Headshot</div>
+            <img id="profHeadImg" alt="" style="width:130px;height:155px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:none">
+            <div id="profHeadEmpty" style="width:130px;height:155px;border-radius:10px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;color:#b8b8b8;font-size:.85rem;text-align:center;padding:8px">No headshot yet</div>
+            <label style="display:block;margin-top:8px;font-size:.9rem">Choose headshot <input id="profHeadFile" type="file" accept="image/*"></label>
+          </div>
+          <div style="flex:1;min-width:240px">
+            <div style="color:#b8b8b8;font-size:.85rem;margin-bottom:6px">Working at events (up to 4)</div>
+            <div id="profEventImgs" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+            <label style="display:block;margin-top:8px;font-size:.9rem">Add event photos <input id="profEventFiles" type="file" accept="image/*" multiple></label>
+          </div>
+        </div>
+        <form class="shift" id="profileForm">
+          <label style="grid-column:1/-1">Your bio <textarea id="profBio" rows="4" maxlength="2000" placeholder="A few sentences about you — your experience, what you do best, what guests love about you."></textarea></label>
+          <label>Specialties <input id="profSpec" placeholder="e.g. Airport greets, city tours, hospitality desk"></label>
+          <label>Languages <input id="profLang" placeholder="e.g. English, Spanish"></label>
+          <label>Years of experience <input id="profYears" placeholder="e.g. 6"></label>
+          <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+            <button type="submit" id="profSave">Save Profile</button>
+            <button type="button" id="profHelpBtn" style="background:none;color:var(--gold);border:1px solid var(--line)">✨ Help me write it</button>
+          </div>
+        </form>
+        <div id="profHelp" style="display:none;margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:14px">
+          <p style="color:#b8b8b8;margin-bottom:10px">Give us a few pointers and we will draft your bio — edit it before you save.</p>
+          <form class="shift" id="profHelpForm">
+            <label>Years of experience <input id="phYears" placeholder="e.g. 6"></label>
+            <label>Specialties <input id="phSpec" placeholder="e.g. airport greets and city tours"></label>
+            <label>Languages <input id="phLang" placeholder="e.g. English and Spanish"></label>
+            <label>Cities you work <input id="phCities" placeholder="e.g. New York and Boston"></label>
+            <label style="grid-column:1/-1">One fun fact <input id="phFun" placeholder="e.g. has greeted guests from 40 countries"></label>
+            <div style="display:flex;gap:8px;align-items:end"><button type="submit" id="phGo">Draft My Bio</button></div>
+          </form>
+        </div>
+        <p id="profMsg" style="margin-top:10px"></p>
       </div>
-    </form>
-    <div id="profHelp" style="display:none;margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:14px">
-      <p style="color:#b8b8b8;margin-bottom:10px">Give us a few pointers and we will draft your bio — edit it before you save.</p>
-      <form class="shift" id="profHelpForm">
-        <label>Years of experience <input id="phYears" placeholder="e.g. 6"></label>
-        <label>Specialties <input id="phSpec" placeholder="e.g. airport greets and city tours"></label>
-        <label>Languages <input id="phLang" placeholder="e.g. English and Spanish"></label>
-        <label>Cities you work <input id="phCities" placeholder="e.g. New York and Boston"></label>
-        <label style="grid-column:1/-1">One fun fact <input id="phFun" placeholder="e.g. has greeted guests from 40 countries"></label>
-        <div style="display:flex;gap:8px;align-items:end"><button type="submit" id="phGo">Draft My Bio</button></div>
-      </form>
     </div>
-    <p id="profMsg" style="margin-top:10px"></p>
+  </div>
+  <div class="portal-modal portal-viewer" id="docViewer" style="display:none" role="dialog" aria-modal="true" aria-label="Document">
+    <div class="portal-modal-sheet">
+      <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
+      <h2 id="docViewerTitle" style="color:var(--gold-light);font-size:1.05rem;margin-bottom:10px;padding-right:44px">Document</h2>
+      <div id="docViewerBody"><p style="color:#b8b8b8">Opening…</p></div>
+    </div>
   </div>
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
@@ -251,11 +279,11 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true; window.PORTAL_LOGIN = true;</script>
-<script src="../tower/sync.js?v=253"></script>
+<script src="../tower/sync.js?v=254"></script>
 <script src="app-login.js?v=16"></script>
 <script src="../tower/auth.js?v=226"></script>
 <script src="../tower/messaging.js?v=14"></script>
-<script src="portal.js?v=245"></script>
+<script src="portal.js?v=246"></script>
 <script src="ads.js?v=4"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>

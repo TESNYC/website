@@ -90,6 +90,8 @@ function renderMine_(data) {
       return;
     }
     if (data.mustReset) { showForcedReset(); return; }
+    const launchers = document.getElementById("portalLaunchers");
+    if (launchers) launchers.style.display = "flex";
     const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
     setupClock(shifts);
     setupExpenses(shifts);
@@ -345,10 +347,15 @@ async function doClock(kind, shiftId) {
 /* ---------- Expenses: submit against my own shifts + my submissions ---------- */
 function setupExpenses(shifts) {
   const panel = document.getElementById("expensePanel");
-  if (!panel || !shifts.length) return;
+  if (!panel) return;
   panel.style.display = "";
   document.getElementById("myExpPanel").style.display = "";
   const sel = document.getElementById("exShift");
+  if (!shifts.length) {
+    sel.innerHTML = '<option value="">No shifts yet this year</option>';
+    loadMyExpenses();
+    return;
+  }
   sel.innerHTML = shifts.map(s =>
     `<option value="${s.shiftId}">${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} — ${s.event} — ${s.job}</option>`).join("");
   const setDate = () => {
@@ -477,47 +484,127 @@ async function loadMyDocuments() {
 /* V48 (Dec 6 2026): View opens MY copy through the endpoint, not
  * Drive. The files sit in TESSA FILES (owner-only — a W-9 holds an
  * SSN), so the old Drive link dead-ended at an access request. The
- * endpoint checks the row is mine and streams the file back; we
- * rebuild it as a Blob and open it in a new tab (inside the app it
- * opens in the in-app viewer, ad banner already hidden by the
- * docview rule below). The tab is opened BEFORE the fetch so popup
- * blockers don't eat it; on any failure it closes with a message. */
+ * endpoint checks the row is mine and streams the file back.
+ *
+ * Dec 11 2026 (Bismark: "View doc doesn't show"): the streamed file
+ * used to be rebuilt as a Blob and opened in a NEW TAB. Inside the
+ * iOS app that silently shows nothing — WKWebView has no new-tab
+ * surface for window.open and won't render a blob: PDF/image as a
+ * top-level page. The document now renders IN the portal, in the
+ * docViewer pop-up: images as <img>, PDFs page-by-page on canvas
+ * via pdf.js (vendored, lazy-loaded only when a PDF is opened).
+ * Same door for the Blank forms buttons (packetform). */
 async function viewMyDocument(btn) {
   const row = btn && btn.dataset ? btn.dataset.docrow : "";
   if (!row) return;
-  await openDocFile_(btn, () => TowerSync.loadMyDocumentFile(row));
+  const tr = btn.closest("tr");
+  const title = tr && tr.cells[0] ? tr.cells[0].textContent.trim() : "Document";
+  await openDocFile_(btn, title, () => TowerSync.loadMyDocumentFile(row));
 }
 
-/* Same door for the Blank forms buttons: the masters live in
- * owner-only Drive too, so they are served by the endpoint
- * (packetform) and opened as Blobs exactly like a staffer's own
- * paperwork — no Drive sign-in, no access-request wall. */
 async function viewPacketForm(btn) {
   const item = btn && btn.dataset ? btn.dataset.form : "";
   if (!item) return;
-  await openDocFile_(btn, () => TowerSync.loadPacketForm(item));
+  await openDocFile_(btn, item + " (blank form)", () => TowerSync.loadPacketForm(item));
 }
 
-async function openDocFile_(btn, fetchFn) {
-  const tab = window.open("", "_blank");
+let docViewerUrl_ = "";
+function closeDocViewer_() {
+  const body = document.getElementById("docViewerBody");
+  if (body) body.innerHTML = "";
+  if (docViewerUrl_) { URL.revokeObjectURL(docViewerUrl_); docViewerUrl_ = ""; }
+  if (window.TessaAds) TessaAds.show();
+}
+
+async function openDocFile_(btn, title, fetchFn) {
+  const modal = document.getElementById("docViewer");
+  const body = document.getElementById("docViewerBody");
+  const titleEl = document.getElementById("docViewerTitle");
+  if (!modal || !body) return;
   const old = btn.textContent;
   btn.disabled = true; btn.textContent = "Opening…";
+  if (titleEl) titleEl.textContent = title || "Document";
+  body.innerHTML = '<p style="color:#b8b8b8">Opening…</p>';
+  openPortalModal_("docViewer");
   try {
     const res = await fetchFn();
     if (!res || !res.data) throw new Error("no file came back");
+    const mime = String(res.mime || "").toLowerCase();
     const bin = atob(res.data);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([bytes], { type: res.mime || "application/octet-stream" }));
-    if (tab) { tab.location = url; } else { location.href = url; }
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (docViewerUrl_) URL.revokeObjectURL(docViewerUrl_);
+    docViewerUrl_ = URL.createObjectURL(new Blob([bytes], { type: mime || "application/octet-stream" }));
+    if (mime.indexOf("image/") === 0) {
+      body.innerHTML = "";
+      const img = document.createElement("img");
+      img.alt = title || "Document";
+      img.src = docViewerUrl_;
+      body.appendChild(img);
+    } else if (mime === "application/pdf") {
+      await renderPdfInViewer_(body, bytes, docViewerUrl_);
+    } else {
+      body.innerHTML = '<p style="color:#b8b8b8">This file type cannot be previewed here. ' +
+        '<a href="' + docViewerUrl_ + '" download style="color:var(--gold)">Download it</a> instead.</p>';
+    }
   } catch (e) {
-    if (tab) tab.close();
+    body.innerHTML = '<p style="color:#e06c5c">Couldn\'t open that document — close this and try again.</p>';
     btn.textContent = "Couldn't open — try again";
     setTimeout(() => { btn.textContent = old; btn.disabled = false; }, 2500);
     return;
   }
   btn.textContent = old; btn.disabled = false;
+}
+
+/* pdf.js 3.11.174 (Mozilla, Apache-2.0), vendored in portal/vendor/
+ * and lazy-loaded only when a PDF is opened — no CDN dependency.
+ * Renders every page to a canvas at device resolution so a 1099 is
+ * readable on a phone; falls back to an iframe if rendering fails. */
+let pdfJsPromise_ = null;
+function loadPdfJs_() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (!pdfJsPromise_) {
+    pdfJsPromise_ = new Promise((resolve, reject) => {
+      const sc = document.createElement("script");
+      sc.src = "vendor/pdf.min.js?v=1";
+      sc.onload = () => {
+        try {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+            "vendor/pdf.worker.min.js?v=1";
+          resolve(window.pdfjsLib);
+        } catch (e) { reject(e); }
+      };
+      sc.onerror = () => { pdfJsPromise_ = null; reject(new Error("pdf viewer failed to load")); };
+      document.head.appendChild(sc);
+    });
+  }
+  return pdfJsPromise_;
+}
+
+async function renderPdfInViewer_(body, bytes, blobUrl) {
+  try {
+    const pdfjs = await loadPdfJs_();
+    const pdf = await pdfjs.getDocument({ data: bytes }).promise;
+    body.innerHTML = "";
+    const width = Math.min(body.clientWidth || 560, 720);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: (width / base.width) * dpr });
+      const canvas = document.createElement("canvas");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      body.appendChild(canvas);
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+    }
+  } catch (e) {
+    body.innerHTML = "";
+    const frame = document.createElement("iframe");
+    frame.src = blobUrl;
+    frame.title = "Document";
+    body.appendChild(frame);
+  }
 }
 
 /* Doc rule (Bismark, Dec 6 2026): no ads over documents. Tapping a
@@ -530,6 +617,40 @@ document.addEventListener("click", function (e) {
 });
 document.addEventListener("visibilitychange", function () {
   if (!document.hidden && window.TessaAds) TessaAds.show();
+});
+
+/* ---------- Pop-up windows: Expenses / My Documents / My Profile /
+ * document viewer (Bismark, Dec 11 2026) ---------- */
+function openPortalModal_(id) {
+  const m = document.getElementById(id);
+  if (!m) return;
+  m.style.display = "flex";
+  document.body.classList.add("portal-modal-open");
+  const sheet = m.querySelector(".portal-modal-sheet");
+  if (sheet) sheet.scrollTop = 0;
+}
+function closePortalModal_(m) {
+  if (!m) return;
+  m.style.display = "none";
+  if (m.id === "docViewer") closeDocViewer_();
+  if (!document.querySelector(".portal-modal[style*='flex']")) {
+    document.body.classList.remove("portal-modal-open");
+  }
+}
+document.addEventListener("click", function (e) {
+  const t = e.target;
+  if (!t || !t.closest) return;
+  const opener = t.closest("[data-open-modal]");
+  if (opener) { openPortalModal_(opener.dataset.openModal); return; }
+  const closer = t.closest("[data-close-modal]");
+  if (closer) { closePortalModal_(closer.closest(".portal-modal")); return; }
+  if (t.classList && t.classList.contains("portal-modal")) closePortalModal_(t);
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "Escape") return;
+  document.querySelectorAll(".portal-modal").forEach(m => {
+    if (m.style.display === "flex") closePortalModal_(m);
+  });
 });
 window.addEventListener("pageshow", function () { if (window.TessaAds) TessaAds.show(); });
 
@@ -1242,10 +1363,22 @@ async function setupProfile() {
   panel.dataset.wired = "1";
   panel.style.display = "";
   const msg = document.getElementById("profMsg");
+  let bioPromptShown = true; // unknown/offline = never pop on a guess
   try {
     const r = await TowerSync.loadMyBio();
     PROF_ = (r && r.profile) || null;
+    bioPromptShown = !r || r.promptShown !== false;
   } catch (e) { PROF_ = null; }
+  /* First-login bio pop-up (Bismark, Dec 11 2026): a staffer with no
+   * bio card saved yet gets the form as a pop-up over the portal
+   * home — ONCE. Completed or dismissed, the endpoint stamps Staff
+   * Logins col N ("Bio Prompt Shown") and it never pops again; the
+   * My Profile button stays the manual path. Admin accounts never
+   * reach setupProfile (renderMine_ returns first). */
+  if (!PROF_ && !bioPromptShown) {
+    openPortalModal_("profileModal");
+    TowerSync.markBioPromptShown().catch(() => {});
+  }
   document.getElementById("profStatus").innerHTML = profStatusHtml_(PROF_ ? PROF_.status : "");
   if (PROF_) {
     document.getElementById("profBio").value = PROF_.bio || "";

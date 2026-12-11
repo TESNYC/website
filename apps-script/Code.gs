@@ -260,7 +260,7 @@ function staffRecordFor_(email) {
   var vals = sh.getDataRange().getValues();
   for (var i = 1; i < vals.length; i++) {
     if (String(vals[i][0] || "").toLowerCase() === email) {
-      return { last: String(vals[i][1] || ""), first: String(vals[i][2] || ""), role: String(vals[i][3] || "staff"), status: String(vals[i][4] || ""), mustReset: String(vals[i][5] || ""), zone: String(vals[i][7] || ""), core: String(vals[i][11] || "") };
+      return { row: i + 1, last: String(vals[i][1] || ""), first: String(vals[i][2] || ""), role: String(vals[i][3] || "staff"), status: String(vals[i][4] || ""), mustReset: String(vals[i][5] || ""), zone: String(vals[i][7] || ""), core: String(vals[i][11] || ""), bioPromptShown: String(vals[i][13] || "") };
     }
   }
   return null;
@@ -1940,8 +1940,9 @@ function doGet(e) {
     }
     if (p.action === "mybio") {
       var myBio = bioFor_(email);
-      if (!myBio) return json_({ ok: true, profile: null });
-      return json_({ ok: true, profile: myBio });
+      var recBio = staffRecordFor_(email);
+      var promptShown = !!(recBio && String(recBio.bioPromptShown || "").trim());
+      return json_({ ok: true, profile: myBio || null, promptShown: promptShown });
     }
     if (p.action === "biophoto") return json_(bioPhotoData_(email, p.fileId));
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
@@ -2185,8 +2186,208 @@ function contactSubmit_(body) {
   return { ok: true };
 }
 
+/* ============================================================
+ * INBOUND SMS FORWARDING (Dec 11, 2026 — Bismark's order after
+ * Marlon's birthday-text reply went nowhere). Twilio posts
+ * inbound texts to our number (+1 551 250-6668) as form-encoded
+ * params. Apps Script doPost CANNOT read request headers, so
+ * X-Twilio-Signature validation is impossible in this runtime;
+ * the webhook URL instead carries a shared secret derived by
+ * HMAC from the Twilio Auth Token (Script Properties only —
+ * the secret itself is never in this file; rotating the token
+ * rotates the secret and the webhook URL must be re-set).
+ * A valid inbound: name matched from Staff Contacts by mobile,
+ * forwarded to Bismark by SMS, logged to "SMS Inbox" in Master
+ * Hours, empty TwiML back so Twilio never auto-replies.
+ * Idempotent on MessageSid. No email (TEST MODE).
+ * ============================================================ */
+function twilioInboundSecret_() {
+  var tok = twilioAuthToken_();
+  if (!tok) return "";
+  var sig = Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_256, "tes-twilio-inbound-v1", tok);
+  return Utilities.base64EncodeWebSafe(sig).replace(/=+$/, "");
+}
+
+function smsInboxSheet_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName("SMS Inbox");
+  if (!sh) {
+    sh = ss.insertSheet("SMS Inbox");
+    sh.getRange(1, 1, 1, 6).setValues([["Timestamp", "From", "Name", "Body", "MessageSid", "Direction"]]);
+  } else if (!String(sh.getRange(1, 6).getValue() || "").trim()) {
+    sh.getRange(1, 6).setValue("Direction");
+  }
+  return sh;
+}
+
+function sendSmsTo_(to, text) {
+  var sid = twilioAccountSid_(), tok = twilioAuthToken_();
+  if (!sid || !tok) return { ok: false, reason: "Twilio creds missing" };
+  var dest = normalizePhoneE164_(to);
+  if (!dest) return { ok: false, reason: "bad number " + to };
+  try {
+    var res = UrlFetchApp.fetch("https://api.twilio.com/2010-04-01/Accounts/" + sid + "/Messages.json", {
+      method: "post",
+      headers: { Authorization: "Basic " + Utilities.base64Encode(sid + ":" + tok) },
+      payload: { MessagingServiceSid: TWILIO_MESSAGING_SERVICE_SID, To: dest, Body: String(text).slice(0, 900) },
+      muteHttpExceptions: true
+    });
+    var code = res.getResponseCode();
+    if (code === 200 || code === 201) {
+      var j = {};
+      try { j = JSON.parse(res.getContentText()); } catch (e) {}
+      return { ok: true, sid: j.sid || "" };
+    }
+    var msg = "HTTP " + code;
+    try { var j2 = JSON.parse(res.getContentText()); if (j2 && j2.message) msg = String(j2.message); } catch (e2) {}
+    return { ok: false, reason: msg };
+  } catch (e3) {
+    return { ok: false, reason: String(e3 && e3.message || e3) };
+  }
+}
+
+/* Two-way (Dec 11, 2026 5:18 PM ET — "build so I can reply now"):
+ * a text FROM Bismark's mobile is his reply. Plain text goes to
+ * the most recent inbound sender (24h, never himself, never our
+ * own Twilio number). "Name: ..." or "+1number: ..." routes to
+ * that person, prefix stripped. Confirmation back by SMS. */
+function bossSmsNumber_() {
+  return normalizePhoneE164_(PropertiesService.getScriptProperties().getProperty("BOSS_SMS_NUMBER") || "");
+}
+
+function staffByFirstName_(first) {
+  var matches = [];
+  try {
+    var sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName("Staff Contacts");
+    if (!sh) return matches;
+    var vals = sh.getDataRange().getValues();
+    for (var i = 1; i < vals.length; i++) {
+      if (String(vals[i][1] || "").trim().toLowerCase() !== first.toLowerCase()) continue;
+      var mobile = normalizePhoneE164_(String(vals[i][3] || "").trim());
+      if (!mobile) continue;
+      matches.push({ name: (String(vals[i][1]).trim() + " " + String(vals[i][0] || "").trim()).trim(), phone: mobile });
+    }
+  } catch (e) { Logger.log("staffByFirstName_: " + (e && e.message || e)); }
+  return matches;
+}
+
+function mostRecentInboundSender_(sh) {
+  var vals = sh.getDataRange().getValues();
+  var boss = bossSmsNumber_();
+  var cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  for (var i = vals.length - 1; i >= 1; i--) {
+    var dir = String(vals[i][5] || "In").trim();
+    if (dir && dir !== "In") continue;
+    var from = normalizePhoneE164_(String(vals[i][1] || "")) || String(vals[i][1] || "").trim();
+    if (!from || from === boss || from === "+15512506668") continue;
+    var ts = vals[i][0] instanceof Date ? vals[i][0].getTime() : Date.parse(String(vals[i][0] || ""));
+    if (!ts || ts < cutoff) continue;
+    return { phone: from, name: String(vals[i][2] || "").trim() || staffNameForPhone_(from) || from };
+  }
+  return null;
+}
+
+function handleBossReply_(sh, text, sid) {
+  var body = String(text || "").trim();
+  var target = null, sendText = body;
+  var m = body.match(/^([A-Za-z][A-Za-z' -]*|\+?\d[\d\s()-]{9,})\s*:\s*([\s\S]+)$/);
+  if (m) {
+    var prefix = m[1].trim();
+    var asPhone = normalizePhoneE164_(prefix);
+    if (asPhone) {
+      target = { phone: asPhone, name: staffNameForPhone_(asPhone) || asPhone };
+      sendText = m[2].trim();
+    } else {
+      var matches = staffByFirstName_(prefix);
+      if (matches.length === 1) {
+        target = matches[0];
+        sendText = m[2].trim();
+      } else if (matches.length > 1) {
+        sh.appendRow([new Date(), bossSmsNumber_(), "", body, sid, "Out"]);
+        SpreadsheetApp.flush();
+        sendBossSms_("✗ More than one " + prefix + " on staff — text the number instead, like \"+12017538237: your message\".");
+        return;
+      }
+      // No match: not an address prefix — fall through as a plain
+      // reply with the full text intact.
+    }
+  }
+  if (!target) target = mostRecentInboundSender_(sh);
+  if (!target) {
+    sh.appendRow([new Date(), bossSmsNumber_(), "", body, sid, "Out"]);
+    SpreadsheetApp.flush();
+    sendBossSms_("No recent texts to reply to. Start with a name + colon, e.g. \"Marlon: see you at 9\".");
+    return;
+  }
+  sh.appendRow([new Date(), bossSmsNumber_(), target.name, sendText, sid, "Out"]);
+  SpreadsheetApp.flush();
+  var r = sendSmsTo_(target.phone, sendText);
+  if (r.ok) sendBossSms_("✓ Sent to " + target.name);
+  else sendBossSms_("✗ Couldn't send to " + target.name + " — " + r.reason);
+}
+
+function staffNameForPhone_(e164) {
+  try {
+    var sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName("Staff Contacts");
+    if (!sh) return "";
+    var vals = sh.getDataRange().getValues();
+    for (var i = 1; i < vals.length; i++) {
+      var mobile = String(vals[i][3] || "").trim();
+      if (!mobile) continue;
+      if (normalizePhoneE164_(mobile) === e164) {
+        return (String(vals[i][1] || "").trim() + " " + String(vals[i][0] || "").trim()).trim();
+      }
+    }
+  } catch (e) { Logger.log("staffNameForPhone_: " + (e && e.message || e)); }
+  return "";
+}
+
+function handleTwilioInbound_(e) {
+  var twiml = function () {
+    return ContentService.createTextOutput("<Response/>").setMimeType(ContentService.MimeType.XML);
+  };
+  try {
+    var p = e.parameter || {};
+    var secret = twilioInboundSecret_();
+    if (!secret || String(p.k || "") !== secret) {
+      Logger.log("handleTwilioInbound_: bad/missing secret — dropped.");
+      return twiml();
+    }
+    var from = normalizePhoneE164_(String(p.From || "")) || String(p.From || "").trim();
+    var text = String(p.Body || "");
+    var sid = String(p.MessageSid || p.SmsSid || "").trim();
+    var sh = smsInboxSheet_();
+    if (sid) {
+      var vals = sh.getDataRange().getValues();
+      for (var i = 1; i < vals.length; i++) {
+        if (String(vals[i][4] || "").trim() === sid) {
+          Logger.log("handleTwilioInbound_: duplicate " + sid + " — skipped.");
+          return twiml();
+        }
+      }
+    }
+    if (from && from === bossSmsNumber_()) {
+      handleBossReply_(sh, text, sid);
+      return twiml();
+    }
+    var name = staffNameForPhone_(from);
+    sh.appendRow([new Date(), from, name, text, sid, "In"]);
+    SpreadsheetApp.flush();
+    var who = name || from;
+    sendBossSms_("📩 " + who + " replied: " + text.slice(0, 800));
+  } catch (err) {
+    Logger.log("handleTwilioInbound_: " + (err && err.message || err));
+  }
+  return twiml();
+}
+
 function doPost(e) {
   try {
+    // Twilio inbound SMS webhook: form-encoded, no JSON body.
+    if (e && e.parameter && e.parameter.MessageSid && e.parameter.From &&
+        (!e.postData || String(e.postData.type || "").indexOf("json") < 0)) {
+      return handleTwilioInbound_(e);
+    }
     var body = JSON.parse(e.postData.contents);
     // The POB chat bot (Cloud Function) carries no Firebase token — it
     // authenticates with the shared BOT_KEY instead, and can do exactly
@@ -2465,7 +2666,11 @@ function doPost(e) {
           + "td{border-bottom:1px solid #ddd;padding:6px 8px}.r{text-align:right}"
           + ".total{margin-top:16px;text-align:right;font-size:16px;font-weight:bold}"
           + ".foot{margin-top:36px;font-size:11px;color:#777}</style></head><body>"
-          + "<h1>Travel Event Staffing</h1><h2>Staff Invoice</h2>"
+          + "<table style='width:100%;border-collapse:collapse'><tr>"
+          + "<td style='width:68px;vertical-align:middle;border:none;padding:0'>"
+          + tesLogoImgTag_("width:56px;height:56px;border-radius:8px;display:block") + "</td>"
+          + "<td style='vertical-align:middle;border:none;padding:0'>"
+          + "<h1>Travel Event Staffing</h1><h2>Staff Invoice</h2></td></tr></table>"
           + "<div class='meta'><strong>Invoice:</strong> " + escHtml_(invNumber) + "<br>"
           + "<strong>Date:</strong> " + escHtml_(todayG) + "<br>"
           + "<strong>Pay to:</strong> " + escHtml_(gRec.first + " " + gRec.last) + "</div>"
@@ -2698,6 +2903,7 @@ cLast = recC.last; cFirst = recC.first;
       return json_({ ok: true, shiftId: savedO.shiftId, row: savedO.row });
     }
 
+    if (body.action === "bioPromptShown") return json_(markBioPromptShown_(email));
     if (body.action === "saveBio") return json_(saveBio_(email, body));
     if (body.action === "bioDraft") return json_(bioDraft_(email, body));
 
@@ -3711,10 +3917,15 @@ function processClientInvoiceFile_(file, baseline, log, dueNums) {
   invoiceSheet_().appendRow([invLabel, client, sent, parsed.amount, "Open", note]);
   SpreadsheetApp.flush();
   dueNums[key] = true;
+  var queuedRow = null;
   try {
-    xeroOnClientInvoice_({ invoice: invLabel, client: client, event: parsed.event || note, amount: parsed.amount, date: sent, fileId: file.getId() });
+    queuedRow = xeroOnClientInvoice_({ invoice: invLabel, client: client, event: parsed.event || note, amount: parsed.amount, date: sent, fileId: file.getId() });
   } catch (eX) { /* the Xero queue must never break filing */ }
-  logRow_(client, parsed.amount, "Filed", detail || "added to Invoices Due + queued for Xero");
+  // Log honestly: "queued" only when a PENDING outbox row exists.
+  var queueNote = (queuedRow && queuedRow.status === "PENDING")
+    ? "added to Invoices Due + queued for Xero"
+    : "added to Invoices Due — Xero queue skipped (already recorded or Xero unavailable); check the Xero Outbox tab";
+  logRow_(client, parsed.amount, "Filed", detail ? (detail + " · " + queueNote) : queueNote);
 }
 
 /* ===== New client invoice draft (Dec 10 2026, Bismark) ============
@@ -3922,6 +4133,23 @@ function bioTrash_(fileId) {
 /* Staffer saves their OWN profile. Name/email come from the Staff
  * Logins record, never from the request body. Every save lands in
  * Pending — approval never survives an edit. */
+/* First-login bio pop-up (Bismark, Dec 11 2026): the portal pops the
+ * bio-card form once for a staffer with no card saved, then stamps
+ * Staff Logins col N ("Bio Prompt Shown") so it never pops again —
+ * completed or dismissed. Server-side so it survives device changes.
+ * My Profile in the portal stays the manual path. */
+function markBioPromptShown_(email) {
+  var rec = staffRecordFor_(email);
+  if (!rec || String(rec.status).toLowerCase() !== "approved") return { error: "unauthorized", detail: "account not approved" };
+  var sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName("Staff Logins");
+  if (!String(sh.getRange(1, 14).getValue() || "").trim()) sh.getRange(1, 14).setValue("Bio Prompt Shown");
+  if (!String(rec.bioPromptShown || "").trim()) {
+    sh.getRange(rec.row, 14).setValue(Utilities.formatDate(new Date(), sheetTz_(), "yyyy-MM-dd"));
+    SpreadsheetApp.flush();
+  }
+  return { ok: true, promptShown: true };
+}
+
 function saveBio_(email, body) {
   var rec = staffRecordFor_(email);
   if (!rec || String(rec.status).toLowerCase() !== "approved") return { error: "unauthorized", detail: "account not approved" };
@@ -4025,12 +4253,48 @@ function bioEsc_(s) {
   return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-/* Client one-pager: TES-branded PDF, APPROVED cards only. Filed in
- * the staffer's Staff Photos folder; Bismark sends it himself. */
+/* Client one-pager: black page, photo top-center, metallic gold
+ * name, white title/bio, new TES logo bottom-right (Bismark
+ * Dec 11, 2026, matching his Danielle Bio reference). APPROVED
+ * cards only. Filed in the staffer's Staff Photos folder;
+ * Bismark sends it himself. */
 function bioOnePager_(targetEmail) {
   var b = bioFor_(targetEmail);
   if (!b) return { error: "not-found", detail: "No bio card for that staffer yet." };
   if (b.status !== "Approved") return { error: "not-approved", detail: "This card is " + b.status + " — approve it before it goes to a client." };
+  var fileName = b.name.replace(/\s+/g, "-") + "_Bio-Card.pdf";
+  var pdfBlob = Utilities.newBlob(bioOnePagerHtml_(b), MimeType.HTML, fileName).getAs(MimeType.PDF);
+  var file = bioFolder_(b.name).createFile(pdfBlob.setName(fileName));
+  return { ok: true, url: file.getUrl(), fileName: fileName };
+}
+
+/* Staff name in true metallic gold gradient: inline SVG text
+ * with a vertical linearGradient (near-white gold crown, bright
+ * mid gold, deep gold waist, sharp bright shine band, deep gold
+ * base — the Danielle reference grade, brightened Dec 11, 2026
+ * after Bismark called the first grade "a lil dull"). Width
+ * estimated from name length so long names fit. */
+function bioNameSvg_(name) {
+  var n = String(name || "");
+  var w = Math.max(320, Math.ceil(n.length * 21.5) + 24);
+  return "<div style=\"text-align:center;margin:24px 0 6px\">" +
+    "<svg width=\"" + w + "\" height=\"48\" viewBox=\"0 0 " + w + " 48\" xmlns=\"http://www.w3.org/2000/svg\">" +
+    "<defs><linearGradient id=\"tesGold\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">" +
+    "<stop offset=\"0\" stop-color=\"#fff8d6\"/>" +
+    "<stop offset=\"0.18\" stop-color=\"#ffe98a\"/>" +
+    "<stop offset=\"0.38\" stop-color=\"#f5c542\"/>" +
+    "<stop offset=\"0.52\" stop-color=\"#8a5a12\"/>" +
+    "<stop offset=\"0.58\" stop-color=\"#fff3c4\"/>" +
+    "<stop offset=\"0.68\" stop-color=\"#e6b93d\"/>" +
+    "<stop offset=\"1\" stop-color=\"#6e450a\"/>" +
+    "</linearGradient></defs>" +
+    "<text x=\"" + (w / 2) + "\" y=\"37\" text-anchor=\"middle\" " +
+    "font-family=\"Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"bold\" " +
+    "letter-spacing=\"1\" fill=\"url(#tesGold)\">" + bioEsc_(n) + "</text>" +
+    "</svg></div>";
+}
+
+function bioOnePagerHtml_(b) {
   function imgTag_(fileId, style) {
     if (!fileId) return "";
     try {
@@ -4039,31 +4303,54 @@ function bioOnePager_(targetEmail) {
     } catch (e) { return ""; }
   }
   var meta = [];
-  if (b.specialties) meta.push("<b>Specialties:</b> " + bioEsc_(b.specialties));
   if (b.languages) meta.push("<b>Languages:</b> " + bioEsc_(b.languages));
   if (b.years) meta.push("<b>Experience:</b> " + bioEsc_(b.years) + (/^\d+$/.test(b.years.trim()) ? " years" : ""));
-  var eventImgs = b.eventIds.map(function (id) {
-    return imgTag_(id, "width:23%;height:110px;object-fit:cover;border-radius:8px;margin-right:2%");
+  var title = b.specialties ? bioEsc_(b.specialties) : "";
+  var eventImgs = (b.eventIds || []).map(function (id) {
+    return imgTag_(id, "width:23%;height:100px;object-fit:cover;border-radius:8px;margin:0 1%");
   }).join("");
-  var html = "<html><head><meta charset=\"utf-8\"><style>" +
-    "body{font-family:Helvetica,Arial,sans-serif;color:#1a1a1a;margin:0;padding:36px 42px}" +
-    ".brand{background:#111;color:#f7d57b;padding:16px 20px;border-radius:10px;font-size:20px;font-weight:bold;letter-spacing:1px}" +
-    ".brand small{display:block;color:#fff;font-size:11px;letter-spacing:3px;margin-top:3px}" +
-    "h1{font-size:28px;margin:22px 0 4px}.meta{color:#444;font-size:13px;line-height:1.7;margin:10px 0}" +
-    ".bio{font-size:15px;line-height:1.65;margin:14px 0}.foot{margin-top:26px;border-top:2px solid #f7d57b;padding-top:10px;color:#666;font-size:11px}" +
+  // Apps Script HTML->PDF drops body background and CSS
+  // gradient-clip text (proven Dec 11, 2026): black comes from a
+  // full-page image layer; the name is inline SVG text filled
+  // with a metallic gold linearGradient (Bismark Dec 11: solid
+  // gold was "acceptable but not the same gold gradient").
+  return "<html><head><meta charset=\"utf-8\"><style>" +
+    "body{font-family:Helvetica,Arial,sans-serif;margin:0;padding:0}" +
+    ".bg{position:absolute;top:0;left:0;width:100%;height:100%}" +
+    ".page{position:relative;padding:44px 52px 36px}" +
+    ".photo{text-align:center}.photo img{width:230px;height:276px;object-fit:cover;border-radius:12px;border:2px solid #c9a227}" +
+    "h1{text-align:center;font-size:34px;margin:24px 0 6px;letter-spacing:1px;color:#e6c65c}" +
+    ".title{text-align:center;color:#ffffff;font-size:16px;font-weight:bold;margin:0 0 18px}" +
+    ".rule{width:120px;height:2px;background:#c9a227;margin:0 auto 20px}" +
+    ".bio{font-size:15px;line-height:1.75;text-align:center;color:#f2f2f2}" +
+    ".meta{text-align:center;color:#d8d8d8;font-size:13px;line-height:1.8;margin-top:18px}" +
+    ".events{text-align:center;margin-top:22px}" +
+    ".logo{position:fixed;right:40px;bottom:36px}.logo img{width:64px;height:64px}" +
     "</style></head><body>" +
-    "<div class=\"brand\">TRAVEL EVENT STAFFING<small>EVENT LOGISTICS &amp; MANAGEMENT</small></div>" +
-    "<table style=\"width:100%;margin-top:20px\"><tr><td style=\"width:170px;vertical-align:top\">" +
-    imgTag_(b.headshotId, "width:160px;height:190px;object-fit:cover;border-radius:10px") +
-    "</td><td style=\"vertical-align:top;padding-left:18px\"><h1>" + bioEsc_(b.name) + "</h1>" +
-    "<div class=\"meta\">" + meta.join("<br>") + "</div>" +
-    "<div class=\"bio\">" + bioEsc_(b.bio) + "</div></td></tr></table>" +
-    (eventImgs ? "<div style=\"margin-top:18px\">" + eventImgs + "</div>" : "") +
-    "<div class=\"foot\">Travel Event Staffing — professional event staff, guides, and greeters. We look forward to welcoming your guests.</div>" +
-    "</body></html>";
-  var fileName = b.name.replace(/\s+/g, "-") + "_Bio-Card.pdf";
-  var pdfBlob = Utilities.newBlob(html, MimeType.HTML, fileName).getAs(MimeType.PDF);
-  var file = bioFolder_(b.name).createFile(pdfBlob.setName(fileName));
-  return { ok: true, url: file.getUrl(), fileName: fileName };
+    imgTag_("15TyTQ7WQPfhNnRt34NS0Lti7Efw-qiKf", "position:absolute;top:0;left:0;width:100%;height:100%") +
+    "<div class=\"page\">" +
+    "<div class=\"photo\">" + imgTag_(b.headshotId, "") + "</div>" +
+    bioNameSvg_(b.name) +
+    (title ? "<div class=\"title\">" + title + "</div>" : "") +
+    "<div class=\"rule\"></div>" +
+    "<div class=\"bio\">" + bioEsc_(b.bio) + "</div>" +
+    (meta.length ? "<div class=\"meta\">" + meta.join(" &nbsp;·&nbsp; ") + "</div>" : "") +
+    (eventImgs ? "<div class=\"events\">" + eventImgs + "</div>" : "") +
+    "<div class=\"logo\">" + tesLogoImgTag_("") + "</div>" +
+    "</div></body></html>";
 }
 
+/* TES logo (Dec 11, 2026, Bismark: "the logo I want on the new
+ * invoices and everything for INV 239 and up"). Brand asset in
+ * TESSA FILES: "TES Logo (2027).png" (full) + small 256px copy for
+ * PDF embeds. Returns "" if the file can't be read so a PDF never
+ * fails over the logo. */
+var TES_LOGO_FILE_ID = "1SDp7i4lvFv3Wu5P7eD37FbsH9MnVEKJM";
+var TES_LOGO_SMALL_ID = "1_62gmeS5z1rIBu7o44YEZNz9ztUWbloq";
+function tesLogoImgTag_(style) {
+  try {
+    var blob = DriveApp.getFileById(TES_LOGO_SMALL_ID).getBlob();
+    return "<img style=\"" + style + "\" src=\"data:image/png;base64,"
+      + Utilities.base64Encode(blob.getBytes()) + "\">";
+  } catch (e) { return ""; }
+}
