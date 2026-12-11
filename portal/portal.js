@@ -539,11 +539,46 @@ function docDownloadName_(fileName, title, mime) {
 
 /* Save the open document on the phone. In the apps, blob: links and
  * a[download] are dead ends (WKWebView/Android WebView have no download
- * surface), so the native route writes the original file to the app
- * cache with @capacitor/filesystem and hands it to the OS share sheet
- * with @capacitor/share — iPhone offers "Save to Files", Android the
+ * surface), so the native route writes the original file with
+ * @capacitor/filesystem and hands it to the OS share sheet with
+ * @capacitor/share — iPhone offers "Save to Files", Android the
  * usual save/share targets. Older app builds without those plugins
- * fall back to the web share sheet, then to a plain blob download. */
+ * fall back to the web share sheet, then to a plain blob download.
+ *
+ * Dec 11 2026 (Bismark's build-63 test): the saved 1099 opened BLANK
+ * in iOS Preview. The source PDF is clean (plain PDFium, renders
+ * everywhere), so the file iOS received was not the verified bytes —
+ * the old code wrote to CACHE and shared immediately, unverified.
+ * Now: write to DATA (persistent, not purgeable cache), then stat +
+ * read the file back and compare against the source bytes; share
+ * ONLY on an exact match, retry the write once, else say so. The
+ * share sheet never receives an unverified file again. */
+/* Write the document to persistent app storage and prove the bytes
+ * on disk are exactly the source bytes before anyone shares them:
+ * stat size must equal the source length AND the read-back base64
+ * must match the source base64. One retry, then throw — a failed
+ * verification shows the staffer an error instead of saving a blank
+ * file. Returns the verified file URI. */
+async function writeVerifiedDocFile_(fs, f) {
+  const wantSize = f.bytes ? f.bytes.length : 0;
+  const wantData = String(f.data || "").replace(/\s+/g, "");
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const written = await fs.writeFile({ path: f.name, data: f.data, directory: "DATA" });
+      const st = await fs.stat({ path: f.name, directory: "DATA" });
+      if (!st || Number(st.size) !== wantSize) {
+        throw new Error("size mismatch: wrote " + (st && st.size) + " of " + wantSize);
+      }
+      const back = await fs.readFile({ path: f.name, directory: "DATA" });
+      const gotData = String((back && back.data) || "").replace(/\s+/g, "");
+      if (gotData !== wantData) throw new Error("read-back mismatch");
+      return written.uri;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error("download verification failed");
+}
+
 async function downloadDocFile_() {
   const f = docViewerFile_;
   const btn = document.getElementById("docDownloadBtn");
@@ -557,8 +592,8 @@ async function downloadDocFile_() {
     const fs = native && C.Plugins && C.Plugins.Filesystem;
     const share = native && C.Plugins && C.Plugins.Share;
     if (fs && share) {
-      const written = await fs.writeFile({ path: f.name, data: f.data, directory: "CACHE" });
-      await share.share({ title: f.name, files: [written.uri] });
+      const uri = await writeVerifiedDocFile_(fs, f);
+      await share.share({ title: f.name, files: [uri] });
     } else if (navigator.canShare && typeof File === "function") {
       const file = new File([f.bytes], f.name, { type: f.mime || "application/octet-stream" });
       if (!navigator.canShare({ files: [file] })) throw new Error("share-unsupported");
