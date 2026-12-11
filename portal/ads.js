@@ -34,6 +34,11 @@
 
   function nativeCall(method, opts) { return Cap.nativePromise("AdMob", method, opts || {}); }
   var bannerOpts = null;
+  var bannerLoaded = false;
+  var bannerAttempts = 0;
+  var bannerRetryTimer = null;
+  var BANNER_MAX_ATTEMPTS = 20;
+  var BANNER_RETRY_MS = 45000;
 
   function padBody(px) { document.body.style.paddingBottom = px ? (px + "px") : ""; }
 
@@ -54,7 +59,8 @@
       hidden = false;
       if (isNative && bannerOpts) {
         try { nativeCall("showBanner", bannerOpts).catch(function () {}); } catch (e) {}
-        padBody(56);
+        if (bannerLoaded) padBody(56);
+        else scheduleBannerRetry();
       } else if (webBox) {
         webBox.style.display = "";
         padBody(60);
@@ -64,6 +70,46 @@
   };
 
   /* ---------- Native (AdMob) ---------- */
+  /* A no-fill answer removes the native banner and nothing re-asks, so
+   * one failed request used to mean no banner for the whole session
+   * (seen on iOS, Dec 11 2026: limited ad serving while the iOS app is
+   * not yet linked to its App Store listing makes first-request
+   * no-fill likely). Retry on a timer until an ad actually loads. */
+  function scheduleBannerRetry() {
+    if (bannerLoaded || bannerRetryTimer || !bannerOpts) return;
+    if (bannerAttempts >= BANNER_MAX_ATTEMPTS) return;
+    bannerRetryTimer = setTimeout(function () {
+      bannerRetryTimer = null;
+      if (bannerLoaded || hidden || !bannerOpts) return;
+      bannerAttempts++;
+      try {
+        nativeCall("showBanner", bannerOpts).catch(function () { scheduleBannerRetry(); });
+      } catch (e) { scheduleBannerRetry(); }
+      /* If the plugin never reports load/fail, keep the retry chain
+       * alive anyway; a Loaded event stops it. */
+      scheduleBannerRetry();
+    }, BANNER_RETRY_MS);
+  }
+
+  function watchBannerEvents() {
+    var plugin = Cap.Plugins && Cap.Plugins.AdMob;
+    if (!plugin || typeof plugin.addListener !== "function") return;
+    try {
+      plugin.addListener("bannerAdLoaded", function () {
+        bannerLoaded = true;
+        if (bannerRetryTimer) { clearTimeout(bannerRetryTimer); bannerRetryTimer = null; }
+        if (!hidden) padBody(56);
+      });
+      plugin.addListener("bannerAdFailedToLoad", function (info) {
+        bannerLoaded = false;
+        if (window.console && console.warn) {
+          console.warn("TessaAds: banner failed to load", info && info.code, info && info.message);
+        }
+        if (!hidden) { padBody(0); scheduleBannerRetry(); }
+      });
+    } catch (e) {}
+  }
+
   function bootNative() {
     /* Boot once, from the portal entry page; the native overlay then
      * rides along to the Tower inside the app. */
@@ -72,14 +118,19 @@
     var adId = UNITS[platform];
     if (!adId) return;
     bannerOpts = { adId: adId, adSize: "BANNER", position: "BOTTOM_CENTER", margin: 0, isTesting: false };
+    watchBannerEvents();
     Promise.resolve()
       .then(function () {
         if (platform === "ios") return nativeCall("requestTrackingAuthorization").catch(function () {});
       })
       .then(function () { return nativeCall("initialize", { initializeForTesting: false }); })
-      .then(function () { return nativeCall("showBanner", bannerOpts); })
-      .then(function () { padBody(56); })
-      .catch(function () { bannerOpts = null; /* No banner — the portal works exactly as before. */ });
+      .then(function () { bannerAttempts++; return nativeCall("showBanner", bannerOpts); })
+      .then(function () { scheduleBannerRetry(); })
+      .catch(function () {
+        /* Initialize/show failed outright — keep retrying the banner;
+         * the portal works exactly as before in the meantime. */
+        scheduleBannerRetry();
+      });
   }
 
   /* ---------- Web (AdSense) ---------- */
