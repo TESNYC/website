@@ -74,6 +74,7 @@
   </div>
 
   <div id="portalLaunchers" style="display:none">
+    <button type="button" class="portal-launch" data-open-modal="tripsModal">🚗 My Pickups <span id="tripBadge" style="color:var(--gold-light)"></span></button>
     <button type="button" class="portal-launch" data-open-modal="expenseModal">💸 Expenses</button>
     <button type="button" class="portal-launch" data-open-modal="docsModal">📁 My Documents</button>
     <button type="button" class="portal-launch" data-open-modal="profileModal">🪪 My Profile</button>
@@ -127,13 +128,6 @@
         <button type="button" id="officeEmBtn" style="background:#8c2b1d;border-color:#8c2b1d;color:#fff">🚨 Send Emergency</button>
       </div>
     </div>
-  </div>
-
-  <div class="panel" id="tripPanel" style="display:none">
-    <h2>🚗 My Pickups</h2>
-    <p style="color:#b8b8b8;margin-bottom:12px">Your airport pickups. Work each one with the buttons — every tap updates the coordination sheet and posts to your event chat. POB, No-show and Cancelled ask for a second tap, so a slip never sends anything by mistake.</p>
-    <div id="tripList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
-    <p id="tripMsg" style="margin-top:10px"></p>
   </div>
 
   <div class="panel">
@@ -266,6 +260,17 @@
       </div>
     </div>
   </div>
+  <div class="portal-modal" id="tripsModal" style="display:none" role="dialog" aria-modal="true" aria-label="My Pickups">
+    <div class="portal-modal-sheet">
+      <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
+      <div class="panel" id="tripPanel">
+        <h2>🚗 My Pickups</h2>
+        <p style="color:#b8b8b8;margin-bottom:12px">Your airport pickups. Tap <strong style="color:#e8e8e8">🪧 Signage</strong> on a pickup for the name sign to hold up — view it full-screen or download it to print. Work each pickup with the buttons — every tap updates the coordination sheet and posts to your event chat. POB, No-show and Cancelled ask for a second tap, so a slip never sends anything by mistake.</p>
+        <div id="tripList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
+        <p id="tripMsg" style="margin-top:10px"></p>
+      </div>
+    </div>
+  </div>
   <div class="portal-modal portal-viewer" id="docViewer" style="display:none" role="dialog" aria-modal="true" aria-label="Document">
     <div class="portal-modal-sheet">
       <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
@@ -285,7 +290,7 @@
 <script src="app-login.js?v=16"></script>
 <script src="../tower/auth.js?v=226"></script>
 <script src="../tower/messaging.js?v=14"></script>
-<script src="portal.js?v=248"></script>
+<script src="portal.js?v=249"></script>
 <script src="ads.js?v=4"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>

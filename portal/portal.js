@@ -617,6 +617,36 @@ document.addEventListener("click", function (e) {
   if (e.target && e.target.id === "docDownloadBtn") downloadDocFile_();
 });
 
+/* Render a fetched/generated file in the viewer pop-up and arm the
+ * Download button with its exact bytes. Shared by My Documents,
+ * blank forms, and pickup signage (generated on-device, below). */
+async function presentDocFile_(title, res) {
+  const body = document.getElementById("docViewerBody");
+  const titleEl = document.getElementById("docViewerTitle");
+  const dlBtn = document.getElementById("docDownloadBtn");
+  if (titleEl) titleEl.textContent = title || "Document";
+  const mime = String(res.mime || "").toLowerCase();
+  const bin = atob(res.data);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (docViewerUrl_) URL.revokeObjectURL(docViewerUrl_);
+  docViewerUrl_ = URL.createObjectURL(new Blob([bytes], { type: mime || "application/octet-stream" }));
+  docViewerFile_ = { data: res.data, bytes: bytes, mime: mime,
+    name: docDownloadName_(res.fileName, title, mime) };
+  if (dlBtn) dlBtn.style.display = "block";
+  if (mime.indexOf("image/") === 0) {
+    body.innerHTML = "";
+    const img = document.createElement("img");
+    img.alt = title || "Document";
+    img.src = docViewerUrl_;
+    body.appendChild(img);
+  } else if (mime === "application/pdf") {
+    await renderPdfInViewer_(body, bytes, docViewerUrl_);
+  } else {
+    body.innerHTML = '<p style="color:#b8b8b8">This file type cannot be previewed here — use the Download button above.</p>';
+  }
+}
+
 async function openDocFile_(btn, title, fetchFn) {
   const modal = document.getElementById("docViewer");
   const body = document.getElementById("docViewerBody");
@@ -635,26 +665,7 @@ async function openDocFile_(btn, title, fetchFn) {
   try {
     const res = await fetchFn();
     if (!res || !res.data) throw new Error("no file came back");
-    const mime = String(res.mime || "").toLowerCase();
-    const bin = atob(res.data);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    if (docViewerUrl_) URL.revokeObjectURL(docViewerUrl_);
-    docViewerUrl_ = URL.createObjectURL(new Blob([bytes], { type: mime || "application/octet-stream" }));
-    docViewerFile_ = { data: res.data, bytes: bytes, mime: mime,
-      name: docDownloadName_(res.fileName, title, mime) };
-    if (dlBtn) dlBtn.style.display = "block";
-    if (mime.indexOf("image/") === 0) {
-      body.innerHTML = "";
-      const img = document.createElement("img");
-      img.alt = title || "Document";
-      img.src = docViewerUrl_;
-      body.appendChild(img);
-    } else if (mime === "application/pdf") {
-      await renderPdfInViewer_(body, bytes, docViewerUrl_);
-    } else {
-      body.innerHTML = '<p style="color:#b8b8b8">This file type cannot be previewed here — use the Download button above.</p>';
-    }
+    await presentDocFile_(title, res);
   } catch (e) {
     body.innerHTML = '<p style="color:#e06c5c">Couldn\'t open that document — close this and try again.</p>';
     btn.textContent = "Couldn't open — try again";
@@ -1324,8 +1335,29 @@ async function loadMyTrips(){
   try {
     MY_TRIPS = await TowerSync.loadMyTrips();
   } catch (e) { MY_TRIPS = []; }
-  panel.style.display = MY_TRIPS.length ? "" : "none";
+  if (!Array.isArray(MY_TRIPS)) MY_TRIPS = [];
+  /* Upcoming first, finished pickups last (Dec 11 2026: Bismark
+   * couldn't find the trips action at all — the panel used to hide
+   * itself whenever the list was empty and sat buried under four
+   * other panels. It now lives behind the 🚗 My Pickups launcher
+   * at the top of staff home, always there, badge = open pickups;
+   * an empty list says so instead of vanishing). */
+  MY_TRIPS.sort((a, b) => {
+    const ta = TRIP_TERMINAL.indexOf(tripStage(a)) >= 0 ? 1 : 0;
+    const tb = TRIP_TERMINAL.indexOf(tripStage(b)) >= 0 ? 1 : 0;
+    if (ta !== tb) return ta - tb;
+    return (Date.parse(a.datetime) || 0) - (Date.parse(b.datetime) || 0);
+  });
+  const open = MY_TRIPS.filter(t => TRIP_TERMINAL.indexOf(tripStage(t)) < 0).length;
+  const badge = document.getElementById("tripBadge");
+  if (badge) badge.textContent = open ? "(" + open + ")" : "";
   renderTrips();
+}
+function fmtTripWhen_(s){
+  const d = new Date(s);
+  if (isNaN(d)) return String(s || "");
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) +
+    " · " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 function tripChip_(stage){
   if (!stage) return "";
@@ -1361,11 +1393,109 @@ function renderTrips(){
     }
     return '<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px">' +
       '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><strong>' + escP(t.passenger) + '</strong>' + tripChip_(stage) + '</div>' +
-      '<div style="color:#b8b8b8;margin-top:2px">' + escP(t.event) + (t.datetime ? ' · ' + escP(t.datetime) : '') + (t.flight ? ' · Flight ' + escP(t.flight) : '') + '</div>' +
+      '<div style="color:#b8b8b8;margin-top:2px">' + escP(t.event) + (t.datetime ? ' · ' + escP(fmtTripWhen_(t.datetime)) : '') + (t.flight ? ' · Flight ' + escP(t.flight) : '') + '</div>' +
       '<div style="color:#b8b8b8">Driver: ' + escP(t.driver || "—") + ' · Greeter: ' + escP(t.greeter || "—") + '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+      '<button type="button" class="trip-sign-btn" data-row="' + t.row + '" style="background:none;color:var(--gold);border:1px solid var(--gold);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit">🪧 Signage</button></div>' +
       tripButtons_(t, stage) + '</div>';
-  }).join("") : '<p style="color:#b8b8b8">No pickups assigned to you right now.</p>';
+  }).join("") : '<p style="color:#b8b8b8">No pickups assigned to you right now. When Bismark assigns you an airport pickup, it shows up here with its signage.</p>';
   el.querySelectorAll(".trip-btn").forEach(b => b.addEventListener("click", () => doTripStatus(b)));
+  el.querySelectorAll(".trip-sign-btn").forEach(b => b.addEventListener("click", () => {
+    const t = MY_TRIPS.find(x => x.row === Number(b.dataset.row));
+    if (t) openSignage_(t);
+  }));
+}
+/* ---------- Pickup signage (Dec 11 2026, Bismark: "Where is the
+ * action to see trips and download signage for the pick up") ----
+ * The name sign a greeter holds at arrivals, generated on-device
+ * as a clean landscape PDF: TES gold-on-black, passenger name as
+ * large as fits, flight/date/event underneath. It opens in the
+ * same viewer pop-up as documents, so the verified Download path
+ * (write → stat → read-back → share sheet) saves/prints it.
+ * Hand-built minimal PDF — no library, no endpoint round-trip. */
+function signPdfText_(s){
+  /* PDF literal string, WinAnsi: escape ()\, octal-escape latin-1,
+   * transliterate anything beyond it (accents survive, emoji drop). */
+  let out = "";
+  for (const ch of String(s || "")) {
+    const c = ch.codePointAt(0);
+    if (ch === "(" || ch === ")" || ch === "\\") out += "\\" + ch;
+    else if (c >= 32 && c < 127) out += ch;
+    else if (c >= 160 && c <= 255) out += "\\" + c.toString(8).padStart(3, "0");
+    else {
+      const base = ch.normalize("NFD").replace(/[̀-ͯ]/g, "");
+      if (base && base !== ch) out += signPdfText_(base);
+    }
+  }
+  return out;
+}
+function signTextWidth_(s, size){
+  /* Helvetica-Bold advance estimate, good enough to center + fit. */
+  let w = 0;
+  for (const ch of String(s || "")) {
+    if (ch === " ") w += 0.28;
+    else if ("ilj.,:;'|".indexOf(ch) >= 0) w += 0.30;
+    else if ("mwMW".indexOf(ch) >= 0) w += 0.88;
+    else if (ch >= "A" && ch <= "Z") w += 0.72;
+    else if (ch >= "0" && ch <= "9") w += 0.56;
+    else w += 0.56;
+  }
+  return w * size;
+}
+function buildSignagePdf_(t){
+  const W = 792, H = 612; // landscape letter
+  const gold = "0.839 0.627 0.235", lightGold = "0.969 0.835 0.482";
+  const ops = [];
+  ops.push("0 0 0 rg 0 0 " + W + " " + H + " re f");                    // black page
+  ops.push(gold + " RG 6 w 24 24 " + (W - 48) + " " + (H - 48) + " re S"); // gold border
+  ops.push(gold + " RG 1 w 38 38 " + (W - 76) + " " + (H - 76) + " re S"); // inner rule
+  const center = (text, size, y, color) => {
+    const x = Math.max(48, (W - signTextWidth_(text, size)) / 2);
+    ops.push(color + " rg BT /F1 " + size + " Tf " + x.toFixed(1) + " " + y +
+      " Td (" + signPdfText_(text) + ") Tj ET");
+  };
+  center("T R A V E L   E V E N T   S T A F F I N G", 27, H - 108, gold);
+  const name = String(t.passenger || "Guest").trim() || "Guest";
+  let nameSize = 118;
+  while (nameSize > 30 && signTextWidth_(name, nameSize) > W - 110) nameSize -= 4;
+  center(name, nameSize, 300, "1 1 1");
+  ops.push(gold + " rg " + (W / 2 - 130) + " 262 260 3 re f");          // gold rule
+  const sub = [t.flight ? "Flight " + t.flight : "", fmtTripWhen_(t.datetime)]
+    .filter(Boolean).join("   ·   ");
+  if (sub) center(sub, 30, 205, lightGold);
+  if (t.event) center(String(t.event), 24, 158, "0.78 0.78 0.78");
+  const content = ops.join("\n");
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H +
+      "] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    "<< /Length " + content.length + " >>\nstream\n" + content + "\nendstream",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [];
+  objs.forEach((body, i) => {
+    offsets.push(pdf.length);
+    pdf += (i + 1) + " 0 obj\n" + body + "\nendobj\n";
+  });
+  const xrefAt = pdf.length;
+  pdf += "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n";
+  offsets.forEach(o => { pdf += String(o).padStart(10, "0") + " 00000 n \n"; });
+  pdf += "trailer\n<< /Size " + (objs.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefAt + "\n%%EOF";
+  return new TextEncoder().encode(pdf);
+}
+async function openSignage_(t){
+  if (window.TessaAds) TessaAds.hide(); // no ads over signage, same as documents
+  const bytes = buildSignagePdf_(t);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 8192)
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  openPortalModal_("docViewer");
+  await presentDocFile_("Pickup Sign — " + (t.passenger || "Guest"), {
+    data: btoa(bin), mime: "application/pdf",
+    fileName: "Pickup Sign - " + (t.passenger || "Guest") + ".pdf"
+  });
 }
 async function doTripStatus(btn){
   const status = btn.dataset.status;
