@@ -92,6 +92,10 @@ function renderMine_(data) {
     if (data.mustReset) { showForcedReset(); return; }
     const launchers = document.getElementById("portalLaunchers");
     if (launchers) launchers.style.display = "flex";
+    /* My Pickups sits at the very top of home (Bismark, Dec 11 2026)
+     * — shown with the launchers once the account is approved staff. */
+    const pickupsTop = document.getElementById("pickupsTop");
+    if (pickupsTop) pickupsTop.style.display = "block";
     const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
     setupClock(shifts);
     setupExpenses(shifts);

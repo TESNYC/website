@@ -6,7 +6,7 @@
 <title>My Shifts — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="../tower/tower.css">
-<link rel="stylesheet" href="portal.css?v=7">
+<link rel="stylesheet" href="portal.css?v=8">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/tes-logo.svg">
 <link rel="manifest" href="../manifest.json">
@@ -54,6 +54,14 @@
   <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
 </header>
 <main id="pageMain">
+  <!-- My Pickups at the very top (Bismark, Dec 11 2026: "Move it to
+       the top to make it easier") — first thing staff see on login,
+       above the notice, stats, shifts and launcher row. Hidden until
+       renderMine_ confirms an approved staff account. -->
+  <div id="pickupsTop" style="display:none">
+    <button type="button" class="portal-launch pickups-top-btn" data-open-modal="tripsModal">🚗 My Pickups <span id="tripBadge" style="color:var(--gold-light)"></span></button>
+  </div>
+
   <div class="notice" id="portalNotice">Loading your shifts…</div>
 
   <div class="panel" id="resetPanel" style="display:none">
@@ -74,7 +82,6 @@
   </div>
 
   <div id="portalLaunchers" style="display:none">
-    <button type="button" class="portal-launch" data-open-modal="tripsModal">🚗 My Pickups <span id="tripBadge" style="color:var(--gold-light)"></span></button>
     <button type="button" class="portal-launch" data-open-modal="expenseModal">💸 Expenses</button>
     <button type="button" class="portal-launch" data-open-modal="docsModal">📁 My Documents</button>
     <button type="button" class="portal-launch" data-open-modal="profileModal">🪪 My Profile</button>
@@ -290,7 +297,7 @@
 <script src="app-login.js?v=16"></script>
 <script src="../tower/auth.js?v=226"></script>
 <script src="../tower/messaging.js?v=14"></script>
-<script src="portal.js?v=249"></script>
+<script src="portal.js?v=250"></script>
 <script src="ads.js?v=4"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>

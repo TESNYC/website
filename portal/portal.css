@@ -150,6 +150,10 @@ input[type="time"],input[type="date"]{color-scheme:dark;font-size:1rem;letter-sp
  * My Profile open as smaller pop-up windows over the portal home
  * instead of full sections down the page. Same black/gold language;
  * the sheet scrolls internally so nothing is clipped on a phone. */
+/* My Pickups pinned to the very top of staff home (Bismark, Dec 11
+ * 2026) — full-width, big tap target, first thing on login. */
+#pickupsTop{margin-bottom:14px}
+#pickupsTop .pickups-top-btn{display:block;width:100%;padding:20px 14px;font-size:1.35rem;font-weight:800;border-radius:14px}
 #portalLaunchers{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
 #portalLaunchers .portal-launch{flex:1 1 140px;padding:14px 10px;font-size:1rem;border-radius:12px}
 .portal-modal{position:fixed;inset:0;z-index:6500;background:rgba(0,0,0,.72);display:flex;align-items:flex-end;justify-content:center;padding:0}
