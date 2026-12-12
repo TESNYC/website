@@ -532,7 +532,8 @@ function closeDocViewer_() {
 function docDownloadName_(fileName, title, mime) {
   let name = String(fileName || "").split(/[\\/]/).pop().trim();
   if (!name) name = String(title || "Document").replace(/\s*\(blank form\)\s*$/i, "").trim() || "Document";
-  name = name.replace(/[\\/:*?"<>|]/g, "-").replace(/^\.+/, "");
+  name = name.replace(/[\\/:*?"<>|]/g, "-").replace(/^\.+/, "")
+    .replace(/\s+/g, " ").replace(/\s+\./g, ".").trim();
   if (!/\.[A-Za-z0-9]{2,5}$/.test(name)) {
     const ext = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png",
       "image/webp": "webp", "image/gif": "gif", "image/heic": "heic" }[mime] || "bin";
@@ -654,41 +655,74 @@ async function downloadDocFile_() {
   const msg = document.getElementById("docDownloadMsg");
   if (!f || !btn) return;
   const say = (t) => { if (msg) { msg.textContent = t; msg.style.display = t ? "block" : "none"; } };
-  btn.disabled = true; btn.textContent = "Preparing…"; say("");
+  btn.disabled = true; btn.textContent = "Preparing\u2026"; say("");
   try {
+    /* Never hand anyone an empty file: if the bytes were detached
+     * (pdf.js worker transfer) or lost, rebuild them from the
+     * original base64 the endpoint sent. */
+    if ((!f.bytes || !f.bytes.length) && f.data) {
+      try { f.bytes = base64ToBytes_(f.data); }
+      catch (e) { e.dlCode = "E0"; throw e; }
+    }
+    if (!f.bytes || !f.bytes.length) {
+      const e = new Error("no bytes to download"); e.dlCode = "E0"; throw e;
+    }
     const C = window.Capacitor;
     const native = !!(C && typeof C.isNativePlatform === "function" && C.isNativePlatform());
     const fs = native && C.Plugins && C.Plugins.Filesystem;
     const share = native && C.Plugins && C.Plugins.Share;
+    let lastErr = null;
     if (fs && share) {
-      const uri = await writeVerifiedDocFile_(fs, f);
       try {
-        await share.share({ title: f.name, files: [uri] });
+        const uri = await writeVerifiedDocFile_(fs, f);
+        try {
+          await share.share({ title: f.name, files: [uri] });
+        } catch (e) {
+          if (e && e.name !== "AbortError" && !/cancel/i.test(String(e.message || e))) e.dlCode = "SH";
+          throw e;
+        }
+        btn.disabled = false; btn.textContent = "\u2b07 Download"; return;
       } catch (e) {
-        if (e && e.name !== "AbortError" && !/cancel/i.test(String(e.message || e))) e.dlCode = "SH";
-        throw e;
+        if (e && (e.name === "AbortError" || /cancel/i.test(String(e.message || e)))) throw e;
+        lastErr = e;
+        console.error("[doc-download] native route failed [" + (e.dlCode || "?") + "]: " +
+          String(e && e.message || e) + " — trying web routes");
       }
-    } else if (navigator.canShare && typeof File === "function") {
-      const file = new File([f.bytes], f.name, { type: f.mime || "application/octet-stream" });
-      if (!navigator.canShare({ files: [file] })) throw new Error("share-unsupported");
-      await navigator.share({ title: f.name, files: [file] });
-    } else if (!native && docViewerUrl_) {
+    }
+    if (navigator.canShare && typeof File === "function") {
+      try {
+        const file = new File([f.bytes], f.name, { type: f.mime || "application/octet-stream" });
+        if (!navigator.canShare({ files: [file] })) {
+          const e = new Error("share-unsupported"); e.dlCode = "WS"; throw e;
+        }
+        await navigator.share({ title: f.name, files: [file] });
+        btn.disabled = false; btn.textContent = "\u2b07 Download"; return;
+      } catch (e) {
+        if (e && (e.name === "AbortError" || /cancel/i.test(String(e.message || e)))) throw e;
+        if (!e.dlCode) e.dlCode = "WS";
+        lastErr = lastErr || e;
+        console.error("[doc-download] web share failed [" + e.dlCode + "]: " +
+          String(e && e.message || e) + " — trying blob download");
+      }
+    }
+    if (!native && docViewerUrl_) {
       const a = document.createElement("a");
       a.href = docViewerUrl_; a.download = f.name;
       document.body.appendChild(a); a.click(); a.remove();
-    } else {
-      say("Downloading needs the newest app update — update TES ONSITE, then try again.");
+      btn.disabled = false; btn.textContent = "\u2b07 Download"; return;
     }
+    if (lastErr) throw lastErr;
+    say("Downloading needs the newest app update \u2014 update TES ONSITE, then try again. (U)");
   } catch (e) {
     /* A dismissed share sheet is not an error worth shouting about. */
     if (!e || (e.name !== "AbortError" && !/cancel/i.test(String(e.message || e)))) {
       console.error("[doc-download] failed [" + (e && e.dlCode || "?") + "]: " +
         String(e && e.message || e));
-      say("Couldn't prepare that download — try again." +
-        (e && e.dlCode ? " (" + e.dlCode + ")" : ""));
+      say("Couldn't prepare that download \u2014 try again." +
+        " (" + (e && e.dlCode || "X") + ")");
     }
   }
-  btn.disabled = false; btn.textContent = "⬇ Download";
+  btn.disabled = false; btn.textContent = "\u2b07 Download";
 }
 document.addEventListener("click", function (e) {
   if (e.target && e.target.id === "docDownloadBtn") downloadDocFile_();
@@ -718,7 +752,11 @@ async function presentDocFile_(title, res) {
     img.src = docViewerUrl_;
     body.appendChild(img);
   } else if (mime === "application/pdf") {
-    await renderPdfInViewer_(body, bytes, docViewerUrl_);
+    /* pdf.js TRANSFERS the buffer it is given to its worker, which
+     * detaches it — the original bytes must survive for Download
+     * (Dec 12 2026: Jared's PDFs failed to download after View,
+     * Joseph's JPGs worked; detached bytes = empty file). Copy. */
+    await renderPdfInViewer_(body, bytes.slice(), docViewerUrl_);
   } else {
     body.innerHTML = '<p style="color:#b8b8b8">This file type cannot be previewed here — use the Download button above.</p>';
   }
