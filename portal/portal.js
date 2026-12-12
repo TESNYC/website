@@ -557,28 +557,93 @@ function docDownloadName_(fileName, title, mime) {
  * read the file back and compare against the source bytes; share
  * ONLY on an exact match, retry the write once, else say so. The
  * share sheet never receives an unverified file again. */
-/* Write the document to persistent app storage and prove the bytes
- * on disk are exactly the source bytes before anyone shares them:
- * stat size must equal the source length AND the read-back base64
- * must match the source base64. One retry, then throw — a failed
- * verification shows the staffer an error instead of saving a blank
- * file. Returns the verified file URI. */
+/* Write the document to app storage and prove the bytes on disk are
+ * exactly the source bytes before anyone shares them. Dec 11 2026
+ * (Bismark's re-test): v248's DATA-only write + base64 STRING compare
+ * rejected Joseph's 1099 PDFs on the real iPhone ("Couldn't prepare
+ * that download") while other files went through — a string compare
+ * is the wrong tool when the plugin may hand base64 back padded,
+ * unpadded, wrapped, or url-safe, and a single directory/name is a
+ * single point of failure. Now:
+ *  - the bytes written are re-encoded canonically from f.bytes, so
+ *    whatever format the endpoint sent cannot poison the write;
+ *  - verification compares DECODED BYTES (stat size + byte-for-byte
+ *    read-back), immune to base64 spelling differences;
+ *  - attempts fall back DATA -> CACHE (CACHE is proven to write and
+ *    share on Bismark's phone) -> CACHE with a space-free file name;
+ *  - every failure carries a short step code (W/S/R/H + attempt) in
+ *    the message Bismark sees, so a screenshot names the dead step.
+ * The share sheet still only ever receives verified bytes. */
+function bytesToBase64_(bytes) {
+  let bin = "";
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  }
+  return btoa(bin);
+}
+function base64ToBytes_(data) {
+  let s = String(data || "").replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
 async function writeVerifiedDocFile_(fs, f) {
-  const wantSize = f.bytes ? f.bytes.length : 0;
-  const wantData = String(f.data || "").replace(/\s+/g, "");
+  const want = f.bytes || new Uint8Array(0);
+  const data = bytesToBase64_(want);
+  const safeName = f.name.replace(/\s+/g, "_");
+  const tries = [
+    { directory: "DATA", path: f.name },
+    { directory: "CACHE", path: f.name },
+    { directory: "CACHE", path: safeName }
+  ];
   let lastErr = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < tries.length; attempt++) {
+    const t = tries[attempt];
+    const code = (step) => step + (attempt + 1);
     try {
-      const written = await fs.writeFile({ path: f.name, data: f.data, directory: "DATA" });
-      const st = await fs.stat({ path: f.name, directory: "DATA" });
-      if (!st || Number(st.size) !== wantSize) {
-        throw new Error("size mismatch: wrote " + (st && st.size) + " of " + wantSize);
+      let written;
+      try {
+        written = await fs.writeFile({ path: t.path, data: data, directory: t.directory, recursive: true });
+      } catch (e) { e.dlCode = code("W"); throw e; }
+      let st;
+      try {
+        st = await fs.stat({ path: t.path, directory: t.directory });
+      } catch (e) { e.dlCode = code("S"); throw e; }
+      if (!st || Number(st.size) !== want.length) {
+        const e = new Error("size mismatch: wrote " + (st && st.size) + " of " + want.length);
+        e.dlCode = code("S"); throw e;
       }
-      const back = await fs.readFile({ path: f.name, directory: "DATA" });
-      const gotData = String((back && back.data) || "").replace(/\s+/g, "");
-      if (gotData !== wantData) throw new Error("read-back mismatch");
-      return written.uri;
-    } catch (e) { lastErr = e; }
+      let back;
+      try {
+        back = await fs.readFile({ path: t.path, directory: t.directory });
+      } catch (e) { e.dlCode = code("R"); throw e; }
+      let got;
+      try {
+        got = base64ToBytes_(back && back.data);
+      } catch (e) { e.dlCode = code("R"); throw e; }
+      if (got.length !== want.length) {
+        const e = new Error("read-back length " + got.length + " of " + want.length);
+        e.dlCode = code("H"); throw e;
+      }
+      for (let i = 0; i < want.length; i++) {
+        if (got[i] !== want[i]) {
+          const e = new Error("read-back byte mismatch at " + i);
+          e.dlCode = code("H"); throw e;
+        }
+      }
+      /* A uri with literal spaces would make the share plugin reject
+       * it on iOS; absoluteString should already be encoded, but
+       * never hand the share sheet a uri it can choke on. */
+      return String(written.uri || "").replace(/ /g, "%20");
+    } catch (e) {
+      lastErr = e;
+      console.error("[doc-download] attempt " + (attempt + 1) + " " + t.directory +
+        " '" + t.path + "' (" + want.length + " B) failed [" + (e.dlCode || "?") + "]: " +
+        String(e && e.message || e));
+    }
   }
   throw lastErr || new Error("download verification failed");
 }
@@ -597,7 +662,12 @@ async function downloadDocFile_() {
     const share = native && C.Plugins && C.Plugins.Share;
     if (fs && share) {
       const uri = await writeVerifiedDocFile_(fs, f);
-      await share.share({ title: f.name, files: [uri] });
+      try {
+        await share.share({ title: f.name, files: [uri] });
+      } catch (e) {
+        if (e && e.name !== "AbortError" && !/cancel/i.test(String(e.message || e))) e.dlCode = "SH";
+        throw e;
+      }
     } else if (navigator.canShare && typeof File === "function") {
       const file = new File([f.bytes], f.name, { type: f.mime || "application/octet-stream" });
       if (!navigator.canShare({ files: [file] })) throw new Error("share-unsupported");
@@ -612,7 +682,10 @@ async function downloadDocFile_() {
   } catch (e) {
     /* A dismissed share sheet is not an error worth shouting about. */
     if (!e || (e.name !== "AbortError" && !/cancel/i.test(String(e.message || e)))) {
-      say("Couldn't prepare that download — try again.");
+      console.error("[doc-download] failed [" + (e && e.dlCode || "?") + "]: " +
+        String(e && e.message || e));
+      say("Couldn't prepare that download — try again." +
+        (e && e.dlCode ? " (" + e.dlCode + ")" : ""));
     }
   }
   btn.disabled = false; btn.textContent = "⬇ Download";
