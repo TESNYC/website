@@ -72,30 +72,38 @@ async function loadMine_() {
   }
 }
 
+/* Identical home structure for every approved staffer (Dec 12
+ * 2026): boxes exist in the HTML; only pending/admin/unlinked
+ * states hide them. Counts (shifts/docs/pickups) change contents
+ * and badges, never which boxes are on screen. */
+function setHomeBoxes_(show) {
+  ["pickupsTop","portalLaunchers","msgPanel","offerPanel","chatPanel","officePanel","calPanel","clockPanel"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = show ? (id === "portalLaunchers" ? "flex" : "") : "none";
+  });
+}
 function renderMine_(data) {
   const notice = document.getElementById("portalNotice");
     if (data.approved === false) {
+      setHomeBoxes_(false);
       notice.textContent = "Your account is pending approval. Bismark reviews every signup and designates each account as admin or staff — once he approves you, your shifts, hours, and owed pay appear here automatically. No approval, no access.";
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Pending approval — check back after Bismark approves your account.</td></tr>";
       return;
     }
     if (data.admin) {
+      setHomeBoxes_(false);
       notice.textContent = "This is an admin account. The staff page only shows personal shifts, and admin tools are not linked from this website.";
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Nothing to show here for an admin account.</td></tr>";
       return;
     }
     if (!data.linked) {
+      setHomeBoxes_(false);
       notice.textContent = "Your login isn't linked to a staff name yet. Once Bismark adds your email in Master Hours (Staff Logins tab), your shifts, hours, and owed pay appear here automatically.";
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Not linked yet — see the note above.</td></tr>";
       return;
     }
     if (data.mustReset) { showForcedReset(); return; }
-    const launchers = document.getElementById("portalLaunchers");
-    if (launchers) launchers.style.display = "flex";
-    /* My Pickups sits at the very top of home (Bismark, Dec 11 2026)
-     * — shown with the launchers once the account is approved staff. */
-    const pickupsTop = document.getElementById("pickupsTop");
-    if (pickupsTop) pickupsTop.style.display = "block";
+    setHomeBoxes_(true);
     const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
     setupClock(shifts);
     setupExpenses(shifts);
@@ -165,7 +173,7 @@ async function setupCalendar() {
   if (!panel) return;
   try {
     const res = await TowerSync.mycal();
-    if (!res || !res.ok || !res.feedUrl) return;
+    if (!res || !res.ok || !res.feedUrl) { calUnavailable_(); return; }
     panel.style.display = "";
     const feed = String(res.feedUrl);
     document.getElementById("calAdd").href =
@@ -179,7 +187,11 @@ async function setupCalendar() {
       const ch = document.getElementById("calChoices");
       if (ch) ch.style.display = ch.style.display === "none" ? "flex" : "none";
     });
-  } catch (e) { /* endpoint not redeployed yet — panel stays hidden */ }
+  } catch (e) { calUnavailable_(); }
+}
+function calUnavailable_() {
+  const cc = document.getElementById("calConnect");
+  if (cc) { cc.disabled = true; cc.textContent = "Calendar link unavailable — try again later"; }
 }
 
 function icsEscP(s) {
@@ -250,9 +262,9 @@ function downloadShiftIcs(s) {
 let CLOCK_SESSIONS = [], CLOCK_SHIFTS = [];
 function setupClock(shifts) {
   const panel = document.getElementById("clockPanel");
-  if (!panel || !shifts.length) return;
+  if (!panel) return;
   panel.style.display = "";
-  CLOCK_SHIFTS = shifts;
+  CLOCK_SHIFTS = shifts || [];
   loadMyClock();
 }
 function cleanReportP_(v){

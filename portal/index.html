@@ -56,9 +56,14 @@
 <main id="pageMain">
   <!-- My Pickups at the very top (Bismark, Dec 11 2026: "Move it to
        the top to make it easier") — first thing staff see on login,
-       above the notice, stats, shifts and launcher row. Hidden until
-       renderMine_ confirms an approved staff account. -->
-  <div id="pickupsTop" style="display:none">
+       above the notice, stats, shifts and launcher row. The whole
+       home structure is in the HTML by default (Dec 12 2026,
+       Bismark: "make sure everyone's code is matching for the UI
+       AND UX") — body.locked + the boot cover hide #pageMain
+       until sign-in, and renderMine_ hides the boxes only for
+       pending/admin/unlinked/reset states. Data fills boxes;
+       data never decides whether a box exists. -->
+  <div id="pickupsTop">
     <button type="button" class="portal-launch pickups-top-btn" data-open-modal="tripsModal">🚗 My Pickups <span id="tripBadge" style="color:var(--gold-light)"></span></button>
   </div>
 
@@ -81,7 +86,7 @@
     <div class="stat"><div class="label">My Shifts</div><div class="value" id="pCount">—</div><div class="sub">this year</div></div>
   </div>
 
-  <div id="portalLaunchers" style="display:none">
+  <div id="portalLaunchers" style="display:flex">
     <button type="button" class="portal-launch" data-open-modal="expenseModal">💸 Expenses</button>
     <button type="button" class="portal-launch" data-open-modal="docsModal">📁 My Documents</button>
     <button type="button" class="portal-launch" data-open-modal="profileModal">🪪 My Profile</button>
@@ -89,19 +94,19 @@
 
   <div id="pushBox" style="margin-bottom:14px"></div>
 
-  <div class="panel" id="msgPanel" style="display:none">
+  <div class="panel" id="msgPanel">
     <h2>✉️ Messages <span id="inboxBadge" style="color:var(--gold-light);font-size:.85rem"></span></h2>
     <div id="inboxList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
   </div>
 
-  <div class="panel" id="offerPanel" style="display:none">
+  <div class="panel" id="offerPanel">
     <h2>📣 Job Offers <span id="offerBadge" style="color:var(--gold-light);font-size:.85rem"></span></h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Open jobs Bismark has sent you. Tap Accept if you can work it — he'll confirm your shift from here.</p>
     <div id="offerList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
     <p id="offerMsg" style="margin-top:8px"></p>
   </div>
 
-  <div class="panel" id="chatPanel" style="display:none">
+  <div class="panel" id="chatPanel">
     <h2>💬 Event Chats</h2>
     <div id="myChatList" style="display:grid;gap:8px;margin-bottom:10px"><p style="color:#b8b8b8">Loading…</p></div>
     <div id="pChatThread" style="display:none">
@@ -115,7 +120,7 @@
     </div>
   </div>
 
-  <div class="panel" id="officePanel" style="display:none">
+  <div class="panel" id="officePanel">
     <h2>✉️ Message the Office</h2>
     <p style="color:#b8b8b8;margin-bottom:10px">Questions, schedule changes, running late — message Bismark directly here. This thread is private between you and the office.</p>
     <div id="officePosts" style="display:grid;gap:8px;max-height:420px;overflow:auto;margin-bottom:8px"></div>
@@ -145,7 +150,7 @@
     </table></div>
   </div>
 
-  <div class="panel" id="calPanel" style="display:none">
+  <div class="panel" id="calPanel">
     <h2>📅 Your Calendar</h2>
     <p style="color:#b8b8b8;margin-bottom:12px">Tap, accept, done — your shifts stay up to date automatically.</p>
     <button type="button" id="calConnect">Connect calendar</button>
@@ -156,7 +161,7 @@
     <p style="color:#b8b8b8;margin-top:10px">Anyone with your personal calendar link can see your shifts — keep it private.</p>
   </div>
 
-  <div class="panel" id="clockPanel" style="display:none">
+  <div class="panel" id="clockPanel">
     <h2>⏱ Clock In / Out</h2>
     <p style="color:#b8b8b8;margin-bottom:12px">Clock in when you start your shift and out when you finish. Your location is stamped on each punch for Bismark's review. He approves your hours — approved hours become what you're owed.</p>
     <div id="clockList"></div>
@@ -171,7 +176,7 @@
   <div class="portal-modal" id="expenseModal" style="display:none" role="dialog" aria-modal="true" aria-label="Expenses">
     <div class="portal-modal-sheet">
       <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
-      <div class="panel" id="expensePanel" style="display:none">
+      <div class="panel" id="expensePanel">
         <h2>Add an Expense</h2>
         <p style="color:#b8b8b8;margin-bottom:12px">End of day? Log what you spent on a shift — amount, reason, and a photo of the receipt. Bismark approves each one; once approved, the amount is added to that shift's expenses (and to what you're owed). Receipts are filed for taxes.</p>
         <form class="shift" id="expenseForm">
@@ -189,7 +194,7 @@
         <p id="exMsg" style="margin-top:10px"></p>
       </div>
 
-      <div class="panel" id="myExpPanel" style="display:none">
+      <div class="panel" id="myExpPanel">
         <h2>My Expense Submissions</h2>
         <div style="overflow-x:auto"><table>
           <thead><tr><th>Date</th><th>Event</th><th>Amount</th><th>Reason</th><th>Status</th><th>Receipt</th></tr></thead>
@@ -202,7 +207,7 @@
   <div class="portal-modal" id="docsModal" style="display:none" role="dialog" aria-modal="true" aria-label="My Documents">
     <div class="portal-modal-sheet">
       <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
-      <div class="panel" id="docsPanel" style="display:none">
+      <div class="panel" id="docsPanel">
         <h2>📁 My Documents</h2>
         <p style="color:#b8b8b8;margin-bottom:12px">To send us a document, reply to your onboarding email with the file attached. If something needs another look, reply again with the corrected file.</p>
         <h3 style="margin:16px 0 8px">On file</h3>
@@ -225,7 +230,7 @@
   <div class="portal-modal" id="profileModal" style="display:none" role="dialog" aria-modal="true" aria-label="My Profile — Bio Card">
     <div class="portal-modal-sheet">
       <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
-      <div class="panel" id="profilePanel" style="display:none">
+      <div class="panel" id="profilePanel">
         <h2>🪪 My Profile — Bio Card</h2>
         <p style="color:#b8b8b8;margin-bottom:12px">Your bio card is what we share with clients when we put you on a program. Add a headshot, a few photos of you working events, and a short bio. Bismark approves every card before it goes to a client — any change sends it back for approval.</p>
         <p id="profStatus" style="margin-bottom:12px"></p>
@@ -297,8 +302,8 @@
 <script src="app-login.js?v=16"></script>
 <script src="../tower/auth.js?v=226"></script>
 <script src="../tower/messaging.js?v=14"></script>
-<script src="portal.js?v=252"></script>
+<script src="portal.js?v=253"></script>
 <script src="ads.js?v=4"></script>
-<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
+<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").then(function(r){if(r&&r.update)r.update()}).catch(function(){})}</script>
 </body>
 </html>

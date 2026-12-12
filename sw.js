@@ -3,7 +3,7 @@
 // served stale while online); the cache is only an offline fallback for
 // the app shell. Cross-origin traffic (Firebase, the Apps Script sync
 // endpoint) is never intercepted.
-var CACHE = "tes-app-v22";
+var CACHE = "tes-app-v23";
 var SHELL = [
   "./",
   "portal/",
@@ -73,8 +73,13 @@ self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
   if (e.request.method !== "GET") return;
+  /* Dec 12 2026: Danielle's Android home lacked the Dec 11 boxes —
+   * a stale cached shell. Revalidate HTML/JS/CSS against the
+   * network on every load (no-cache) so structure updates land
+   * immediately; cache remains the offline fallback only. */
+  var revalidate = /\.(html|js|css)$/.test(url.pathname) || url.pathname.endsWith("/");
   e.respondWith(
-    fetch(e.request).then(function (res) {
+    fetch(e.request, revalidate ? { cache: "no-cache" } : undefined).then(function (res) {
       var copy = res.clone();
       caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
       return res;
