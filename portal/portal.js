@@ -603,64 +603,111 @@ function base64ToBytes_(data) {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
-async function writeVerifiedDocFile_(fs, f) {
-  const want = f.bytes || new Uint8Array(0);
-  const data = bytesToBase64_(want);
+/* Dec 12 2026 (Bismark's Android 1.2 test, error "(SH)"): write +
+ * verify passed, Share.share() rejected. Root cause: on Android the
+ * share plugin hands the file to other apps through the app's
+ * FileProvider, and file_paths.xml only exposes cache-path +
+ * external-path — DATA (internal files dir) is NOT shareable, so
+ * getUriForFile throws. The old loop stopped at the first verified
+ * write (DATA) and never retried after a share rejection. Now:
+ *  - Android tries CACHE first (shareable), then CACHE space-free,
+ *    then EXTERNAL (also under a configured root);
+ *  - iOS order is unchanged (DATA -> CACHE -> CACHE space-free);
+ *  - a share rejection retries the NEXT location instead of dying;
+ *  - if every Android share attempt fails, the verified file is
+ *    saved into the public Documents folder with a clear message,
+ *    so the staffer ends up with the file either way. */
+function docDownloadTries_(f, platform) {
   const safeName = f.name.replace(/\s+/g, "_");
-  const tries = [
+  if (platform === "android") {
+    return [
+      { directory: "CACHE", path: f.name },
+      { directory: "CACHE", path: safeName },
+      { directory: "EXTERNAL", path: f.name }
+    ];
+  }
+  return [
     { directory: "DATA", path: f.name },
     { directory: "CACHE", path: f.name },
     { directory: "CACHE", path: safeName }
   ];
+}
+async function writeVerifiedDocAt_(fs, f, t, code) {
+  const want = f.bytes || new Uint8Array(0);
+  const data = bytesToBase64_(want);
+  let written;
+  try {
+    written = await fs.writeFile({ path: t.path, data: data, directory: t.directory, recursive: true });
+  } catch (e) { e.dlCode = code("W"); throw e; }
+  let st;
+  try {
+    st = await fs.stat({ path: t.path, directory: t.directory });
+  } catch (e) { e.dlCode = code("S"); throw e; }
+  if (!st || Number(st.size) !== want.length) {
+    const e = new Error("size mismatch: wrote " + (st && st.size) + " of " + want.length);
+    e.dlCode = code("S"); throw e;
+  }
+  let back;
+  try {
+    back = await fs.readFile({ path: t.path, directory: t.directory });
+  } catch (e) { e.dlCode = code("R"); throw e; }
+  let got;
+  try {
+    got = base64ToBytes_(back && back.data);
+  } catch (e) { e.dlCode = code("R"); throw e; }
+  if (got.length !== want.length) {
+    const e = new Error("read-back length " + got.length + " of " + want.length);
+    e.dlCode = code("H"); throw e;
+  }
+  for (let i = 0; i < want.length; i++) {
+    if (got[i] !== want[i]) {
+      const e = new Error("read-back byte mismatch at " + i);
+      e.dlCode = code("H"); throw e;
+    }
+  }
+  /* A uri with literal spaces would make the share plugin reject
+   * it on iOS; absoluteString should already be encoded, but
+   * never hand the share sheet a uri it can choke on. Android's
+   * Uri.fromFile already percent-encodes, so this is a no-op there
+   * and the plugin's Uri.parse().getPath() decodes it back. */
+  return String(written.uri || "").replace(/ /g, "%20");
+}
+async function nativeShareDocFile_(fs, share, f, platform) {
+  const tries = docDownloadTries_(f, platform);
   let lastErr = null;
   for (let attempt = 0; attempt < tries.length; attempt++) {
     const t = tries[attempt];
     const code = (step) => step + (attempt + 1);
     try {
-      let written;
+      const uri = await writeVerifiedDocAt_(fs, f, t, code);
       try {
-        written = await fs.writeFile({ path: t.path, data: data, directory: t.directory, recursive: true });
-      } catch (e) { e.dlCode = code("W"); throw e; }
-      let st;
-      try {
-        st = await fs.stat({ path: t.path, directory: t.directory });
-      } catch (e) { e.dlCode = code("S"); throw e; }
-      if (!st || Number(st.size) !== want.length) {
-        const e = new Error("size mismatch: wrote " + (st && st.size) + " of " + want.length);
-        e.dlCode = code("S"); throw e;
+        await share.share({ title: f.name, dialogTitle: f.name, files: [uri] });
+      } catch (e) {
+        if (e && e.name !== "AbortError" && !/cancel/i.test(String(e.message || e))) e.dlCode = code("SH");
+        throw e;
       }
-      let back;
-      try {
-        back = await fs.readFile({ path: t.path, directory: t.directory });
-      } catch (e) { e.dlCode = code("R"); throw e; }
-      let got;
-      try {
-        got = base64ToBytes_(back && back.data);
-      } catch (e) { e.dlCode = code("R"); throw e; }
-      if (got.length !== want.length) {
-        const e = new Error("read-back length " + got.length + " of " + want.length);
-        e.dlCode = code("H"); throw e;
-      }
-      for (let i = 0; i < want.length; i++) {
-        if (got[i] !== want[i]) {
-          const e = new Error("read-back byte mismatch at " + i);
-          e.dlCode = code("H"); throw e;
-        }
-      }
-      /* A uri with literal spaces would make the share plugin reject
-       * it on iOS; absoluteString should already be encoded, but
-       * never hand the share sheet a uri it can choke on. */
-      return String(written.uri || "").replace(/ /g, "%20");
+      return { shared: true, directory: t.directory };
     } catch (e) {
+      if (e && (e.name === "AbortError" || /cancel/i.test(String(e.message || e)))) throw e;
       lastErr = e;
       console.error("[doc-download] attempt " + (attempt + 1) + " " + t.directory +
-        " '" + t.path + "' (" + want.length + " B) failed [" + (e.dlCode || "?") + "]: " +
+        " '" + t.path + "' (" + (f.bytes ? f.bytes.length : 0) + " B) failed [" + (e.dlCode || "?") + "]: " +
+        String(e && e.message || e));
+    }
+  }
+  /* Android last resort: no share sheet, but the staffer still gets
+   * the file — verified copy in the public Documents folder. */
+  if (platform === "android") {
+    try {
+      await writeVerifiedDocAt_(fs, f, { directory: "DOCUMENTS", path: f.name }, (step) => step + "D");
+      return { shared: false, savedTo: "Documents", name: f.name };
+    } catch (e) {
+      console.error("[doc-download] Documents fallback failed [" + (e.dlCode || "?") + "]: " +
         String(e && e.message || e));
     }
   }
   throw lastErr || new Error("download verification failed");
 }
-
 async function downloadDocFile_() {
   const f = docViewerFile_;
   const btn = document.getElementById("docDownloadBtn");
@@ -686,12 +733,10 @@ async function downloadDocFile_() {
     let lastErr = null;
     if (fs && share) {
       try {
-        const uri = await writeVerifiedDocFile_(fs, f);
-        try {
-          await share.share({ title: f.name, files: [uri] });
-        } catch (e) {
-          if (e && e.name !== "AbortError" && !/cancel/i.test(String(e.message || e))) e.dlCode = "SH";
-          throw e;
+        const platform = (typeof C.getPlatform === "function") ? C.getPlatform() : "";
+        const res = await nativeShareDocFile_(fs, share, f, platform);
+        if (res && res.savedTo) {
+          say("Saved to your " + res.savedTo + " folder: " + res.name);
         }
         btn.disabled = false; btn.textContent = "\u2b07 Download"; return;
       } catch (e) {
