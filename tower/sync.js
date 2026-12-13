@@ -40,10 +40,14 @@ const SYNC = {
  *
  * Dec 4, 2026 (Bismark's screenshot): the seal rendered at 140px —
  * a billboard covering the Tower cards — with no visible label.
- * The medallion is now 72px with a "Working…" label beside it, and
+ * The medallion is now 72px, and
  * the last-resort auto-hide cap is 45 s: every sync request now has
  * its own 30 s timeout (below), so a call always settles — and
  * dismisses this pill — before the cap is ever reached.
+ *
+ * Dec 13, 2026 (Bismark): "I thought we got rid of the working and
+ * only had spinning wheel" — the "Working…" text label is gone from
+ * this pill and from the boot screen below; spinning seal only.
  *
  * Dec 4, 2026 (later, Bismark's second screenshot): the pill floated
  * OVER the privacy cover's Face ID dialog — two seals on one screen.
@@ -74,12 +78,11 @@ window.TessaBusy = window.TessaBusy || (() => {
         "#tessa-busy{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);" +
         "z-index:8000;pointer-events:none;display:flex;align-items:center;gap:10px;" +
         "background:rgba(10,10,10,.93);border:1px solid #d6a03c;border-radius:999px;" +
-        "padding:8px 20px 8px 8px;box-shadow:0 4px 18px rgba(0,0,0,.45);opacity:0;transition:opacity .18s ease}" +
+        "padding:8px;box-shadow:0 4px 18px rgba(0,0,0,.45);opacity:0;transition:opacity .18s ease}" +
         "#tessa-busy.tessa-busy-on{opacity:1;transform:translate(-50%,-50%)}" +
         "#tessa-busy .tessa-busy-seal{position:relative;width:72px;height:72px;flex:0 0 auto}" +
         "#tessa-busy .tessa-busy-seal img{width:72px;height:72px;display:block;border-radius:50%}" +
         "#tessa-busy .tessa-busy-seal::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:3px solid rgba(214,160,60,.22);border-top-color:#f7d57b;animation:tessa-busy-spin 1.6s linear infinite}" +
-        "#tessa-busy .tessa-busy-label{color:#f7d57b;font-size:15px;font-weight:600;letter-spacing:.02em;white-space:nowrap}" +
         "@keyframes tessa-busy-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}";
       (document.head || document.documentElement).appendChild(st);
     }
@@ -96,10 +99,6 @@ window.TessaBusy = window.TessaBusy || (() => {
       img.alt = "";
       sealWrap.appendChild(img);
       el.appendChild(sealWrap);
-      const label = document.createElement("span");
-      label.className = "tessa-busy-label";
-      label.textContent = "Working…";
-      el.appendChild(label);
     }
     if (document.body) document.body.appendChild(el);
     else document.addEventListener("DOMContentLoaded", () => { if (el && !el.isConnected) document.body.appendChild(el); });
@@ -138,8 +137,7 @@ window.TessaBusy = window.TessaBusy || (() => {
  *
  * So a page's INITIAL data load now happens behind this screen: a
  * full-viewport, fully OPAQUE black screen in the privacy-cover
- * style — the TES seal (with the working ring), one "Working…"
- * label, nothing else. No cards, no dashes, no pill. When the load
+ * style — the TES seal (with the working ring), nothing else. No cards, no dashes, no pill. When the load
  * completes, the screen lifts and the fully populated page appears
  * at once. If the load fails or times out, the error and a Retry
  * button appear ON this screen — dead cards are never revealed
@@ -176,10 +174,8 @@ window.TessaBoot = window.TessaBoot || (() => {
         "#tessa-boot .tessa-boot-seal{position:relative;width:96px;height:96px;flex:0 0 auto}" +
         "#tessa-boot .tessa-boot-seal img{width:96px;height:96px;display:block;border-radius:50%}" +
         "#tessa-boot .tessa-boot-seal::after{content:'';position:absolute;inset:-7px;border-radius:50%;border:3px solid rgba(214,160,60,.22);border-top-color:#f7d57b;animation:tessa-boot-spin 1.6s linear infinite}" +
-        "#tessa-boot .tessa-boot-label{color:#f7d57b;font-size:17px;font-weight:600;letter-spacing:.02em}" +
         "#tessa-boot .tessa-boot-error{display:none;flex-direction:column;align-items:center;gap:16px;max-width:430px;text-align:center}" +
         "#tessa-boot.tessa-boot-failed .tessa-boot-error{display:flex}" +
-        "#tessa-boot.tessa-boot-failed .tessa-boot-label{display:none}" +
         "#tessa-boot .tessa-boot-msg{color:#f0f0f0;font-size:15px;line-height:1.5}" +
         "#tessa-boot .tessa-boot-retry{background:#d6a03c;color:#000;border:0;border-radius:8px;padding:11px 32px;font-size:15px;font-weight:700;cursor:pointer}" +
         "@keyframes tessa-boot-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}";
@@ -198,10 +194,6 @@ window.TessaBoot = window.TessaBoot || (() => {
       img.alt = "";
       sealWrap.appendChild(img);
       el.appendChild(sealWrap);
-      const label = document.createElement("span");
-      label.className = "tessa-boot-label";
-      label.textContent = "Working…";
-      el.appendChild(label);
       const err = document.createElement("div");
       err.className = "tessa-boot-error";
       msgEl = document.createElement("div");

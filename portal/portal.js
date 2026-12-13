@@ -827,7 +827,7 @@ async function openDocFile_(btn, title, fetchFn) {
   const old = btn.textContent;
   btn.disabled = true; btn.textContent = "Opening…";
   if (titleEl) titleEl.textContent = title || "Document";
-  body.innerHTML = '<p style="color:#b8b8b8">Opening…</p>';
+  body.innerHTML = '<div class="doc-spinner" role="status" aria-label="Opening"></div>';
   docViewerFile_ = null;
   const dlBtn = document.getElementById("docDownloadBtn");
   if (dlBtn) dlBtn.style.display = "none";

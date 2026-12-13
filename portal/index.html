@@ -6,7 +6,7 @@
 <title>My Shifts — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="../tower/tower.css">
-<link rel="stylesheet" href="portal.css?v=8">
+<link rel="stylesheet" href="portal.css?v=9">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/tes-logo.svg">
 <link rel="manifest" href="../manifest.json">
@@ -289,7 +289,7 @@
       <h2 id="docViewerTitle" style="color:var(--gold-light);font-size:1.05rem;margin-bottom:10px;padding-right:44px">Document</h2>
       <button type="button" id="docDownloadBtn" class="doc-download" style="display:none">⬇ Download</button>
       <p id="docDownloadMsg" style="display:none;color:#b8b8b8;margin:0 0 10px"></p>
-      <div id="docViewerBody"><p style="color:#b8b8b8">Opening…</p></div>
+      <div id="docViewerBody"><div class="doc-spinner" role="status" aria-label="Opening"></div></div>
     </div>
   </div>
 </main>
@@ -298,11 +298,11 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true; window.PORTAL_LOGIN = true;</script>
-<script src="../tower/sync.js?v=254"></script>
+<script src="../tower/sync.js?v=255"></script>
 <script src="app-login.js?v=16"></script>
 <script src="../tower/auth.js?v=226"></script>
 <script src="../tower/messaging.js?v=14"></script>
-<script src="portal.js?v=254"></script>
+<script src="portal.js?v=255"></script>
 <script src="ads.js?v=4"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").then(function(r){if(r&&r.update)r.update()}).catch(function(){})}</script>
 </body>
