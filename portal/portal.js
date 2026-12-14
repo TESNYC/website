@@ -15,6 +15,21 @@ function addrLine(s){
 }
 let loaded = false;
 let loadedFor = ""; // email whose data is on screen — an account switch must reload (BUG-016)
+/* Sign-in pop-up sequence (Bismark, Dec 14 2026): notifications
+ * FIRST, profile second, never stacked. The notifications pop-up
+ * shows on each sign-in while notifications are not enabled on
+ * this device; Not now / ✕ / backdrop / Escape all continue to the
+ * profile pop-up if that is still owed. Already enabled = no
+ * notifications pop-up at all. */
+let notifPromptState_ = "pending"; // pending | ready | open | done | enabled
+let notifPromptStarted_ = false;
+let pushActionInFlight_ = false;
+let authHadUser_ = false;
+let signedOutSinceLoad_ = false;
+let profileAutoPromptOwed_ = false;
+let profileManualQueued_ = false;
+let profileAutoPromptOpened_ = false;
+let profileModalSeen_ = false;
 
 /* First load after sign-in runs behind the black TessaBoot screen
  * (Dec 4, 2026 — the same rule Bismark set for the Tower): no
@@ -113,29 +128,33 @@ function renderMine_(data) {
       }
     } catch (e) {}
     if (data.approved === false) {
+      cancelNotificationPrompt_();
       setHomeBoxes_(false);
       notice.style.display = ""; notice.textContent = "Your account is pending approval. Bismark reviews every signup and designates each account as admin or staff — once he approves you, your shifts, hours, and owed pay appear here automatically. No approval, no access.";
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Pending approval — check back after Bismark approves your account.</td></tr>";
       return;
     }
     if (data.admin) {
+      cancelNotificationPrompt_();
       setHomeBoxes_(false);
       notice.style.display = ""; notice.textContent = "This is an admin account. The staff page only shows personal shifts, and admin tools are not linked from this website.";
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Nothing to show here for an admin account.</td></tr>";
       return;
     }
     if (!data.linked) {
+      cancelNotificationPrompt_();
       setHomeBoxes_(false);
       notice.style.display = ""; notice.textContent = "Your login isn't linked to a staff name yet. Once Bismark adds your email in Master Hours (Staff Logins tab), your shifts, hours, and owed pay appear here automatically.";
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Not linked yet — see the note above.</td></tr>";
       return;
     }
-    if (data.mustReset) { showForcedReset(); return; }
+    if (data.mustReset) { cancelNotificationPrompt_(); showForcedReset(); return; }
     setHomeBoxes_(true);
     const shifts = (data.shifts || []).slice().sort((a, b) => shiftDate(b) - shiftDate(a));
     setupClock(shifts);
     setupExpenses(shifts);
     setupDocuments();
+    initNotificationPrompt_(((window.TowerAuth && window.TowerAuth.user && window.TowerAuth.user.email) || loadedFor || ""));
     setupProfile();
     initInbox();
     initOffersP(data.name);
@@ -946,11 +965,86 @@ document.addEventListener("visibilitychange", function () {
   if (!document.hidden && window.TessaAds) TessaAds.show();
 });
 
-/* ---------- Pop-up windows: Expenses / My Documents / My Profile /
- * document viewer (Bismark, Dec 11 2026) ---------- */
+/* ---------- Pop-up windows: Notifications / Expenses / My
+ * Documents / My Profile / document viewer (Bismark, Dec 11 2026;
+ * notifications-first sequence Dec 14 2026) ---------- */
+function anyPortalModalOpen_(exceptId) {
+  return Array.prototype.some.call(document.querySelectorAll(".portal-modal"), m =>
+    m.id !== exceptId && m.style.display === "flex");
+}
+function hidePortalModal_(m) {
+  if (!m) return;
+  m.style.display = "none";
+  if (!anyPortalModalOpen_()) document.body.classList.remove("portal-modal-open");
+}
+function maybeOpenNotificationPrompt_() {
+  if (notifPromptState_ !== "ready" || anyPortalModalOpen_("notificationsModal")) return;
+  notifPromptState_ = "open";
+  openPortalModal_("notificationsModal");
+  const btn = document.querySelector("#pushPromptBody [data-push-action]:not([disabled])");
+  if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) { btn.focus(); } }
+}
+function maybeOpenProfilePrompt_() {
+  if (!profileAutoPromptOwed_ && !profileManualQueued_) return;
+  if (notifPromptState_ !== "done" && notifPromptState_ !== "enabled") return;
+  const auto = profileAutoPromptOwed_;
+  const manual = profileManualQueued_;
+  const shouldMark = auto && !profileAutoPromptOpened_;
+  if (auto && !manual && profileModalSeen_) {
+    /* They already opened My Profile themselves this sign-in —
+     * that was the profile step; never pop it a second time. */
+    profileAutoPromptOwed_ = false;
+    if (shouldMark) {
+      profileAutoPromptOpened_ = true;
+      if (window.TowerSync && TowerSync.markBioPromptShown) TowerSync.markBioPromptShown().catch(() => {});
+    }
+    return;
+  }
+  if (anyPortalModalOpen_("profileModal")) return;
+  profileManualQueued_ = false;
+  if (auto) {
+    profileAutoPromptOwed_ = false;
+    profileAutoPromptOpened_ = true;
+  }
+  openPortalModal_("profileModal");
+  if (shouldMark && window.TowerSync && TowerSync.markBioPromptShown) {
+    TowerSync.markBioPromptShown().catch(() => {});
+  }
+}
+function finishNotificationPrompt_() {
+  if (notifPromptState_ !== "done" && notifPromptState_ !== "enabled") {
+    notifPromptState_ = "done";
+  }
+  hidePortalModal_(document.getElementById("notificationsModal"));
+  maybeOpenProfilePrompt_();
+}
+function cancelNotificationPrompt_() {
+  notifPromptState_ = "done";
+  profileAutoPromptOwed_ = false;
+  profileManualQueued_ = false;
+  hidePortalModal_(document.getElementById("notificationsModal"));
+  hidePortalModal_(document.getElementById("profileModal"));
+}
+function resetNotificationPrompt_() {
+  notifPromptState_ = "pending";
+  notifPromptStarted_ = false;
+  profileManualQueued_ = false;
+  document.querySelectorAll(".portal-modal").forEach(m => { m.style.display = "none"; });
+  document.body.classList.remove("portal-modal-open");
+  if (typeof closeDocViewer_ === "function") closeDocViewer_();
+}
 function openPortalModal_(id) {
   const m = document.getElementById(id);
   if (!m) return;
+  /* Profile never jumps the queue: while the notifications
+   * pop-up is still pending/ready/open, a profile open (auto or
+   * tapped) waits its turn. */
+  if (id === "profileModal" && notifPromptState_ !== "done" && notifPromptState_ !== "enabled") {
+    profileManualQueued_ = true;
+    maybeOpenNotificationPrompt_();
+    return;
+  }
+  if (id === "profileModal") profileModalSeen_ = true;
   m.style.display = "flex";
   document.body.classList.add("portal-modal-open");
   const sheet = m.querySelector(".portal-modal-sheet");
@@ -958,10 +1052,18 @@ function openPortalModal_(id) {
 }
 function closePortalModal_(m) {
   if (!m) return;
+  if (m.id === "notificationsModal" && pushActionInFlight_) return;
+  const wasOpen = m.style.display === "flex";
   m.style.display = "none";
   if (m.id === "docViewer") closeDocViewer_();
-  if (!document.querySelector(".portal-modal[style*='flex']")) {
+  if (!anyPortalModalOpen_()) {
     document.body.classList.remove("portal-modal-open");
+  }
+  if (!wasOpen) return;
+  if (m.id === "notificationsModal") finishNotificationPrompt_();
+  else {
+    maybeOpenNotificationPrompt_();
+    maybeOpenProfilePrompt_();
   }
 }
 document.addEventListener("click", function (e) {
@@ -1054,18 +1156,31 @@ document.getElementById("resetForm").addEventListener("submit", async ev => {
  * each staffer lands here and sees only their own info. */
 const ADMIN_EMAILS = ["bismark@traveleventstaffing.com"];
 window.towerOnAuth = function (user) {
-  if (user && ADMIN_EMAILS.indexOf((user.email || "").toLowerCase()) >= 0) { location.replace("../tower/"); return; }
+  if (!user) {
+    if (authHadUser_) {
+      signedOutSinceLoad_ = true;
+      resetNotificationPrompt_();
+    }
+    return;
+  }
+  authHadUser_ = true;
+  if (ADMIN_EMAILS.indexOf((user.email || "").toLowerCase()) >= 0) { location.replace("../tower/"); return; }
   // BUG-016: the page loaded one staffer's data, then a DIFFERENT
   // staffer signed in in the same tab — the header updated but the
   // body kept the first person's shifts. A switch always reloads so
   // nobody ever sees another staffer's page.
-  if (user && loadedFor && (user.email || "").toLowerCase() !== loadedFor) { location.reload(); return; }
-  if (user && !loaded) loadMine();
+  if (loadedFor && (user.email || "").toLowerCase() !== loadedFor) { location.reload(); return; }
+  if (loaded && signedOutSinceLoad_) {
+    signedOutSinceLoad_ = false;
+    initNotificationPrompt_(user.email);
+  }
+  if (!loaded) loadMine();
 };
 
 (async function init() {
   if (window.TowerAuth) await window.TowerAuth.ready;
   const u = window.TowerAuth && window.TowerAuth.user;
+  if (u) authHadUser_ = true;
   if (u && ADMIN_EMAILS.indexOf((u.email || "").toLowerCase()) >= 0) { location.replace("../tower/"); return; }
   if (u && !loaded) loadMine();
 })();
@@ -1081,7 +1196,7 @@ function initInbox(){
   inboxStarted = true;
   const panel = document.getElementById("msgPanel");
   if (panel) panel.style.display = "";
-  renderPushBox(email);
+  if (!notifPromptStarted_) renderPushBox(email);
   TessaMsg.watchInbox(email, renderInbox);
   initChatsP(email);
 }
@@ -1141,121 +1256,335 @@ window.addEventListener("beforeinstallprompt", e => {
 });
 
 /* Dec 14, 2026 (Bismark: "there is no turn on notifications button
- * anywhere"): the old box rendered NOTHING in the native app —
- * WKWebView has no PushManager, and the iOS-standalone branch fell
- * through to an empty return — and only faint text when already
- * subscribed. Now the gold button is ALWAYS on the home screen with
- * an honest state, for everyone: native app runs the Capacitor
- * PushNotifications flow and registers the device token; browser
- * runs Web Push; denied explains Settings; already-on says so. */
-function nativePushPlugin_(){
+ * anywhere", then "move the turn on notifications for a pop up
+ * window before they do their profile"): one shared notifications
+ * state + action drives BOTH the home-screen gold button (always
+ * visible with an honest state, for everyone) and the sign-in
+ * pop-up that runs before the profile pop-up. Native app runs the
+ * Capacitor PushNotifications flow and registers the device token;
+ * browser runs Web Push; iPhone browser gets Add-to-Home-Screen
+ * guidance; blocked explains Settings; already-on never pops up. */
+let pushEmail_ = "";
+let pushState_ = null;
+let pushRefreshSeq_ = 0;
+let pushActionError_ = "";
+let nativePushWired_ = false;
+let nativePushRegistered_ = false;
+let nativePushRegistering_ = false;
+let nativePushRegistrationFailed_ = false;
+let nativePushWaiters_ = [];
+let webPushRegistrationFailed_ = false;
+
+function pushTimeout_(promise, ms) {
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((resolve, reject) => setTimeout(() => reject(new Error("timeout")), ms))
+  ]);
+}
+function isNativeApp_() {
   try {
     const C = window.Capacitor;
-    if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform()) return null;
+    return !!(C && typeof C.isNativePlatform === "function" && C.isNativePlatform());
+  } catch (e) { return false; }
+}
+function nativePushPlugin_() {
+  try {
+    if (!isNativeApp_()) return null;
+    const C = window.Capacitor;
     return (C.Plugins && C.Plugins.PushNotifications) || null;
   } catch (e) { return null; }
 }
-let nativePushWired_ = false;
-function wireNativePush_(PN, email, box, card, btnHtml){
+function resolveNativePushWaiters_(ok) {
+  const waiters = nativePushWaiters_;
+  nativePushWaiters_ = [];
+  waiters.forEach(w => { clearTimeout(w.timer); w.resolve(ok); });
+}
+function waitNativePushRegistration_() {
+  if (nativePushRegistered_) return Promise.resolve(true);
+  return new Promise(resolve => {
+    const waiter = {
+      resolve,
+      timer: setTimeout(() => {
+        nativePushWaiters_ = nativePushWaiters_.filter(w => w !== waiter);
+        resolve(false);
+      }, 8000)
+    };
+    nativePushWaiters_.push(waiter);
+  });
+}
+function wireNativePush_(PN) {
   if (nativePushWired_) return;
   nativePushWired_ = true;
   PN.addListener("registration", async t => {
-    try { await TessaMsg.saveNativePush(email, t && t.value, (window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || ""); } catch (e) {}
-    if (box) box.innerHTML = btnHtml("🔔 Notifications on", true) + '<div style="margin-top:8px;color:#7fc97f">✓ Job offers and shift changes will pop up on this device.</div>';
+    nativePushRegistered_ = true;
+    nativePushRegistering_ = false;
+    nativePushRegistrationFailed_ = false;
+    pushActionError_ = "";
+    try {
+      if (pushEmail_ && window.TessaMsg) {
+        await TessaMsg.saveNativePush(pushEmail_, t && t.value,
+          (window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || "");
+      }
+    } catch (e) { /* token save is best-effort; permission state still reads honestly */ }
+    resolveNativePushWaiters_(true);
+    if (pushEmail_) refreshPushUi_(pushEmail_);
   });
   PN.addListener("registrationError", () => {
-    if (box) box.innerHTML = card('<strong>Couldn’t turn on notifications here</strong><div style="margin-top:6px;color:#e8e8e8">Close and reopen the app, then tap Turn on notifications again. Messages still arrive in this inbox.</div>');
+    nativePushRegistered_ = false;
+    nativePushRegistering_ = false;
+    nativePushRegistrationFailed_ = true;
+    pushActionError_ = "Couldn’t turn on notifications here. Close and reopen the app, then tap Turn on notifications again. Messages still arrive in this inbox.";
+    resolveNativePushWaiters_(false);
+    if (pushEmail_) refreshPushUi_(pushEmail_);
   });
 }
-async function renderPushBox(email){
-  const box = document.getElementById("pushBox");
-  if (!box) return;
-  const card = inner => '<div style="border:1px solid var(--gold);border-radius:10px;padding:12px 14px;background:rgba(247,213,123,.08)">' + inner + '</div>';
-  const btnHtml = (label, disabled) => '<button type="button" id="pushBtn" class="portal-launch"' + (disabled ? ' disabled style="opacity:.75"' : '') + '>' + label + '</button>';
-  const sub = text => '<div style="margin-top:8px;color:#e8e8e8">' + text + '</div>';
-
-  /* --- Native app (TES ONSITE): Capacitor PushNotifications --- */
-  const PN = nativePushPlugin_();
-  if (PN) {
-    wireNativePush_(PN, email, box, card, btnHtml);
+async function registerNativePush_(PN) {
+  wireNativePush_(PN);
+  if (nativePushRegistered_) return true;
+  if (!nativePushRegistering_) {
+    nativePushRegistering_ = true;
+    try {
+      await PN.register();
+    } catch (e) {
+      nativePushRegistering_ = false;
+      nativePushRegistered_ = false;
+      nativePushRegistrationFailed_ = true;
+      pushActionError_ = "Couldn’t turn on notifications here. Close and reopen the app, then tap Turn on notifications again. Messages still arrive in this inbox.";
+      resolveNativePushWaiters_(false);
+      return false;
+    }
+  }
+  const ok = await waitNativePushRegistration_();
+  if (!ok && !nativePushRegistered_) {
+    nativePushRegistering_ = false;
+    nativePushRegistrationFailed_ = true;
+    if (!pushActionError_) {
+      pushActionError_ = "Couldn’t turn on notifications here. Close and reopen the app, then tap Turn on notifications again. Messages still arrive in this inbox.";
+    }
+  }
+  return ok;
+}
+async function getPushState_() {
+  if (isNativeApp_()) {
+    const PN = nativePushPlugin_();
+    if (!PN) return { kind: "native-unavailable", enabled: false };
+    wireNativePush_(PN);
     let perm = null;
-    try { perm = await PN.checkPermissions(); } catch (e) {}
+    try { perm = await pushTimeout_(PN.checkPermissions(), 5000); } catch (e) {}
     const state = perm && perm.receive;
     if (state === "granted") {
-      box.innerHTML = btnHtml("🔔 Notifications on", true) + sub("✓ Job offers and shift changes will pop up on this device.");
-      try { await PN.register(); } catch (e) {}
-      return;
+      if (nativePushRegistrationFailed_) return { kind: "native-error", enabled: false };
+      registerNativePush_(PN).then(ok => {
+        if (!ok && pushEmail_) refreshPushUi_(pushEmail_);
+      }).catch(() => {});
+      return { kind: "native-granted", enabled: true };
     }
-    if (state === "denied") {
-      box.innerHTML = btnHtml("🔔 Turn on notifications", false) +
-        sub("Notifications are off for this app. Open your phone <strong>Settings → TES ONSITE → Notifications</strong> and allow them, then come back and tap the button.");
-      document.getElementById("pushBtn").addEventListener("click", () => renderPushBox(email));
-      return;
-    }
-    box.innerHTML = btnHtml("🔔 Turn on notifications", false) +
-      sub("Get shift changes and job offers the moment they’re sent — no need to keep checking.");
-    document.getElementById("pushBtn").addEventListener("click", async () => {
-      try {
-        const r = await PN.requestPermissions();
-        if (r && r.receive === "granted") { await PN.register(); }
-        else renderPushBox(email);
-      } catch (e) { renderPushBox(email); }
-    });
-    return;
+    if (state === "denied") return { kind: "native-denied", enabled: false };
+    return { kind: "native-prompt", enabled: false };
   }
 
-  /* --- Browser / home-screen web app: Web Push --- */
-  if (TESSA_INSTALL_PROMPT) {
-    box.innerHTML = card('<button type="button" id="pushInstallBtn" style="font-size:1rem;padding:10px 16px;width:100%">📲 Install the Tessa app</button>' +
-      '<div style="margin-top:8px;color:#e8e8e8">One tap puts Tessa on your home screen like an app. Then turn on notifications here so job offers reach you instantly.</div>') +
-      '<div style="margin-top:10px">' + btnHtml("🔔 Turn on notifications", false) + '</div>';
-    document.getElementById("pushInstallBtn").addEventListener("click", async () => {
-      const pr = TESSA_INSTALL_PROMPT; TESSA_INSTALL_PROMPT = null;
-      try { pr.prompt(); await pr.userChoice; } catch (e) {}
-      renderPushBox(email);
-    });
-    document.getElementById("pushBtn").addEventListener("click", () => enableWebPush_(email, box, card, btnHtml, sub));
-    return;
-  }
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const standalone = window.navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
-  if (!("PushManager" in window)) {
-    if (isIOS && !standalone) {
-      box.innerHTML = btnHtml("🔔 Turn on notifications", false) +
-        sub("One quick setup first: tap <strong>Share</strong>, then <strong>“Add to Home Screen,”</strong> open <strong>Tessa</strong> from your home screen, and tap this button there. That’s how job offers and shift changes reach you the moment they’re sent.");
-    } else {
-      box.innerHTML = btnHtml("🔔 Turn on notifications", false) +
-        sub("This browser can’t receive notifications. Open Tessa in Chrome, or add it to your home screen — then tap this button. Your messages still arrive in this inbox.");
-    }
-    document.getElementById("pushBtn").addEventListener("click", () => renderPushBox(email));
-    return;
+  const standalone = window.navigator.standalone === true ||
+    window.matchMedia("(display-mode: standalone)").matches;
+  if (!window.PushManager) {
+    if (isIOS && !standalone) return { kind: "ios-install", enabled: false };
+    return { kind: "unsupported", enabled: false, iosStandalone: isIOS && standalone };
   }
-  if (("Notification" in window) && Notification.permission === "denied") {
-    box.innerHTML = btnHtml("🔔 Turn on notifications", false) +
-      sub("Notifications are blocked for this site in your browser settings. Allow notifications for this site there, then come back and tap the button — job offers and shift changes will pop up as they’re sent.");
-    document.getElementById("pushBtn").addEventListener("click", () => renderPushBox(email));
-    return;
+  if (window.Notification && Notification.permission === "denied") {
+    return { kind: "web-denied", enabled: false };
   }
   let existing = null;
-  try { existing = await TessaMsg.currentPush(); } catch (e) { existing = null; }
+  if (window.TessaMsg && TessaMsg.currentPush) {
+    try { existing = await pushTimeout_(TessaMsg.currentPush(), 6000); } catch (e) { existing = null; }
+  }
   if (existing) {
-    box.innerHTML = btnHtml("🔔 Notifications on", true) + sub("✓ Job offers and shift changes will pop up on this device.");
+    if (webPushRegistrationFailed_) return { kind: "web-error", enabled: false };
+    return { kind: "web-enabled", enabled: true };
+  }
+  if (TESSA_INSTALL_PROMPT) return { kind: "install", enabled: false };
+  return { kind: "web-prompt", enabled: false };
+}
+function pushGuidance_(state, variant) {
+  if (pushActionError_) return pushActionError_;
+  switch (state.kind) {
+    case "native-granted":
+    case "web-enabled":
+      return "✓ Shift offers, pickup updates, and messages will pop up on this device.";
+    case "native-denied":
+      return "Notifications are off for this app. Open your phone <strong>Settings → TES ONSITE → Notifications</strong> and allow them, then come back and tap the button.";
+    case "native-unavailable":
+      return "Notifications aren’t available in this version of the app yet. Update <strong>TES ONSITE</strong>, then come back and tap the button. Messages still arrive in this inbox.";
+    case "native-error":
+    case "web-error":
+      return "Couldn’t turn on notifications here. Tap the button to try again. Messages still arrive in this inbox.";
+    case "ios-install":
+      return "One quick setup first: tap <strong>Share</strong>, then <strong>“Add to Home Screen,”</strong> open <strong>Tessa</strong> from your home screen, and tap this button there. That’s how shift offers, pickup updates, and messages reach you the moment they’re sent.";
+    case "unsupported":
+      return state.iosStandalone
+        ? "This version can’t receive notifications. Update iOS or use the <strong>TES ONSITE</strong> app, then tap the button. Messages still arrive in this inbox."
+        : "This browser can’t receive notifications. Open Tessa in Chrome, or add it to your home screen — then tap this button. Messages still arrive in this inbox.";
+    case "web-denied":
+      return "Notifications are blocked for this site in your browser settings. Allow notifications for this site there, then come back and tap the button — shift offers, pickup updates, and messages will pop up as they’re sent.";
+    case "install":
+      return "";
+    default:
+      return variant === "modal"
+        ? ""
+        : "Get shift offers, pickup updates, and messages the moment they’re sent — no need to keep checking.";
+  }
+}
+function pushActionFor_(state) {
+  switch (state.kind) {
+    case "native-prompt": return "native-request";
+    case "native-error": return "native-register";
+    case "web-prompt":
+    case "web-error":
+    case "install": return "web-enable";
+    default: return "recheck";
+  }
+}
+function renderPushContainer_(box, variant) {
+  if (!box || !pushState_) return;
+  const state = pushState_;
+  const card = inner => '<div style="border:1px solid var(--gold);border-radius:10px;padding:12px 14px;background:rgba(247,213,123,.08)">' + inner + '</div>';
+  const btnHtml = (label, disabled, action) =>
+    '<button type="button" class="portal-launch" data-push-action="' + action + '"' +
+    (disabled ? ' disabled style="opacity:.75"' : '') + '>' + label + '</button>';
+  const sub = text => text ? '<div style="margin-top:8px;color:#e8e8e8">' + text + '</div>' : "";
+  const busy = pushActionInFlight_;
+
+  if (state.kind === "install") {
+    box.innerHTML = card(
+      '<button type="button" data-push-action="install" style="font-size:1rem;padding:10px 16px;width:100%' +
+      (busy ? ';opacity:.75' : '') + '"' + (busy ? ' disabled' : '') +
+      '>📲 Install the Tessa app</button>' +
+      '<div style="margin-top:8px;color:#e8e8e8">One tap puts Tessa on your home screen like an app. Then turn on notifications here so shift offers, pickup updates, and messages reach you instantly.</div>'
+    ) + '<div style="margin-top:10px">' +
+      btnHtml("🔔 Turn on notifications", busy, "web-enable") + '</div>' +
+      sub(pushActionError_);
+  } else if (state.enabled) {
+    box.innerHTML = btnHtml("🔔 Notifications on", true, "recheck") +
+      sub(pushGuidance_(state, variant));
+  } else {
+    box.innerHTML = btnHtml("🔔 Turn on notifications", busy, pushActionFor_(state)) +
+      sub(pushGuidance_(state, variant));
+  }
+  box.querySelectorAll("[data-push-action]").forEach(btn => {
+    btn.addEventListener("click", () => handlePushAction_(btn.dataset.pushAction));
+  });
+}
+function renderPushContainers_() {
+  renderPushContainer_(document.getElementById("pushBox"), "home");
+  renderPushContainer_(document.getElementById("pushPromptBody"), "modal");
+  const later = document.getElementById("pushPromptLater");
+  if (later) later.disabled = pushActionInFlight_;
+}
+async function refreshPushUi_(email) {
+  if (email) pushEmail_ = email;
+  if (!pushEmail_) return null;
+  const seq = ++pushRefreshSeq_;
+  const state = await getPushState_();
+  if (seq !== pushRefreshSeq_) return state;
+  pushState_ = state;
+  renderPushContainers_();
+  if (notifPromptStarted_) {
+    if (state.enabled) {
+      if (notifPromptState_ === "open") finishNotificationPrompt_();
+      else if (notifPromptState_ === "pending" || notifPromptState_ === "ready") {
+        notifPromptState_ = "enabled";
+        maybeOpenProfilePrompt_();
+      }
+    } else if (notifPromptState_ === "pending" || notifPromptState_ === "ready" ||
+               notifPromptState_ === "enabled") {
+      /* "enabled" can fall back to ready only if registration is
+       * later found broken — then the pop-up is owed after all. */
+      notifPromptState_ = "ready";
+      maybeOpenNotificationPrompt_();
+    }
+  }
+  return state;
+}
+async function renderPushBox(email) {
+  return refreshPushUi_(email);
+}
+function initNotificationPrompt_(email) {
+  if (!email) return;
+  pushEmail_ = email;
+  if (notifPromptStarted_) {
+    maybeOpenNotificationPrompt_();
     return;
   }
-  box.innerHTML = btnHtml("🔔 Turn on notifications", false) +
-    sub("Get shift changes and job offers the moment they’re sent — no need to keep checking.");
-  document.getElementById("pushBtn").addEventListener("click", () => enableWebPush_(email, box, card, btnHtml, sub));
+  notifPromptStarted_ = true;
+  refreshPushUi_(email);
 }
-async function enableWebPush_(email, box, card, btnHtml, sub){
+async function handlePushAction_(action) {
+  if (pushActionInFlight_ || !pushEmail_) return;
+  pushActionInFlight_ = true;
+  pushActionError_ = "";
+  renderPushContainers_();
   try {
-    const perm = await Notification.requestPermission();
-    if (perm !== "granted") { renderPushBox(email); return; }
-    await TessaMsg.enablePush(email);
-    box.innerHTML = btnHtml("🔔 Notifications on", true) + sub("✓ Job offers and shift changes will pop up on this device.");
+    if (action === "install") {
+      const prompt = TESSA_INSTALL_PROMPT;
+      TESSA_INSTALL_PROMPT = null;
+      if (prompt) {
+        try { prompt.prompt(); await prompt.userChoice; } catch (e) {}
+      }
+    } else if (action === "native-request" || action === "native-register") {
+      const PN = nativePushPlugin_();
+      if (!PN) throw new Error("native push unavailable");
+      wireNativePush_(PN);
+      if (action === "native-request") {
+        const result = await PN.requestPermissions();
+        if (!result || result.receive !== "granted") {
+          pushActionInFlight_ = false;
+          await refreshPushUi_(pushEmail_);
+          return;
+        }
+      }
+      await registerNativePush_(PN);
+    } else if (action === "web-enable") {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") {
+        pushActionInFlight_ = false;
+        await refreshPushUi_(pushEmail_);
+        return;
+      }
+      try {
+        await pushTimeout_(TessaMsg.enablePush(pushEmail_), 15000);
+        webPushRegistrationFailed_ = false;
+      } catch (e) {
+        webPushRegistrationFailed_ = true;
+        throw e;
+      }
+    }
+    /* "recheck" actions (blocked / unsupported / guidance states)
+     * simply re-read the real state below — if they fixed it in
+     * Settings, this tap closes the pop-up and moves to profile. */
   } catch (e) {
-    box.innerHTML = card('<strong>Couldn’t turn on notifications here</strong><div style="margin-top:6px;color:#e8e8e8">Try opening Tessa from your home-screen icon, then tap Turn on notifications. Messages still arrive in this inbox.</div>');
+    if (!pushActionError_) {
+      pushActionError_ = isNativeApp_()
+        ? "Couldn’t turn on notifications here. Close and reopen the app, then tap Turn on notifications again. Messages still arrive in this inbox."
+        : "Couldn’t turn on notifications here. Try opening Tessa from your home-screen icon, then tap Turn on notifications. Messages still arrive in this inbox.";
+    }
   }
+  pushActionInFlight_ = false;
+  await refreshPushUi_(pushEmail_);
 }
+const pushPromptLaterBtn_ = document.getElementById("pushPromptLater");
+if (pushPromptLaterBtn_) {
+  pushPromptLaterBtn_.addEventListener("click", () => {
+    if (!pushActionInFlight_) {
+      closePortalModal_(document.getElementById("notificationsModal"));
+    }
+  });
+}
+document.addEventListener("visibilitychange", function () {
+  const modal = document.getElementById("notificationsModal");
+  if (!document.hidden && modal && modal.style.display === "flex" &&
+      !pushActionInFlight_ && pushEmail_) {
+    refreshPushUi_(pushEmail_);
+  }
+});
 
 /* ---------- Job offers (Phase 3, Step C — v0.48.0) ----------
  * Offers Bismark aimed at me (jobOffers where targets contains
@@ -1886,13 +2215,16 @@ async function setupProfile() {
   } catch (e) { PROF_ = null; }
   /* First-login bio pop-up (Bismark, Dec 11 2026): a staffer with no
    * bio card saved yet gets the form as a pop-up over the portal
-   * home — ONCE. Completed or dismissed, the endpoint stamps Staff
-   * Logins col N ("Bio Prompt Shown") and it never pops again; the
-   * My Profile button stays the manual path. Admin accounts never
-   * reach setupProfile (renderMine_ returns first). */
+   * home — ONCE, and since Dec 14 2026 only AFTER the notifications
+   * pop-up has been enabled or dismissed (never stacked).
+   * Completed or dismissed, the endpoint stamps Staff Logins col N
+   * ("Bio Prompt Shown") when the pop-up actually opens and it
+   * never pops again; the My Profile button stays the manual path.
+   * Admin accounts never reach setupProfile (renderMine_ returns
+   * first). */
   if (!PROF_ && !bioPromptShown) {
-    openPortalModal_("profileModal");
-    TowerSync.markBioPromptShown().catch(() => {});
+    profileAutoPromptOwed_ = true;
+    maybeOpenProfilePrompt_();
   }
   document.getElementById("profStatus").innerHTML = profStatusHtml_(PROF_ ? PROF_.status : "");
   if (PROF_) {
