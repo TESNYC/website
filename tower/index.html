@@ -3,6 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<script>
+/* Self-busting shell (Dec 14 2026, same construction as portal
+ * build 259): GitHub Pages sends max-age=600 and the app webview
+ * holds its own cache, so Bismark saw the new Tower header on his
+ * computer but the old one in the app. This page carries its build
+ * number; on every open it asks the network (no-store) what the
+ * current build is, and if this copy is behind, reloads itself
+ * once with a cache-busting URL. Future Tower ships land on the
+ * next app open — no reinstall, no waiting, no cache clearing.
+ * On every Tower ship: bump PAGE_BUILD here AND tower/build.json. */
+(function(){var PAGE_BUILD=310;try{
+  if(sessionStorage.getItem("towerBustFor")==String(PAGE_BUILD))return;
+  fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+    if(j&&j.build&&j.build>PAGE_BUILD){
+      sessionStorage.setItem("towerBustFor",String(PAGE_BUILD));
+      var u=new URL(location.href);u.searchParams.set("v",j.build);
+      location.replace(u.pathname+u.search+u.hash);
+    }
+  }).catch(function(){});
+}catch(e){}})();
+</script>
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4657968613307508" crossorigin="anonymous"></script>
 <script>
 /* TES OnSite app on iPad: show the Tower's DESKTOP layout, not the
@@ -478,9 +499,9 @@
 <script src="auth.js?v=228"></script>
 <script src="sync.js?v=253"></script>
 <script src="messaging.js?v=16"></script>
-<script src="tower.js?v=309"></script>
+<script src="tower.js?v=310"></script>
 <script src="../portal/ads.js?v=3"></script>
 </div>
-<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
+<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js",{updateViaCache:"none"}).then(function(r){if(r&&r.update)r.update()}).catch(function(){})}</script>
 </body>
 </html>

@@ -3,12 +3,13 @@
 // served stale while online); the cache is only an offline fallback for
 // the app shell. Cross-origin traffic (Firebase, the Apps Script sync
 // endpoint) is never intercepted.
-var CACHE = "tes-app-v36";
+var CACHE = "tes-app-v37";
 var SHELL = [
   "./",
   "portal/",
   "portal/portal.js",
   "tower/",
+  "tower/build.json",
   "tower/tower.js",
   "tower/owed.html",
   "tower/owed.js",
@@ -78,8 +79,11 @@ self.addEventListener("fetch", function (e) {
    * network on every load (no-cache) so structure updates land
    * immediately; cache remains the offline fallback only. */
   var revalidate = /\.(html|js|css)$/.test(url.pathname) || url.pathname.endsWith("/");
+  /* Build markers drive the self-busting shells — never serve one
+   * from any cache, or a stale copy thinks it is current. */
+  var noStore = /\/build\.json$/.test(url.pathname);
   e.respondWith(
-    fetch(e.request, revalidate ? { cache: "no-cache" } : undefined).then(function (res) {
+    fetch(e.request, noStore ? { cache: "no-store" } : revalidate ? { cache: "no-cache" } : undefined).then(function (res) {
       var copy = res.clone();
       caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
       return res;

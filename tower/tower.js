@@ -1,4 +1,4 @@
-/* Command Tower — one-page logic */
+/* Command Tower — one-page logic (build 310: self-busting shell) */
 /* No double-tap zoom (Bismark, Dec 14 2026): belt-and-braces JS
  * guard. dblclick/gesturestart preventDefault stops zoom gestures
  * WITHOUT eating taps — click events still fire normally, so the
