@@ -7,13 +7,16 @@
 <meta name="description" content="TES capabilities: event staffing & guest services, venue and hotel sourcing, logistics & transportation, tours, hospitality operations, and program management — run live on TESSA.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="v2.css?v=4">
+<link rel="stylesheet" href="v2.css?v=5">
 </head>
 <body>
 <header>
   <div class="wrap nav">
-    <a class="brand" href="index.html"><img src="../assets/tes-logo.svg" alt="Travel Event Staffing">TRAVEL EVENT STAFFING</a>
-    <nav>
+    <a class="brand" href="index.html"><img src="../assets/tes-logo.svg" alt="Travel Event Staffing"><span>TRAVEL EVENT STAFFING</span></a>
+    <a class="btn btn-ghost nav-login" href="../portal/">Login</a>
+    <input class="nav-toggle" type="checkbox" id="navToggle" aria-label="Toggle menu">
+    <label class="nav-burger" for="navToggle" aria-label="Menu"><span></span><span></span><span></span></label>
+    <nav class="nav-links">
       <a href="work.html">Our Work</a>
       <a href="capabilities.html">Capabilities</a>
       <a href="destinations.html">Destinations</a>
@@ -22,7 +25,7 @@
       <a href="index.html#testimonials">Testimonials</a>
       <a href="proposal.html">Request a Proposal</a>
       <a class="btn btn-gold" href="proposal.html#partner">Partner With Us</a>
-      <a class="btn btn-ghost" href="../portal/">Login</a>
+      <a class="btn btn-ghost nav-login-link" href="../portal/">Login</a>
     </nav>
   </div>
 </header>
@@ -102,5 +105,6 @@
     </div>
   </div>
 </footer>
+<script>document.querySelectorAll('.nav-links a').forEach(function(a){a.addEventListener('click',function(){var t=document.getElementById('navToggle');if(t)t.checked=false;});});</script>
 </body>
 </html>
