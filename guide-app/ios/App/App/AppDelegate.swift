@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import StoreKit
 import WebKit
 
 @UIApplicationMain
@@ -280,4 +281,196 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         window?.viewWithTag(privacyBlurTag)?.removeFromSuperview()
     }
 
+}
+
+// MARK: - App Store rating prompt (next build, owner-approved Dec 10, 2026)
+
+/// Local Capacitor plugin exposing Apple's official in-app review
+/// prompt to the web bundle as `Capacitor.Plugins.TesReview`.
+/// The bundle decides when to ask (after real progress, never on
+/// launch); iOS decides whether the prompt is actually shown.
+@objc(TesReviewPlugin)
+public final class TesReviewPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "TesReviewPlugin"
+    public let jsName = "TesReview"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "requestReview", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc public func requestReview(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            let bridgeScene = self?.bridge?.viewController?.view.window?.windowScene
+            let activeScene = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive }
+            guard let scene = bridgeScene ?? activeScene else {
+                call.reject("No active window scene is available for the review prompt.")
+                return
+            }
+            if #available(iOS 16.0, *) {
+                AppStore.requestReview(in: scene)
+            } else {
+                SKStoreReviewController.requestReview(in: scene)
+            }
+            call.resolve(["requested": true])
+        }
+    }
+}
+
+/// Ad-Free Monthly purchase flow (build 32, Dec 14, 2026).
+/// Build 31 was rejected under Guideline 2.1(b): the reviewer could
+/// not locate the subscription because the bundle's "Go ad-free"
+/// button only showed a coming-soon note. This local Capacitor
+/// plugin exposes the real StoreKit 2 flow to the bundle as
+/// `Capacitor.Plugins.TesStore`: product fetch (localized price),
+/// purchase, restore, and current-entitlement checks for the single
+/// auto-renewable subscription `adfree_monthly_299`.
+@objc(TesStorePlugin)
+public final class TesStorePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "TesStorePlugin"
+    public let jsName = "TesStore"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "getProduct", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "restore", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getEntitlement", returnType: CAPPluginReturnPromise)
+    ]
+
+    private let productID = "adfree_monthly_299"
+    private var updatesTask: Task<Void, Never>?
+
+    public override func load() {
+        super.load()
+        // Renewals, refunds, and purchases made on another device
+        // arrive here; forward the refreshed entitlement to the
+        // bundle so ads turn off (or back on) without a relaunch.
+        updatesTask = Task { [weak self] in
+            for await result in Transaction.updates {
+                guard let self = self else { return }
+                if case .verified(let transaction) = result {
+                    await transaction.finish()
+                }
+                let entitled = await self.currentEntitlement()
+                self.notifyListeners("entitlementChanged", data: [
+                    "entitled": entitled,
+                    "productId": self.productID
+                ])
+            }
+        }
+    }
+
+    deinit {
+        updatesTask?.cancel()
+    }
+
+    /// True when StoreKit currently entitles this Apple ID to the
+    /// Ad-Free Monthly subscription (not expired, not revoked).
+    private func currentEntitlement() async -> Bool {
+        for await result in Transaction.currentEntitlements {
+            if case .verified(let transaction) = result,
+               transaction.productID == productID,
+               transaction.revocationDate == nil {
+                if let expiration = transaction.expirationDate, expiration <= Date() {
+                    continue
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    private func fetchProduct() async throws -> Product? {
+        let products = try await Product.products(for: [productID])
+        return products.first
+    }
+
+    @objc public func getProduct(_ call: CAPPluginCall) {
+        Task {
+            do {
+                guard let product = try await fetchProduct() else {
+                    call.resolve(["available": false, "productId": productID])
+                    return
+                }
+                call.resolve([
+                    "available": true,
+                    "productId": product.id,
+                    "displayName": product.displayName,
+                    "description": product.description,
+                    "displayPrice": product.displayPrice
+                ])
+            } catch {
+                call.reject("Could not load the subscription from the App Store.", nil, error)
+            }
+        }
+    }
+
+    @objc public func purchase(_ call: CAPPluginCall) {
+        Task {
+            do {
+                guard let product = try await fetchProduct() else {
+                    call.resolve(["status": "unavailable", "entitled": false, "productId": productID])
+                    return
+                }
+                let result = try await product.purchase()
+                switch result {
+                case .success(let verification):
+                    switch verification {
+                    case .verified(let transaction):
+                        await transaction.finish()
+                        call.resolve([
+                            "status": "purchased",
+                            "entitled": true,
+                            "productId": productID,
+                            "displayPrice": product.displayPrice
+                        ])
+                    case .unverified:
+                        call.resolve(["status": "unverified", "entitled": false, "productId": productID])
+                    }
+                case .userCancelled:
+                    call.resolve(["status": "cancelled", "entitled": await currentEntitlement(), "productId": productID])
+                case .pending:
+                    call.resolve(["status": "pending", "entitled": await currentEntitlement(), "productId": productID])
+                @unknown default:
+                    call.resolve(["status": "unknown", "entitled": await currentEntitlement(), "productId": productID])
+                }
+            } catch {
+                call.reject("The purchase could not be completed.", nil, error)
+            }
+        }
+    }
+
+    @objc public func restore(_ call: CAPPluginCall) {
+        Task {
+            do {
+                try await AppStore.sync()
+                let entitled = await currentEntitlement()
+                call.resolve([
+                    "status": entitled ? "restored" : "none",
+                    "entitled": entitled,
+                    "productId": productID
+                ])
+            } catch {
+                call.reject("Restore could not be completed.", nil, error)
+            }
+        }
+    }
+
+    @objc public func getEntitlement(_ call: CAPPluginCall) {
+        Task {
+            let entitled = await currentEntitlement()
+            call.resolve(["entitled": entitled, "productId": productID])
+        }
+    }
+}
+
+/// Stock Capacitor bridge controller plus registration for the local
+/// TesReview and TesStore plugins. Main.storyboard points here
+/// instead of directly at CAPBridgeViewController.
+@objc(TesBridgeViewController)
+public final class TesBridgeViewController: CAPBridgeViewController {
+    public override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        bridge?.registerPluginInstance(TesReviewPlugin())
+        bridge?.registerPluginInstance(TesStorePlugin())
+    }
 }

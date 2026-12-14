@@ -20,7 +20,7 @@
             </intent-filter>
         </activity>
 
-        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-4657968613307508~8767385379" />
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-4657968613307508~5177165744" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

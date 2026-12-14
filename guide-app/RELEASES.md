@@ -6,6 +6,46 @@ Firebase Storage (`site-media/app-assets-guide/index.html`), so a build's
 content is the bundle live at run time plus the native sources in this
 folder.
 
+## Unreleased - next build
+
+- Ad-Free Monthly purchase flow (Dec 14, 2026): build 31 was
+  rejected Dec 10 under Guideline 2.1(b) — the reviewer could not
+  locate the subscription because the "Go ad-free" button only
+  showed a coming-soon note. Local `TesStorePlugin` in
+  AppDelegate.swift now exposes the real StoreKit 2 flow
+  (product fetch with localized price, purchase, restore,
+  current-entitlement check, transaction listener) for
+  `adfree_monthly_299`; `TesBridgeViewController` registers it.
+  The bundle wires every ad-free button to it, adds an
+  always-visible Settings entry (Ad-Free Monthly — Subscribe +
+  Restore Purchases, shown during the 2-day welcome period and
+  when subscribed), replaces the coming-soon note with real
+  subscription terms in all 8 languages, and sets the existing
+  adFree entitlement flag on purchase/restore. Android shows a
+  clear "coming to Google Play" message (Play Billing not wired;
+  this submission is iOS).
+- Ads visible on all previews (owner order Dec 14, 2026): in
+  TestFlight/dev/web preview environments the 2-day welcome
+  period no longer suppresses ads, so sample/test units render
+  immediately (Home/Results banner + between-rounds
+  interstitial). Production is unchanged (welcome period + live
+  units); a subscription entitlement turns ads off everywhere.
+  Bundle: 7,742,179 bytes, md5 5fd932bbf730b952dfd0949c1afbd4af
+  (`integrate_bundle32.py` + `integrate_bundle33.py`).
+- App Store rating prompt (owner-approved Dec 10, 2026): local
+  `TesReviewPlugin` in AppDelegate.swift exposes Apple's official
+  StoreKit review prompt; `TesBridgeViewController`
+  registers it (Main.storyboard updated). The staged bundle asks
+  only after 3+ distinct levels are passed, on an actual pass,
+  with a 5-day local cooldown.
+- Platform-correct AdMob IDs (Dec 11, 2026): the original
+  ~8767385379 app/units are iOS. A separate Android app
+  ~5177165744 was created with banner /5597189337, interstitial
+  /4419839035, and rewarded /2312550449; AndroidManifest and the
+  bundle's live-unit selection now use the Android IDs on Android.
+  Both AdMob apps are Requires review / limited serving until
+  their store listings are linked after publication.
+
 ## Build 29 - Dec 8, 2026
 
 Native change (screenshot shield) + web bundle refresh. New bundle:
