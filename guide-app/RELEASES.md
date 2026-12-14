@@ -32,6 +32,18 @@ folder.
   units); a subscription entitlement turns ads off everywhere.
   Bundle: 7,742,179 bytes, md5 5fd932bbf730b952dfd0949c1afbd4af
   (`integrate_bundle32.py` + `integrate_bundle33.py`).
+- 22-star section unlock (owner order Dec 14, 2026 3:04 PM ET):
+  the 4-day section pacing wait is removed in all environments.
+  A section opens when the previous section has all 5 lessons
+  complete, at least 22 of 30 stars, and its section-break ad
+  watched (ad-free skips the ad). Tapping a locked section — or
+  finishing the break ad still short — opens a requirements
+  popup (lessons x/5, stars x/22, ad status + watch button),
+  8 languages; all pacing copy replaced with the new rule.
+  Existing/placed progress is never re-locked.
+  Bundle: 7,747,656 bytes, md5 822c3e8dd3b2fcd72372b7f23e300dfa
+  (`integrate_bundle34.py`). Rides the next build; build 32 in
+  App Review is unaffected.
 - App Store rating prompt (owner-approved Dec 10, 2026): local
   `TesReviewPlugin` in AppDelegate.swift exposes Apple's official
   StoreKit review prompt; `TesBridgeViewController`
