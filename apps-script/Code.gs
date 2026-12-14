@@ -144,10 +144,18 @@ function monthName_(v) {
   return s;
 }
 function num_(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
+/* Dec 12 2026 (Bismark): a trailing space in a Master Hours name
+ * ("Berry ") hid Jared Berry's only shift from his portal — exact
+ * name matching is too brittle for hand-typed sheet data. Every
+ * person match now trims and collapses whitespace. */
+function normName_(v) { return String(v == null ? "" : v).trim().replace(/\s+/g, " ").toLowerCase(); }
+function samePerson_(lastA, firstA, lastB, firstB) {
+  return normName_(lastA) === normName_(lastB) && normName_(firstA) === normName_(firstB);
+}
 
 function rowToShift_(row, bg) {
   return {
-    last: String(row[0] || ""), first: String(row[1] || ""),
+    last: String(row[0] || "").trim(), first: String(row[1] || "").trim(),
     month: monthName_(row[2]), day: num_(row[3]), year: num_(row[4]),
     event: String(row[5] || ""), start: fmtTime_(row[6]), end: fmtTime_(row[7]),
     job: String(row[8] || ""), hours: num_(row[9]), rate: num_(row[10]),
@@ -236,8 +244,7 @@ function staffRecordByName_(last, first) {
   if (!sh) return null;
   var vals = sh.getDataRange().getValues();
   for (var i = 1; i < vals.length; i++) {
-    if (String(vals[i][1] || "").toLowerCase() === String(last || "").toLowerCase()
-      && String(vals[i][2] || "").toLowerCase() === String(first || "").toLowerCase()) {
+    if (samePerson_(vals[i][1], vals[i][2], last, first)) {
       if (String(vals[i][4] || "").toLowerCase() !== "approved") return null;
       return { email: String(vals[i][0] || ""), last: String(vals[i][1] || ""), first: String(vals[i][2] || ""), role: String(vals[i][3] || "staff"), status: String(vals[i][4] || "") };
     }
@@ -259,8 +266,8 @@ function staffRecordFor_(email) {
   }
   var vals = sh.getDataRange().getValues();
   for (var i = 1; i < vals.length; i++) {
-    if (String(vals[i][0] || "").toLowerCase() === email) {
-      return { row: i + 1, last: String(vals[i][1] || ""), first: String(vals[i][2] || ""), role: String(vals[i][3] || "staff"), status: String(vals[i][4] || ""), mustReset: String(vals[i][5] || ""), zone: String(vals[i][7] || ""), core: String(vals[i][11] || ""), bioPromptShown: String(vals[i][13] || "") };
+    if (String(vals[i][0] || "").trim().toLowerCase() === String(email || "").trim().toLowerCase()) {
+      return { last: String(vals[i][1] || "").trim(), first: String(vals[i][2] || "").trim(), role: String(vals[i][3] || "staff"), status: String(vals[i][4] || ""), mustReset: String(vals[i][5] || ""), zone: String(vals[i][7] || ""), core: String(vals[i][11] || "") };
     }
   }
   return null;
@@ -1245,7 +1252,7 @@ function writeSetting_(key, value) {
 
 var COORD_SHEET_ID = "1-8CtcMGxoRaNhF8PDgx3AK57Kyqt5l05a68aQJgVeUc";
 var COORD_TAB = "New York City";
-var BOT_KEY = "tes-pob-7f3ka9qx2m8d";
+var BOT_KEY = PropertiesService.getScriptProperties().getProperty("BOT_KEY") || ""; // rotated Dec 14 2026; value in Script Properties only, never in repo
 
 function coordSheet_() {
   var ss = SpreadsheetApp.openById(COORD_SHEET_ID);
@@ -1481,6 +1488,34 @@ function sendBossSms_(text) {
       muteHttpExceptions: true
     });
   } catch (e) { Logger.log("sendBossSms_: " + (e && e.message || e)); }
+}
+
+/* Boss approval alerts (Dec 14, 2026 — Bismark: "I want everything
+ * to be alerted"): a staffer clock-out or expense landing Pending
+ * had NO alert — Tower/board counts only. Now each such submission
+ * texts Bismark's mobile via the 551 number (sendBossSms_ above;
+ * push banners ride the Tower's alertBoss poll of the same pending
+ * queues, since the sendPush function only accepts the admin's own
+ * ID token, which Apps Script cannot mint). One alert per
+ * submission: the submission id is claimed in Script Properties
+ * under the script lock before sending, so a retried/duplicated
+ * call can never text twice. Best-effort — never fails the
+ * submission. Bismark-entered clock-outs auto-approve and never
+ * reach this; boss-submitted expenses are excluded at the call
+ * site (he entered them himself). No email (TEST MODE), no staff
+ * alerts. */
+function bossApprovalAlert_(kind, submissionId, text) {
+  try {
+    var key = "bossAlert_" + kind + "_" + String(submissionId || "").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120);
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      var props = PropertiesService.getScriptProperties();
+      if (props.getProperty(key)) return; // already alerted for this submission
+      props.setProperty(key, new Date().toISOString());
+    } finally { lock.releaseLock(); }
+    sendBossSms_(text);
+  } catch (e) { Logger.log("bossApprovalAlert_: " + (e && e.message || e)); }
 }
 
 function sendQueuedClientTexts_() {
@@ -1795,7 +1830,7 @@ function calFeed_(k) {
     return ContentService.createTextOutput("Calendar feed not found.").setMimeType(ContentService.MimeType.ICAL);
   }
   var mine = readShiftsCached_("2026").filter(function (s) {
-    return s.last.toLowerCase() === who.last.toLowerCase() && s.first.toLowerCase() === who.first.toLowerCase();
+    return samePerson_(s.last, s.first, who.last, who.first);
   });
   var today = new Date(); today.setHours(0, 0, 0, 0);
   var lo = new Date(today.getTime() - 30 * 86400000);
@@ -1839,25 +1874,25 @@ function doGet(e) {
       if (String(rec.status).toLowerCase() !== "approved") return json_({ approved: false, linked: true, shifts: [] });
       if (String(rec.role).toLowerCase() === "admin") return json_({ admin: true, approved: true, linked: true, shifts: [] });
       var mine = readShiftsCached_(p.tab || "2026").filter(function (s) {
-        return s.last.toLowerCase() === rec.last.toLowerCase() && s.first.toLowerCase() === rec.first.toLowerCase();
+        return samePerson_(s.last, s.first, rec.last, rec.first);
       });
       return json_({ approved: true, linked: true, name: rec.first + " " + rec.last, mustReset: String(rec.mustReset || "").toLowerCase() === "yes", shifts: mine });
     }
     if (p.action === "myclock") {
       // A staffer's own clock sessions (any status), newest first.
-      var mineClk = readClockLog_().filter(function (x) { return x.email.toLowerCase() === email; });
+      var mineClk = readClockLog_().filter(function (x) { return x.email.trim().toLowerCase() === email; });
       mineClk.reverse();
       return json_(mineClk.slice(0, 50));
     }
     if (p.action === "myexpenses") {
       // A staffer's own expense submissions (any status), newest first.
-      var mineExp = readExpenseLog_().filter(function (x) { return x.email.toLowerCase() === email; });
+      var mineExp = readExpenseLog_().filter(function (x) { return x.email.trim().toLowerCase() === email; });
       mineExp.reverse();
       return json_(mineExp.slice(0, 50));
     }
     if (p.action === "mydocuments") {
       // A staffer's own uploaded onboarding documents, newest first.
-      var mineDocs = readDocLog_().filter(function (x) { return x.email.toLowerCase() === email; });
+      var mineDocs = readDocLog_().filter(function (x) { return x.email.trim().toLowerCase() === email; });
       mineDocs.reverse();
       return json_(mineDocs.slice(0, 50));
     }
@@ -1873,7 +1908,7 @@ function doGet(e) {
       var dfDoc = null;
       readDocLog_().forEach(function (x) { if (x.row === dfRow) dfDoc = x; });
       if (!dfDoc) return json_({ error: "not-found" });
-      if (dfDoc.email.toLowerCase() !== email) return json_({ error: "not-yours" });
+      if (dfDoc.email.trim().toLowerCase() !== email) return json_({ error: "not-yours" });
       if (!dfDoc.fileId) return json_({ error: "no-file" });
       var dfFile = DriveApp.getFileById(dfDoc.fileId);
     var dfBlob = dfFile.getBlob();
@@ -1940,9 +1975,8 @@ function doGet(e) {
     }
     if (p.action === "mybio") {
       var myBio = bioFor_(email);
-      var recBio = staffRecordFor_(email);
-      var promptShown = !!(recBio && String(recBio.bioPromptShown || "").trim());
-      return json_({ ok: true, profile: myBio || null, promptShown: promptShown });
+      if (!myBio) return json_({ ok: true, profile: null });
+      return json_({ ok: true, profile: myBio });
     }
     if (p.action === "biophoto") return json_(bioPhotoData_(email, p.fileId));
     if (!isAdmin_(email)) return json_({ error: "unauthorized", detail: "not an admin account" });
@@ -2505,8 +2539,16 @@ function doPost(e) {
         receiptUrl = savedFile.getUrl();
       }
       var status = EXPENSE_AUTO_POST ? "Posted" : "Pending";
-      expenseLog_().appendRow([new Date(), email, eLast, eFirst, eDate, eEvent, String(body.shiftId || ""), eTab, amount, String(body.reason || ""), String(body.note || ""), receiptUrl, status]);
+      var expLogSh = expenseLog_();
+      expLogSh.appendRow([new Date(), email, eLast, eFirst, eDate, eEvent, String(body.shiftId || ""), eTab, amount, String(body.reason || ""), String(body.note || ""), receiptUrl, status]);
       SpreadsheetApp.flush();
+      if (status === "Pending" && !isBoss) {
+        bossApprovalAlert_("expense", expLogSh.getLastRow() + "_" + String(body.shiftId || ""),
+          "🧾 Expense to approve — " + (eFirst + " " + eLast).trim() + ": $" + amount.toFixed(2) +
+          (String(body.reason || "").trim() ? " " + String(body.reason).trim() : "") +
+          (eEvent ? ", " + eEvent : "") + (eDate ? " (" + eDate + ")" : "") +
+          ". Approve in the Tower.");
+      }
       var expensesNow = null;
       if (EXPENSE_AUTO_POST) expensesNow = addToShiftExpenses_(eTab, String(body.shiftId || ""), amount);
       return json_({ ok: true, status: status, receipt: receiptUrl, expensesNow: expensesNow });
@@ -2798,7 +2840,14 @@ cLast = recC.last; cFirst = recC.first;
       var fenceOut = fenceStr_(body, cVals);
       logC.getRange(openS.row, 16).setValue(fenceOut);
       SpreadsheetApp.flush();
-      var respO = { ok: true, status: "Pending", clockOut: outIso, hours: hrsC, fence: fenceOut, forEmail: cEmail }; if (isBossC && autoApprovePunch_(logC, openS.row, cTab, String(body.shiftId || ""), hrsC)) { respO.status = "Approved " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"); respO.autoApproved = true; } return json_(respO);
+      var respO = { ok: true, status: "Pending", clockOut: outIso, hours: hrsC, fence: fenceOut, forEmail: cEmail }; if (isBossC && autoApprovePunch_(logC, openS.row, cTab, String(body.shiftId || ""), hrsC)) { respO.status = "Approved " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"); respO.autoApproved = true; }
+      if (!isBossC) {
+        bossApprovalAlert_("clock", openS.row + "_" + String(body.shiftId || "") + "_" + outIso,
+          "🕐 Clock-out to approve — " + (cFirst + " " + cLast).trim() + ": " + hrsC + " hrs" +
+          (String(cVals[5] || "") ? ", " + String(cVals[5]) : "") +
+          ". Approve in the Tower.");
+      }
+      return json_(respO);
     }
     
       if (body.action === "tripStatus") {
@@ -2903,7 +2952,6 @@ cLast = recC.last; cFirst = recC.first;
       return json_({ ok: true, shiftId: savedO.shiftId, row: savedO.row });
     }
 
-    if (body.action === "bioPromptShown") return json_(markBioPromptShown_(email));
     if (body.action === "saveBio") return json_(saveBio_(email, body));
     if (body.action === "bioDraft") return json_(bioDraft_(email, body));
 
@@ -4133,23 +4181,6 @@ function bioTrash_(fileId) {
 /* Staffer saves their OWN profile. Name/email come from the Staff
  * Logins record, never from the request body. Every save lands in
  * Pending — approval never survives an edit. */
-/* First-login bio pop-up (Bismark, Dec 11 2026): the portal pops the
- * bio-card form once for a staffer with no card saved, then stamps
- * Staff Logins col N ("Bio Prompt Shown") so it never pops again —
- * completed or dismissed. Server-side so it survives device changes.
- * My Profile in the portal stays the manual path. */
-function markBioPromptShown_(email) {
-  var rec = staffRecordFor_(email);
-  if (!rec || String(rec.status).toLowerCase() !== "approved") return { error: "unauthorized", detail: "account not approved" };
-  var sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName("Staff Logins");
-  if (!String(sh.getRange(1, 14).getValue() || "").trim()) sh.getRange(1, 14).setValue("Bio Prompt Shown");
-  if (!String(rec.bioPromptShown || "").trim()) {
-    sh.getRange(rec.row, 14).setValue(Utilities.formatDate(new Date(), sheetTz_(), "yyyy-MM-dd"));
-    SpreadsheetApp.flush();
-  }
-  return { ok: true, promptShown: true };
-}
-
 function saveBio_(email, body) {
   var rec = staffRecordFor_(email);
   if (!rec || String(rec.status).toLowerCase() !== "approved") return { error: "unauthorized", detail: "account not approved" };
