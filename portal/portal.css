@@ -231,3 +231,13 @@ body:not(.locked) .head-shifts{display:none}
  * 100% puts MY SHIFTS on its own line in the auth row; the buttons
  * wrap to the row below it. */
 .auth-shifts{color:var(--gold);font-size:.95rem;font-weight:700;letter-spacing:.14em;white-space:nowrap;align-self:center;margin-right:2px;flex:1 1 100%}
+
+/* No double-tap zoom (Bismark, Dec 14 2026): touch-action:manipulation
+ * kills the double-tap-to-zoom gesture (and the 300ms tap delay)
+ * while keeping scrolling and every tap — including the POB
+ * double-tap confirm, which is two ordinary clicks. Viewport meta
+ * maximum-scale/user-scalable is the second layer (honored by the
+ * Capacitor webview). Inputs at 16px+ stop iOS focus zoom. */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body,button,a,input,select,textarea,label{touch-action:manipulation}
+@media(pointer:coarse){input,select,textarea{font-size:16px!important}}

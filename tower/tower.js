@@ -1,4 +1,11 @@
 /* Command Tower — one-page logic */
+/* No double-tap zoom (Bismark, Dec 14 2026): belt-and-braces JS
+ * guard. dblclick/gesturestart preventDefault stops zoom gestures
+ * WITHOUT eating taps — click events still fire normally, so the
+ * POB double-tap confirm (two clicks) keeps working. No touchend
+ * preventDefault: that would swallow the second tap's click. */
+document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
+document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
 let SHIFTS = [];
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const money = n => "$" + (Number(n)||0).toLocaleString("en-US",{minimumFractionDigits:2, maximumFractionDigits:2});

@@ -2,6 +2,13 @@
  * The endpoint decides whose rows come back: the signed-in email must be
  * linked to a staff name in Master Hours' "Staff Logins" tab. Admin accounts
  * get no staff view here, and nothing on the website links to admin tools. */
+/* No double-tap zoom (Bismark, Dec 14 2026): belt-and-braces JS
+ * guard. dblclick/gesturestart preventDefault stops zoom gestures
+ * WITHOUT eating taps — click events still fire normally, so the
+ * POB double-tap confirm (two clicks) keeps working. No touchend
+ * preventDefault: that would swallow the second tap's click. */
+document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
+document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
 const money = n => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const isOwed = s => (typeof s.owed === "boolean") ? s.owed : !s.paidDate;
 /* The job's full address under the event, so staff know where to go.

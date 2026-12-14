@@ -170,3 +170,13 @@ body.in-app #shiftModal #saveMsg{font-size:.85rem}
    (z-index 6000) or it opens invisibly behind them; desktop keeps
    the base 5000, which already clears the desktop pop-up (3000). */
 body.in-app .client-pick{z-index:7000}
+
+/* No double-tap zoom (Bismark, Dec 14 2026): touch-action:manipulation
+ * kills the double-tap-to-zoom gesture (and the 300ms tap delay)
+ * while keeping scrolling and every tap — including the POB
+ * double-tap confirm, which is two ordinary clicks. Viewport meta
+ * maximum-scale/user-scalable is the second layer (honored by the
+ * Capacitor webview). Inputs at 16px+ stop iOS focus zoom. */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body,button,a,input,select,textarea,label{touch-action:manipulation}
+@media(pointer:coarse){input,select,textarea{font-size:16px!important}}
