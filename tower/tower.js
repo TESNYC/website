@@ -1592,6 +1592,22 @@ function layoutResizeStart_(ev){
     }
   });
   try { const savedOrder_ = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "[]"); applyLayoutOrder_(savedOrder_.length ? savedOrder_ : DEFAULT_LAYOUT_ORDER_); } catch(e) { applyLayoutOrder_(DEFAULT_LAYOUT_ORDER_); }
+  /* Test ads toggle (Dec 14 2026): boss-only, app only. Sets the
+   * per-device flag ads.js reads; ON = Google test banner on THIS
+   * phone so Bismark sees rendering while real iOS serving is
+   * limited pre-store-link. Staff/production unaffected. */
+  const adTestBtn = document.getElementById("adTestBtn");
+  if (adTestBtn && window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && window.TessaAds) {
+    const paintAdTest_ = () => { adTestBtn.textContent = TessaAds.testMode() ? "📺 Test ads: ON" : "📺 Test ads: OFF"; };
+    adTestBtn.style.display = "";
+    paintAdTest_();
+    adTestBtn.addEventListener("click", async () => {
+      adTestBtn.disabled = true;
+      try { await TessaAds.setTestMode(!TessaAds.testMode()); } catch(e) {}
+      paintAdTest_();
+      adTestBtn.disabled = false;
+    });
+  }
   const editBtn = document.getElementById("layoutEditBtn");
   const resetBtn = document.getElementById("layoutResetBtn");
   if (editBtn) editBtn.addEventListener("click", () => {

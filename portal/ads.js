@@ -4,9 +4,19 @@
  * APP (iOS/Android): the native AdMob banner, booted from the portal
  * page only (the banner is a native overlay; it persists across in-app
  * navigation, so Tower pages inside the app are covered without
- * booting it again). Real units, isTesting=false; real ads are for
- * real users — Bismark's own test devices are registered as test
- * devices in the AdMob console.
+ * booting it again). Real units, isTesting=false by default.
+ *
+ * TEST ADS (Dec 14 2026, Bismark: "I need to see it even though it
+ * is a test"): while the iOS app is not store-linked, AdMob limited
+ * serving means real requests mostly no-fill, so his phones showed
+ * no banner at all. The Tower header carries a boss-only "Test ads"
+ * toggle (app only) that sets a per-device flag; with it on, this
+ * device requests Google TEST ads (isTesting=true swaps in Google's
+ * demo banner unit, which always fills) so he sees real banner
+ * rendering/placement. Staff devices never get the flag, and
+ * production serving is untouched — the flag lives only in the
+ * webview storage of the phone he toggled it on. Test ads do not
+ * need ATT consent or a registered device ID.
  *
  * DESKTOP WEB (Dec 6 2026): the same slot is an AdSense unit (AdMob
  * does not run in browsers). The strip only appears once Google
@@ -33,6 +43,13 @@
   var webBox = null;
 
   function nativeCall(method, opts) { return Cap.nativePromise("AdMob", method, opts || {}); }
+  var TEST_KEY = "tessaAdTest";
+  function testMode() {
+    try { return localStorage.getItem(TEST_KEY) === "1"; } catch (e) { return false; }
+  }
+  function makeBannerOpts() {
+    return { adId: UNITS[platform], adSize: "BANNER", position: "BOTTOM_CENTER", margin: 0, isTesting: testMode() };
+  }
   var bannerOpts = null;
   var bannerLoaded = false;
   var bannerAttempts = 0;
@@ -66,7 +83,29 @@
         padBody(60);
       }
     },
-    isHidden: function () { return hidden; }
+    isHidden: function () { return hidden; },
+    testMode: testMode,
+    /* Boss-only per-device switch (Tower header toggle). Persists in
+     * this device's webview storage; re-requests the banner in the
+     * new mode immediately so the change is visible on the spot. */
+    setTestMode: function (on) {
+      try { localStorage.setItem(TEST_KEY, on ? "1" : "0"); } catch (e) {}
+      if (!isNative || !UNITS[platform] || typeof Cap.nativePromise !== "function") return Promise.resolve(testMode());
+      bannerOpts = makeBannerOpts();
+      bannerLoaded = false;
+      bannerAttempts = 0;
+      if (bannerRetryTimer) { clearTimeout(bannerRetryTimer); bannerRetryTimer = null; }
+      watchBannerEvents();
+      return Promise.resolve()
+        .then(function () { return nativeCall("removeBanner").catch(function () {}); })
+        .then(function () {
+          if (platform === "ios") return nativeCall("requestTrackingAuthorization").catch(function () {});
+        })
+        .then(function () { return nativeCall("initialize", { initializeForTesting: false }); })
+        .then(function () { bannerAttempts++; return nativeCall("showBanner", bannerOpts); })
+        .then(function () { scheduleBannerRetry(); return testMode(); })
+        .catch(function () { scheduleBannerRetry(); return testMode(); });
+    }
   };
 
   /* ---------- Native (AdMob) ---------- */
@@ -91,9 +130,12 @@
     }, BANNER_RETRY_MS);
   }
 
+  var watchingEvents = false;
   function watchBannerEvents() {
+    if (watchingEvents) return;
     var plugin = Cap.Plugins && Cap.Plugins.AdMob;
     if (!plugin || typeof plugin.addListener !== "function") return;
+    watchingEvents = true;
     try {
       plugin.addListener("bannerAdLoaded", function () {
         bannerLoaded = true;
@@ -117,7 +159,7 @@
     if (typeof Cap.nativePromise !== "function") return;
     var adId = UNITS[platform];
     if (!adId) return;
-    bannerOpts = { adId: adId, adSize: "BANNER", position: "BOTTOM_CENTER", margin: 0, isTesting: false };
+    bannerOpts = makeBannerOpts();
     watchBannerEvents();
     Promise.resolve()
       .then(function () {

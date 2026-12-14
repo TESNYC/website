@@ -13,7 +13,7 @@
  * once with a cache-busting URL. Future Tower ships land on the
  * next app open — no reinstall, no waiting, no cache clearing.
  * On every Tower ship: bump PAGE_BUILD here AND tower/build.json. */
-(function(){var PAGE_BUILD=312;try{
+(function(){var PAGE_BUILD=313;try{
   if(sessionStorage.getItem("towerBustFor")==String(PAGE_BUILD))return;
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(j&&j.build&&j.build>PAGE_BUILD){
@@ -74,6 +74,7 @@
   <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
   <div id="layoutCtrls" style="display:none;margin-top:8px;gap:6px;flex-wrap:wrap;align-items:center">
     <button class="ghost small" id="layoutEditBtn" type="button">🧲 Edit layout</button>
+    <button class="ghost small" id="adTestBtn" type="button" style="display:none">📺 Test ads: OFF</button>
     <button class="ghost small" id="layoutResetBtn" type="button" style="display:none">Reset layout</button>
     <span id="layoutMsg" style="color:#b8b8b8;font-size:.85rem"></span>
   </div>
@@ -504,8 +505,8 @@
 <script src="auth.js?v=228"></script>
 <script src="sync.js?v=253"></script>
 <script src="messaging.js?v=16"></script>
-<script src="tower.js?v=311"></script>
-<script src="../portal/ads.js?v=3"></script>
+<script src="../portal/ads.js?v=5"></script>
+<script src="tower.js?v=312"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js",{updateViaCache:"none"}).then(function(r){if(r&&r.update)r.update()}).catch(function(){})}</script>
 </body>
