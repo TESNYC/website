@@ -193,6 +193,7 @@ window.towerOnAuth = function(user){
     if (SYNC.mode === "live" && user && !offersLoaded) { offersLoaded = true; initOffers(); }
     if (SYNC.mode === "live" && user && !cancelsLoaded) { cancelsLoaded = true; initCancels(); }
     if (SYNC.mode === "live" && user && !bossCalLoaded) { bossCalLoaded = true; setupBossCal_(); }
+    if (SYNC.mode === "live" && user) startApprovalAlertPoll_();
   };
   if (SYNC.mode === "live" && user) {
     if (dataLoaded || loadFailed || !loadPromise_) startPanels_();
@@ -490,10 +491,68 @@ function updateShiftMiniInfos_(){
     setMiniInfo_("p-payroll", owed.length ? "We owe <strong>" + money(total) + "</strong> · " + owed.length + " shifts · " + people + " people" : "Nobody is owed right now");
   } catch (e) {}
 }
+/* Boss approval push alerts (Dec 14, 2026 — Bismark: "I want
+ * everything to be alerted"): pending clock-outs/expenses had no
+ * alert. The endpoint texts his mobile on each submission; this
+ * is the push-banner leg via the existing alertBoss path (the
+ * sendPush function only accepts the admin's ID token, so a
+ * signed-in Tower session must make the call). New pending rows
+ * banner once per device (localStorage dedupe by submission id);
+ * the first-ever run only seeds, so old rows never banner. A
+ * 60s poll catches submissions while the Tower sits open; it
+ * updates counts only, never re-renders the tables, so in-progress
+ * amount/hours edits and armed Approve buttons are untouched. */
+let approvalAlertTimer_ = null;
+function noteApprovalAlerts_(kind, rows, idFn, titleFn, bodyFn){
+  try {
+    const raw = localStorage.getItem("tesApprovalAlertsSeen");
+    const first = raw === null;
+    const set = new Set(first ? [] : (JSON.parse(raw) || []));
+    (rows || []).forEach(r => {
+      const id = kind + ":" + idFn(r);
+      if (!set.has(id)) {
+        set.add(id);
+        if (!first && window.TessaMsg && TessaMsg.alertBoss)
+          TessaMsg.alertBoss(titleFn(r), bodyFn(r)).catch(() => {});
+      }
+    });
+    localStorage.setItem("tesApprovalAlertsSeen", JSON.stringify([...set].slice(-500)));
+  } catch (e) { /* alerts must never break the panel */ }
+}
+function noteExpenseAlerts_(rows){
+  noteApprovalAlerts_("expense", rows,
+    r => r.row + "_" + (r.shiftId || "") + "_" + (r.timestamp || ""),
+    r => "🧾 Expense to approve — " + ((r.first || "") + " " + (r.last || "")).trim(),
+    r => "$" + (Number(r.amount) || 0).toFixed(2) + (r.reason ? " " + r.reason : "") +
+         (r.event ? ", " + r.event : "") + ". Approve in the Tower.");
+}
+function noteClockAlerts_(rows){
+  noteApprovalAlerts_("clock", rows,
+    r => r.row + "_" + (r.shiftId || "") + "_" + (r.clockOut || ""),
+    r => "🕐 Clock-out to approve — " + ((r.first || "") + " " + (r.last || "")).trim(),
+    r => (Number(r.hours) || 0) + " hrs" + (r.event ? ", " + r.event : "") +
+         ". Approve in the Tower.");
+}
+async function pollApprovalAlerts_(){
+  try {
+    const [exps, clks] = await Promise.all([
+      TowerSync.loadPendingExpenses(), TowerSync.loadPendingClocks()]);
+    noteExpenseAlerts_(exps); noteClockAlerts_(clks);
+    const ec = document.getElementById("expCount");
+    if (ec) ec.textContent = exps.length ? "(" + exps.length + " waiting)" : "";
+    const cc = document.getElementById("clkCount");
+    if (cc) cc.textContent = clks.length ? "(" + clks.length + " waiting)" : "";
+  } catch (e) { /* next poll retries */ }
+}
+function startApprovalAlertPoll_(){
+  if (approvalAlertTimer_) return;
+  approvalAlertTimer_ = setInterval(pollApprovalAlerts_, 60000);
+}
 async function loadExpenses(){
   const body = document.getElementById("expBody");
   try {
     const rows = await TowerSync.loadPendingExpenses();
+    noteExpenseAlerts_(rows);
     document.getElementById("expCount").textContent = rows.length ? "(" + rows.length + " waiting)" : "";
     setMiniInfo_("p-expenses", rows.length ? "<strong>" + rows.length + "</strong> waiting · <strong>" + money(rows.reduce((a, r) => a + (Number(r.amount) || 0), 0)) + "</strong> to approve" : "Nothing waiting");
     body.innerHTML = rows.length ? rows.map(r =>
@@ -1610,6 +1669,7 @@ async function loadClocks(){
   if (!body) return;
   try {
     const rows = await TowerSync.loadPendingClocks();
+    noteClockAlerts_(rows);
     document.getElementById("clkCount").textContent = rows.length ? "(" + rows.length + " waiting)" : "";
     if (rows.length) {
       const names = [...new Set(rows.map(r => ((r.first || "") + " " + (r.last || "")).trim()).filter(Boolean))];
