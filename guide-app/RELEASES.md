@@ -44,6 +44,10 @@ folder.
   Bundle: 7,747,656 bytes, md5 822c3e8dd3b2fcd72372b7f23e300dfa
   (`integrate_bundle34.py`). Rides the next build; build 32 in
   App Review is unaffected.
+  Re-dispatch Dec 14, 2026 (~3:57 PM ET): no build appeared in
+  App Store Connect ~50 min after the bundle34 push (runner
+  capacity suspected, same day as TES ONSITE build 66 delay);
+  this note re-triggers the workflow unchanged.
 - App Store rating prompt (owner-approved Dec 10, 2026): local
   `TesReviewPlugin` in AppDelegate.swift exposes Apple's official
   StoreKit review prompt; `TesBridgeViewController`
