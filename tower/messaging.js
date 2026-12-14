@@ -13,7 +13,7 @@ window.TessaMsg = (() => {
   function when(doc){ const t = doc && doc.createdAt; return (t && t.toDate) ? t.toDate() : new Date(); }
 
   async function hasApp(email){
-    try { const d = await init().collection("devices").doc(String(email).toLowerCase()).get(); return d.exists && !!d.data().subscription; }
+    try { const d = await init().collection("devices").doc(String(email).toLowerCase()).get(); const v=d.exists?d.data():{}; return !!(v.subscription || v.nativeToken); }
     catch (e) { return false; }
   }
 
@@ -22,7 +22,7 @@ window.TessaMsg = (() => {
    * fire-and-forget with the sender's ID token; the function itself
    * verifies the caller is the admin before sending anything. */
   const PUSH_URL = "https://sendpush-114829483097.us-east1.run.app";
-  async function callPush_(title, body, emails, url){
+  async function callPush_(title, body, emails, url, eventId){
     try {
       const u = window.TowerAuth && window.TowerAuth.user;
       if (!u || !emails.length) return;
@@ -30,7 +30,8 @@ window.TessaMsg = (() => {
       await fetch(PUSH_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok },
-        body: JSON.stringify({ title, body, emails, url: url || "portal/" })
+        body: JSON.stringify({ title, body, emails, url: url || "portal/",
+          eventId: eventId || ("ev" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)) })
       });
     } catch (e) { console.warn("push call", e); }
   }
@@ -86,8 +87,8 @@ window.TessaMsg = (() => {
       if (opts.bodyByEmail) {
         const byBody = {};
         pushTos.forEach(em => { const b = opts.bodyByEmail[String(em).toLowerCase()] || opts.body || ""; (byBody[b] = byBody[b] || []).push(em); });
-        Object.keys(byBody).forEach(b => callPush_(opts.title || "Travel Event Staffing", b, byBody[b]));
-      } else callPush_(opts.title || "Travel Event Staffing", opts.body || "", pushTos);
+        Object.keys(byBody).forEach((b, gi) => callPush_(opts.title || "Travel Event Staffing", b, byBody[b], undefined, sentRef.id + "g" + gi));
+      } else callPush_(opts.title || "Travel Event Staffing", opts.body || "", pushTos, undefined, sentRef.id);
     }
     // Email leg: only the staff with no app subscription — and only
     // when the caller hasn't already covered email another way.

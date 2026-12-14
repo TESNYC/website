@@ -313,7 +313,7 @@
 <script src="../tower/sync.js?v=255"></script>
 <script src="app-login.js?v=16"></script>
 <script src="../tower/auth.js?v=227"></script>
-<script src="../tower/messaging.js?v=15"></script>
+<script src="../tower/messaging.js?v=16"></script>
 <script src="portal.js?v=266"></script>
 <script src="ads.js?v=4"></script>
 <script>
@@ -324,7 +324,7 @@
  * the network (no-store) what the current build is, and if this
  * copy is behind, reloads itself once with a cache-busting URL.
  * Future ships land on the next open, no reinstall, no waiting. */
-(function(){var PAGE_BUILD=266;try{
+(function(){var PAGE_BUILD=267;try{
   if(sessionStorage.getItem("tessaBustFor")==String(PAGE_BUILD))return;
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(j&&j.build&&j.build>PAGE_BUILD){
