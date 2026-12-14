@@ -84,6 +84,19 @@ function setHomeBoxes_(show) {
 }
 function renderMine_(data) {
   const notice = document.getElementById("portalNotice");
+    /* Header greeting FIRST (Bismark, Dec 13 2026): Hello {first
+     * name} in bio-card gold beside the seal; MY SHIFTS on the
+     * right. Set before any setup call so a setup hiccup can
+     * never leave the old header standing. */
+    try {
+      const helloGold = document.getElementById("helloGold");
+      const helloName = document.getElementById("helloName");
+      if (helloGold && helloName && data && data.name) {
+        helloGold.textContent = String(data.name).trim().split(/\s+/)[0];
+        helloName.hidden = false;
+        helloName.style.display = "";
+      }
+    } catch (e) {}
     if (data.approved === false) {
       setHomeBoxes_(false);
       notice.textContent = "Your account is pending approval. Bismark reviews every signup and designates each account as admin or staff — once he approves you, your shifts, hours, and owed pay appear here automatically. No approval, no access.";
@@ -121,14 +134,6 @@ function renderMine_(data) {
     const now = new Date();
     const thisMonth = shifts.filter(s => shiftDate(s).getMonth() === now.getMonth() && shiftDate(s).getFullYear() === now.getFullYear());
     document.getElementById("pTitle").textContent = "My Shifts — " + (data.name || "");
-    /* Header greeting (Bismark, Dec 13 2026): Hello {first name} in
-     * bio-card gold beside the seal; MY SHIFTS sits on the right. */
-    const helloGold = document.getElementById("helloGold");
-    const helloName = document.getElementById("helloName");
-    if (helloGold && helloName && data.name) {
-      helloGold.textContent = String(data.name).trim().split(/\s+/)[0];
-      helloName.hidden = false;
-    }
     document.getElementById("pOwed").textContent = money(owedSum);
     document.getElementById("pHours").textContent = thisMonth.reduce((a, s) => a + (Number(s.hours) || 0), 0);
     document.getElementById("pHoursSub").textContent = now.toLocaleDateString("en-US", { month: "long", year: "numeric" });

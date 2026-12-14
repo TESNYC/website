@@ -6,7 +6,7 @@
 <title>My Shifts — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="../tower/tower.css">
-<link rel="stylesheet" href="portal.css?v=10">
+<link rel="stylesheet" href="portal.css?v=12">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/tes-logo.svg">
 <link rel="manifest" href="../manifest.json">
@@ -302,8 +302,26 @@
 <script src="app-login.js?v=16"></script>
 <script src="../tower/auth.js?v=226"></script>
 <script src="../tower/messaging.js?v=14"></script>
-<script src="portal.js?v=256"></script>
+<script src="portal.js?v=258"></script>
 <script src="ads.js?v=4"></script>
-<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").then(function(r){if(r&&r.update)r.update()}).catch(function(){})}</script>
+<script>
+/* Self-busting shell (Dec 13 2026): GitHub Pages sends max-age=600,
+ * so the app webview can hold a stale portal page for 10 minutes
+ * after a ship — Bismark reopened inside that window and saw the
+ * old header. This page carries its build number; on load it asks
+ * the network (no-store) what the current build is, and if this
+ * copy is behind, reloads itself once with a cache-busting URL.
+ * Future ships land on the next open, no reinstall, no waiting. */
+(function(){var PAGE_BUILD=258;try{
+  if(sessionStorage.getItem("tessaBustFor")==String(PAGE_BUILD))return;
+  fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+    if(j&&j.build&&j.build>PAGE_BUILD){
+      sessionStorage.setItem("tessaBustFor",String(PAGE_BUILD));
+      location.replace(location.pathname+"?v="+j.build);
+    }
+  }).catch(function(){});
+}catch(e){}})();
+if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js",{updateViaCache:"none"}).then(function(r){if(r&&r.update)r.update()}).catch(function(){})}
+</script>
 </body>
 </html>
