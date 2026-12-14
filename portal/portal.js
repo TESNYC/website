@@ -79,20 +79,21 @@ function setHomeBoxes_(show) {
     if (el) el.style.display = show ? (id === "portalLaunchers" ? "flex" : "") : "none";
   });
 }
-/* Full first name always (Bismark, Dec 14 2026: "I want to see the
- * full name" — no ellipsis ever). Start at the double-size target
- * and shrink the greeting font until the whole "Hello {name}" fits
- * the row; short names stay big, long names scale down. */
+/* Full first name at FULL double size, always (Bismark, Dec 14
+ * 2026: "I want to see the full name" + "No shrinking"). Short
+ * names: one line, "Hello {name}". Long names stack:
+ *   Hello
+ *   {name}
+ * Decided by measured fit at full size; no ellipsis, no shrink. */
 function fitHelloName_() {
   const el = document.getElementById("helloName");
   if (!el || el.hidden) return;
-  const maxPx = Math.min(48, window.innerWidth * 0.104);
-  let size = maxPx;
-  el.style.fontSize = size + "px";
-  while (el.scrollWidth > el.clientWidth && size > 14) {
-    size -= 1;
-    el.style.fontSize = size + "px";
-  }
+  el.style.fontSize = "";
+  el.classList.remove("stacked");
+  el.style.whiteSpace = "nowrap";
+  const fits = el.scrollWidth <= el.clientWidth;
+  el.style.whiteSpace = "";
+  if (!fits) el.classList.add("stacked");
 }
 window.addEventListener("resize", fitHelloName_);
 function renderMine_(data) {

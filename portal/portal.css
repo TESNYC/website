@@ -210,7 +210,8 @@ body.portal-modal-open{overflow:hidden}
 header h1{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;min-width:0}
 header h1 .logo-img{flex:none;margin-right:0;width:144px;height:144px;max-width:40vw;max-height:40vw}
 .head-row{display:flex;align-items:baseline;gap:12px;width:100%;min-width:0}
-.hello-name{color:#f5ecd7;font-size:clamp(2.1rem,10.4vw,3rem);line-height:1.1;letter-spacing:.02em;white-space:nowrap;min-width:0;flex:1 1 auto}
+.hello-name{color:#f5ecd7;font-size:clamp(2.1rem,10.4vw,3rem);line-height:1.1;letter-spacing:.02em;min-width:0;flex:1 1 auto}
+.hello-name.stacked .hello-gold{display:block}
 .hello-gold{font-weight:800;background:linear-gradient(180deg,#fff8d6 0%,#ffe98a 22%,#f5c542 42%,#8a5a12 58%,#fff3c4 72%,#e6b93d 86%,#6e450a 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
 .head-shifts{margin-left:auto;flex:none;color:var(--gold);font-size:.95rem;letter-spacing:.14em;white-space:nowrap}
 /* Login screen keeps the big centered seal + MY SHIFTS; no greeting
