@@ -1,25 +1,12 @@
 /* Tessa ads (Bismark's decisions, Dec 2 + Dec 6 2026): a small banner at
  * the bottom — revenue offsets the Twilio bill.
  *
- * APP (iOS/Android): the native AdMob banner, booted on the portal
- * AND Tower pages (Dec 14 2026, Bismark: "I want an ad on the
- * Command Tower"). The banner is a native overlay and persists
- * across in-app navigation, but booting only on the portal meant a
- * no-fill there killed the retry timer on navigation and the Tower
- * never re-asked — so every app page that loads this file boots it.
- * Real units, isTesting=false by default.
- *
- * TEST ADS (Dec 14 2026, Bismark: "I need to see it even though it
- * is a test"): while the iOS app is not store-linked, AdMob limited
- * serving means real requests mostly no-fill, so his phones showed
- * no banner at all. The Tower header carries a boss-only "Test ads"
- * toggle (app only) that sets a per-device flag; with it on, this
- * device requests Google TEST ads (isTesting=true swaps in Google's
- * demo banner unit, which always fills) so he sees real banner
- * rendering/placement. Staff devices never get the flag, and
- * production serving is untouched — the flag lives only in the
- * webview storage of the phone he toggled it on. Test ads do not
- * need ATT consent or a registered device ID.
+ * APP (iOS/Android): the native AdMob banner, booted from the portal
+ * page only (the banner is a native overlay; it persists across in-app
+ * navigation, so Tower pages inside the app are covered without
+ * booting it again). Real units, isTesting=false; real ads are for
+ * real users — Bismark's own test devices are registered as test
+ * devices in the AdMob console.
  *
  * DESKTOP WEB (Dec 6 2026): the same slot is an AdSense unit (AdMob
  * does not run in browsers). The strip only appears once Google
@@ -42,141 +29,81 @@
   var Cap = window.Capacitor;
   var isNative = !!(Cap && typeof Cap.isNativePlatform === "function" && Cap.isNativePlatform());
   var platform = isNative && Cap.getPlatform ? (Cap.getPlatform() || "") : "";
-  var hidden = false;
+  var hidden = false; /* document rule */
+  var typingHidden = false; /* keyboard open (Bismark Dec 14 2026) */
+  var appliedHidden = false;
   var webBox = null;
 
   function nativeCall(method, opts) { return Cap.nativePromise("AdMob", method, opts || {}); }
-  var TEST_KEY = "tessaAdTest";
-  function testMode() {
-    try { return localStorage.getItem(TEST_KEY) === "1"; } catch (e) { return false; }
-  }
-  function makeBannerOpts() {
-    return { adId: UNITS[platform], adSize: "BANNER", position: "BOTTOM_CENTER", margin: 0, isTesting: testMode() };
-  }
   var bannerOpts = null;
-  var bannerLoaded = false;
-  var bannerAttempts = 0;
-  var bannerRetryTimer = null;
-  var BANNER_MAX_ATTEMPTS = 20;
-  var BANNER_RETRY_MS = 45000;
 
   function padBody(px) { document.body.style.paddingBottom = px ? (px + "px") : ""; }
 
-  window.TessaAds = {
-    hide: function () {
-      if (hidden) return;
-      hidden = true;
-      if (isNative && bannerOpts) {
-        try { nativeCall("hideBanner").catch(function () {}); } catch (e) {}
-        padBody(0);
-      } else if (webBox) {
-        webBox.style.display = "none";
-        padBody(0);
-      }
-    },
-    show: function () {
-      if (!hidden) return;
-      hidden = false;
-      if (isNative && bannerOpts) {
-        try { nativeCall("showBanner", bannerOpts).catch(function () {}); } catch (e) {}
-        if (bannerLoaded) padBody(56);
-        else scheduleBannerRetry();
-      } else if (webBox) {
-        webBox.style.display = "";
-        padBody(60);
-      }
-    },
-    isHidden: function () { return hidden; },
-    testMode: testMode,
-    /* Boss-only per-device switch (Tower header toggle). Persists in
-     * this device's webview storage; re-requests the banner in the
-     * new mode immediately so the change is visible on the spot. */
-    setTestMode: function (on) {
-      try { localStorage.setItem(TEST_KEY, on ? "1" : "0"); } catch (e) {}
-      if (!isNative || !UNITS[platform] || typeof Cap.nativePromise !== "function") return Promise.resolve(testMode());
-      bannerOpts = makeBannerOpts();
-      bannerLoaded = false;
-      bannerAttempts = 0;
-      if (bannerRetryTimer) { clearTimeout(bannerRetryTimer); bannerRetryTimer = null; }
-      watchBannerEvents();
-      return Promise.resolve()
-        .then(function () { return nativeCall("removeBanner").catch(function () {}); })
-        .then(function () {
-          if (platform === "ios") return nativeCall("requestTrackingAuthorization").catch(function () {});
-        })
-        .then(function () { return nativeCall("initialize", { initializeForTesting: false }); })
-        .then(function () { bannerAttempts++; return nativeCall("showBanner", bannerOpts); })
-        .then(function () { scheduleBannerRetry(); return testMode(); })
-        .catch(function () { scheduleBannerRetry(); return testMode(); });
+  function applyVisibility() {
+    var want = hidden || typingHidden;
+    if (want === appliedHidden) return;
+    appliedHidden = want;
+    if (want) {
+      if (isNative && bannerOpts) { try { nativeCall("hideBanner").catch(function () {}); } catch (e) {} }
+      else if (webBox) webBox.style.display = "none";
+      padBody(0);
+    } else {
+      if (isNative && bannerOpts) { try { nativeCall("showBanner", bannerOpts).catch(function () {}); } catch (e) {} padBody(56); }
+      else if (webBox) { webBox.style.display = ""; padBody(60); }
     }
+  }
+  window.TessaAds = {
+    hide: function () { hidden = true; applyVisibility(); },
+    show: function () { hidden = false; applyVisibility(); },
+    isHidden: function () { return hidden || typingHidden; }
   };
+  /* Hide banner while typing: focus in any editable field, or the
+   * visual viewport shrinking for the on-screen keyboard. Returns
+   * on blur / keyboard close. Portal + Tower, app + web slot. */
+  function isEditable(el) {
+    if (!el) return false;
+    var t = (el.tagName || "").toLowerCase();
+    return t === "input" || t === "textarea" || t === "select" || el.isContentEditable === true;
+  }
+  var blurTimer = null;
+  document.addEventListener("focusin", function (e) {
+    if (!isEditable(e.target)) return;
+    if (blurTimer) { clearTimeout(blurTimer); blurTimer = null; }
+    typingHidden = true; applyVisibility();
+  }, true);
+  document.addEventListener("focusout", function () {
+    if (blurTimer) clearTimeout(blurTimer);
+    blurTimer = setTimeout(function () {
+      if (!isEditable(document.activeElement)) { typingHidden = false; applyVisibility(); }
+    }, 250);
+  }, true);
+  if (window.visualViewport) {
+    var baseH = window.visualViewport.height;
+    window.visualViewport.addEventListener("resize", function () {
+      var h = window.visualViewport.height;
+      if (h > baseH) baseH = h;
+      if (baseH - h > 150) { typingHidden = true; applyVisibility(); }
+      else if (!isEditable(document.activeElement)) { typingHidden = false; applyVisibility(); }
+    });
+  }
 
   /* ---------- Native (AdMob) ---------- */
-  /* A no-fill answer removes the native banner and nothing re-asks, so
-   * one failed request used to mean no banner for the whole session
-   * (seen on iOS, Dec 11 2026: limited ad serving while the iOS app is
-   * not yet linked to its App Store listing makes first-request
-   * no-fill likely). Retry on a timer until an ad actually loads. */
-  function scheduleBannerRetry() {
-    if (bannerLoaded || bannerRetryTimer || !bannerOpts) return;
-    if (bannerAttempts >= BANNER_MAX_ATTEMPTS) return;
-    bannerRetryTimer = setTimeout(function () {
-      bannerRetryTimer = null;
-      if (bannerLoaded || hidden || !bannerOpts) return;
-      bannerAttempts++;
-      try {
-        nativeCall("showBanner", bannerOpts).catch(function () { scheduleBannerRetry(); });
-      } catch (e) { scheduleBannerRetry(); }
-      /* If the plugin never reports load/fail, keep the retry chain
-       * alive anyway; a Loaded event stops it. */
-      scheduleBannerRetry();
-    }, BANNER_RETRY_MS);
-  }
-
-  var watchingEvents = false;
-  function watchBannerEvents() {
-    if (watchingEvents) return;
-    var plugin = Cap.Plugins && Cap.Plugins.AdMob;
-    if (!plugin || typeof plugin.addListener !== "function") return;
-    watchingEvents = true;
-    try {
-      plugin.addListener("bannerAdLoaded", function () {
-        bannerLoaded = true;
-        if (bannerRetryTimer) { clearTimeout(bannerRetryTimer); bannerRetryTimer = null; }
-        if (!hidden) padBody(56);
-      });
-      plugin.addListener("bannerAdFailedToLoad", function (info) {
-        bannerLoaded = false;
-        if (window.console && console.warn) {
-          console.warn("TessaAds: banner failed to load", info && info.code, info && info.message);
-        }
-        if (!hidden) { padBody(0); scheduleBannerRetry(); }
-      });
-    } catch (e) {}
-  }
-
   function bootNative() {
-    /* Boot on portal and Tower pages alike (see header): re-asking
-     * showBanner on the Tower keeps the banner + retry chain alive
-     * there; the plugin replaces the existing banner view. */
-    if (location.pathname.indexOf("/portal/") < 0 && location.pathname.indexOf("/tower/") < 0) return;
+    /* Boot once, from the portal entry page; the native overlay then
+     * rides along to the Tower inside the app. */
+    if (location.pathname.indexOf("/portal/") < 0) return;
     if (typeof Cap.nativePromise !== "function") return;
     var adId = UNITS[platform];
     if (!adId) return;
-    bannerOpts = makeBannerOpts();
-    watchBannerEvents();
+    bannerOpts = { adId: adId, adSize: "BANNER", position: "BOTTOM_CENTER", margin: 0, isTesting: false };
     Promise.resolve()
       .then(function () {
         if (platform === "ios") return nativeCall("requestTrackingAuthorization").catch(function () {});
       })
       .then(function () { return nativeCall("initialize", { initializeForTesting: false }); })
-      .then(function () { bannerAttempts++; return nativeCall("showBanner", bannerOpts); })
-      .then(function () { scheduleBannerRetry(); })
-      .catch(function () {
-        /* Initialize/show failed outright — keep retrying the banner;
-         * the portal works exactly as before in the meantime. */
-        scheduleBannerRetry();
-      });
+      .then(function () { return nativeCall("showBanner", bannerOpts); })
+      .then(function () { if (hidden || typingHidden) { appliedHidden = false; applyVisibility(); } else padBody(56); })
+      .catch(function () { bannerOpts = null; /* No banner — the portal works exactly as before. */ });
   }
 
   /* ---------- Web (AdSense) ---------- */
@@ -212,7 +139,7 @@
       var filled = ins.getAttribute("data-ad-status") === "filled" || !!ins.querySelector("iframe");
       if (filled) {
         clearInterval(timer);
-        if (!hidden) { webBox.style.display = ""; padBody(60); }
+        if (!hidden && !typingHidden) { webBox.style.display = ""; padBody(60); }
       } else if (tries >= 10) {
         clearInterval(timer);
         if (webBox && webBox.parentNode) webBox.parentNode.removeChild(webBox);
