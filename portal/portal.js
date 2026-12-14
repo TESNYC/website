@@ -734,6 +734,33 @@ async function writeVerifiedDocAt_(fs, f, t, code) {
    * and the plugin's Uri.parse().getPath() decodes it back. */
   return String(written.uri || "").replace(/ /g, "%20");
 }
+/* Dec 14 2026 (Bismark, Samsung): the Android share sheet has no
+ * plain "save to phone" — Quick Share/Print/WhatsApp/Messages/Gmail
+ * only. His words: "Why can't I just download the file and be able
+ * to view it on the Samsung phone." So Android Download now saves
+ * the verified file straight into the public Downloads folder (then
+ * Documents) and says where it went; the share sheet is only the
+ * fallback if the direct save is refused. iOS keeps the share sheet
+ * (Save to Files) — verified working there. */
+async function nativeSaveDocAndroid_(fs, f) {
+  const tries = [
+    { directory: "EXTERNAL_STORAGE", path: "Download/" + f.name, label: "Downloads" },
+    { directory: "DOCUMENTS", path: f.name, label: "Documents" }
+  ];
+  let lastErr = null;
+  for (let i = 0; i < tries.length; i++) {
+    const t = tries[i];
+    try {
+      await writeVerifiedDocAt_(fs, f, t, (step) => step + "V" + (i + 1));
+      return { shared: false, savedTo: t.label, name: f.name };
+    } catch (e) {
+      lastErr = e;
+      console.error("[doc-download] direct save " + t.label + " '" + t.path +
+        "' failed [" + (e.dlCode || "?") + "]: " + String(e && e.message || e));
+    }
+  }
+  throw lastErr || new Error("direct save failed");
+}
 async function nativeShareDocFile_(fs, share, f, platform) {
   const tries = docDownloadTries_(f, platform);
   let lastErr = null;
@@ -793,12 +820,24 @@ async function downloadDocFile_() {
     const fs = native && C.Plugins && C.Plugins.Filesystem;
     const share = native && C.Plugins && C.Plugins.Share;
     let lastErr = null;
-    if (fs && share) {
+    const platform = (native && typeof C.getPlatform === "function") ? C.getPlatform() : "";
+    if (fs && (share || platform === "android")) {
       try {
-        const platform = (typeof C.getPlatform === "function") ? C.getPlatform() : "";
-        const res = await nativeShareDocFile_(fs, share, f, platform);
+        let res = null;
+        if (platform === "android") {
+          /* Direct save first — no share sheet. Only if the phone
+           * refuses the save do we fall back to sharing. */
+          try { res = await nativeSaveDocAndroid_(fs, f); }
+          catch (e) {
+            lastErr = e;
+            console.error("[doc-download] Android direct save failed [" +
+              (e.dlCode || "?") + "] — falling back to share sheet");
+            if (!share) throw e;
+          }
+        }
+        if (!res) res = await nativeShareDocFile_(fs, share, f, platform);
         if (res && res.savedTo) {
-          say("Saved to your " + res.savedTo + " folder: " + res.name);
+          say("Saved to " + res.savedTo + ": " + res.name);
         }
         btn.disabled = false; btn.textContent = "\u2b07 Download"; return;
       } catch (e) {
