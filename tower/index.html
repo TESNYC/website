@@ -13,7 +13,7 @@
  * once with a cache-busting URL. Future Tower ships land on the
  * next app open — no reinstall, no waiting, no cache clearing.
  * On every Tower ship: bump PAGE_BUILD here AND tower/build.json. */
-(function(){var PAGE_BUILD=313;try{
+(function(){var PAGE_BUILD=314;try{
   if(sessionStorage.getItem("towerBustFor")==String(PAGE_BUILD))return;
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(j&&j.build&&j.build>PAGE_BUILD){
@@ -505,7 +505,7 @@
 <script src="auth.js?v=228"></script>
 <script src="sync.js?v=253"></script>
 <script src="messaging.js?v=16"></script>
-<script src="../portal/ads.js?v=5"></script>
+<script src="../portal/ads.js?v=6"></script>
 <script src="tower.js?v=312"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js",{updateViaCache:"none"}).then(function(r){if(r&&r.update)r.update()}).catch(function(){})}</script>

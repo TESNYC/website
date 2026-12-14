@@ -315,7 +315,7 @@
 <script src="../tower/auth.js?v=228"></script>
 <script src="../tower/messaging.js?v=16"></script>
 <script src="portal.js?v=269"></script>
-<script src="ads.js?v=5"></script>
+<script src="ads.js?v=6"></script>
 <script>
 /* Self-busting shell (Dec 13 2026): GitHub Pages sends max-age=600,
  * so the app webview can hold a stale portal page for 10 minutes
@@ -324,7 +324,7 @@
  * the network (no-store) what the current build is, and if this
  * copy is behind, reloads itself once with a cache-busting URL.
  * Future ships land on the next open, no reinstall, no waiting. */
-(function(){var PAGE_BUILD=268;try{
+(function(){var PAGE_BUILD=269;try{
   if(sessionStorage.getItem("tessaBustFor")==String(PAGE_BUILD))return;
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(j&&j.build&&j.build>PAGE_BUILD){

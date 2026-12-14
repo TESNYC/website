@@ -1,10 +1,13 @@
 /* Tessa ads (Bismark's decisions, Dec 2 + Dec 6 2026): a small banner at
  * the bottom — revenue offsets the Twilio bill.
  *
- * APP (iOS/Android): the native AdMob banner, booted from the portal
- * page only (the banner is a native overlay; it persists across in-app
- * navigation, so Tower pages inside the app are covered without
- * booting it again). Real units, isTesting=false by default.
+ * APP (iOS/Android): the native AdMob banner, booted on the portal
+ * AND Tower pages (Dec 14 2026, Bismark: "I want an ad on the
+ * Command Tower"). The banner is a native overlay and persists
+ * across in-app navigation, but booting only on the portal meant a
+ * no-fill there killed the retry timer on navigation and the Tower
+ * never re-asked — so every app page that loads this file boots it.
+ * Real units, isTesting=false by default.
  *
  * TEST ADS (Dec 14 2026, Bismark: "I need to see it even though it
  * is a test"): while the iOS app is not store-linked, AdMob limited
@@ -153,9 +156,10 @@
   }
 
   function bootNative() {
-    /* Boot once, from the portal entry page; the native overlay then
-     * rides along to the Tower inside the app. */
-    if (location.pathname.indexOf("/portal/") < 0) return;
+    /* Boot on portal and Tower pages alike (see header): re-asking
+     * showBanner on the Tower keeps the banner + retry chain alive
+     * there; the plugin replaces the existing banner view. */
+    if (location.pathname.indexOf("/portal/") < 0 && location.pathname.indexOf("/tower/") < 0) return;
     if (typeof Cap.nativePromise !== "function") return;
     var adId = UNITS[platform];
     if (!adId) return;
