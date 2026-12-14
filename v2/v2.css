@@ -46,13 +46,17 @@ header{position:sticky;top:0;z-index:50;background:rgba(10,10,10,.92);backdrop-f
 .stat .lbl{color:var(--muted);font-size:.92rem;margin-top:6px}
 /* client logo marquee — gold logos scrolling like the live site */
 .marquee{overflow:hidden;margin-top:44px;width:100vw;margin-left:calc(50% - 50vw);-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-.marquee-track{display:flex;width:max-content;animation:v2-marquee 55s linear infinite}
+.marquee-row{overflow:hidden}
+.marquee-row + .marquee-row{margin-top:2.25rem}
+.marquee-track{display:flex;width:max-content;animation:v2-marquee 40s linear infinite}
+.marquee-track.reverse{animation-name:v2-marquee-reverse}
 .marquee:hover .marquee-track{animation-play-state:paused}
 .marquee-list{display:flex;flex-wrap:nowrap;align-items:center;column-gap:4.5rem;padding-right:4.5rem}
 .marquee-item{flex:0 0 auto;display:flex;align-items:center;justify-content:center}
 .marquee-logo{height:52px;width:auto;max-width:215px;object-fit:contain}
 .marquee-logo.tall{height:70px}
 @keyframes v2-marquee{to{transform:translateX(-50%)}}
+@keyframes v2-marquee-reverse{from{transform:translateX(-50%)}to{transform:translateX(0)}}
 @media (max-width:640px){.marquee-logo{height:40px;max-width:160px}.marquee-logo.tall{height:54px}.marquee-list{column-gap:2.75rem;padding-right:2.75rem}}
 @media (prefers-reduced-motion:reduce){.marquee-track{animation:none}}
 /* cards */
