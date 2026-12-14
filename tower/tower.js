@@ -1,4 +1,4 @@
-/* Command Tower — one-page logic (build 310: self-busting shell) */
+/* Command Tower — one-page logic (build 311: Live box removed; app COMMAND TOWER banner) */
 /* No double-tap zoom (Bismark, Dec 14 2026): belt-and-braces JS
  * guard. dblclick/gesturestart preventDefault stops zoom gestures
  * WITHOUT eating taps — click events still fire normally, so the
@@ -6,6 +6,20 @@
  * preventDefault: that would swallow the second tap's click. */
 document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
 document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
+/* Live box removed everywhere (Bismark, Dec 14 2026): "In the
+ * website it's fine just take out live box" + app only gets a
+ * COMMAND TOWER banner in its place. Native check is the same
+ * Capacitor isNativePlatform() the portal/Tower already use. */
+function inNativeApp_(){
+  return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+}
+function paintAppCommandBanner_(){
+  const b = document.getElementById("appCommandBanner");
+  if (b) b.hidden = !inNativeApp_();
+}
+paintAppCommandBanner_();
+document.addEventListener("DOMContentLoaded", paintAppCommandBanner_);
+window.addEventListener("load", paintAppCommandBanner_);
 let SHIFTS = [];
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const money = n => "$" + (Number(n)||0).toLocaleString("en-US",{minimumFractionDigits:2, maximumFractionDigits:2});
@@ -63,7 +77,7 @@ async function loadData_(){
       SHIFTS = c.data; dataLoaded = true; cachePaintAt = c.at;
       render();
       const n0 = document.getElementById("authNotice");
-      if (n0) n0.textContent = "Showing your real shifts and payroll from Master Hours For Staff as of " + cacheTimeStr_(cachePaintAt) + " — refreshing…";
+      if (n0) { n0.hidden = true; n0.textContent = ""; }
       if (boot) { bootPending = false; window.TessaBoot.hide(); }
     }
   }
@@ -72,7 +86,7 @@ async function loadData_(){
   try { SHIFTS = await TowerSync.loadShifts(); dataLoaded = true; loadFailed = false;
     if (window.TessaCache && myEmail) window.TessaCache.set("towerShifts", myEmail, SHIFTS);
     const n = document.getElementById("authNotice");
-    if (n) n.textContent = "Live — showing your real shifts and payroll from Master Hours For Staff (loaded " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + "). Saving a shift writes back to the sheet.";
+    if (n) { n.hidden = true; n.textContent = ""; }
     /* Paint the cards the moment the shifts land (Dec 4, 2026). The
      * client-name list below is only form autocomplete — it used to
      * sit between the data arriving and render(), so anything slow
@@ -96,11 +110,12 @@ async function loadData_(){
        * numbers) and say plainly, with the data's age, in the notice.
        * No boot error screen — there is good data to look at. */
       const n = document.getElementById("authNotice");
-      if (n) n.textContent = "Couldn't refresh just now (" + e.message + ") — showing your shifts and payroll as of " + cacheTimeStr_(cachePaintAt) + ".";
+      if (n) { n.hidden = false; n.textContent = "Couldn't refresh just now (" + e.message + ") — showing your shifts and payroll as of " + cacheTimeStr_(cachePaintAt) + "."; }
     } else {
     SHIFTS = []; loadFailed = true;
     const n = document.getElementById("authNotice");
     if (n) {
+      n.hidden = false;
       n.textContent = "Couldn't load your shifts and payroll just now (" + e.message + ").";
       const rb = document.createElement("button");
       rb.type = "button";
@@ -249,15 +264,18 @@ window.towerOnAuth = function(user){
     if (window.TessaBoot) window.TessaBoot.hide();
     dataLoaded = false; SHIFTS = []; render();
     const n = document.getElementById("authNotice");
-    if (n) n.textContent = "Sign in with an admin account to load your shifts and payroll from Master Hours For Staff.";
+    if (n) { n.hidden = true; n.textContent = ""; }
   }
 };
 
 async function init(){
+  paintAppCommandBanner_();
   const notice = document.getElementById("authNotice");
-  if (notice) notice.textContent = SYNC.mode === "live"
-    ? "Your shifts and payroll live in Master Hours For Staff — this page reads them live, and saving a shift writes back to the sheet."
-    : "Preview build — DEMO mode with sample rows only. The live sync endpoint is being connected; do not use this page for real payroll until the badge says LIVE.";
+  if (notice) {
+    notice.hidden = SYNC.mode === "live";
+    notice.textContent = SYNC.mode === "live" ? ""
+      : "Preview build — DEMO mode with sample rows only. The live sync endpoint is being connected; do not use this page for real payroll until the badge says LIVE.";
+  }
   document.getElementById("dayPick").value = localISO_(new Date());
   document.getElementById("dayPick").addEventListener("change", render);
   document.getElementById("shiftForm").addEventListener("submit", onSave);

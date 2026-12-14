@@ -188,3 +188,8 @@ header h1.tower-head{display:flex;align-items:center;gap:14px}
 .tower-head-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .tower-greet{color:#f5ecd7;font-size:clamp(1.9rem,8vw,2.6rem);line-height:1.1;letter-spacing:.02em;font-weight:700}
 .tower-title{font-size:clamp(1.15rem,5vw,1.5rem);line-height:1.15;letter-spacing:.14em}
+
+/* App-only COMMAND TOWER banner (Bismark, Dec 14 2026): takes the
+ * removed Live box's place inside the native app; never on desktop. */
+.app-command-banner{border:1px solid var(--gold);border-radius:12px;padding:16px;margin-bottom:18px;text-align:center;font-size:clamp(1.4rem,6vw,2rem);letter-spacing:.18em}
+.app-command-banner[hidden]{display:none}
