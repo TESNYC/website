@@ -23,6 +23,12 @@
     android: "ca-app-pub-4657968613307508/2830780998",
     ios: "ca-app-pub-4657968613307508/3220381978"
   };
+  var TEST_UNITS = { /* Google official test banners — always fill */
+    android: "ca-app-pub-3940256099942544/6300978111",
+    ios: "ca-app-pub-3940256099942544/2934735716"
+  };
+  var testMode = false;
+  try { testMode = localStorage.getItem("tessaTestAds") === "1" || /[?&]testads=1/.test(location.search); } catch (e) {}
   var WEB_CLIENT = "ca-pub-4657968613307508";
   var WEB_SLOT = "1261797427"; /* AdSense unit "Tessa Web Desktop Banner" */
 
@@ -55,7 +61,12 @@
   window.TessaAds = {
     hide: function () { hidden = true; applyVisibility(); },
     show: function () { hidden = false; applyVisibility(); },
-    isHidden: function () { return hidden || typingHidden; }
+    isHidden: function () { return hidden || typingHidden; },
+    testMode: function () { return testMode; },
+    setTestMode: function (on) {
+      try { on ? localStorage.setItem("tessaTestAds", "1") : localStorage.removeItem("tessaTestAds"); } catch (e) {}
+      location.reload();
+    }
   };
   /* Hide banner while typing: focus in any editable field, or the
    * visual viewport shrinking for the on-screen keyboard. Returns
@@ -91,19 +102,27 @@
   function bootNative() {
     /* Boot once, from the portal entry page; the native overlay then
      * rides along to the Tower inside the app. */
-    if (location.pathname.indexOf("/portal/") < 0) return;
+    if (location.pathname.indexOf("/portal/") < 0 && location.pathname.indexOf("/tower/") < 0) return;
     if (typeof Cap.nativePromise !== "function") return;
-    var adId = UNITS[platform];
+    var adId = testMode ? TEST_UNITS[platform] : UNITS[platform];
     if (!adId) return;
-    bannerOpts = { adId: adId, adSize: "BANNER", position: "BOTTOM_CENTER", margin: 0, isTesting: false };
+    bannerOpts = { adId: adId, adSize: "BANNER", position: "BOTTOM_CENTER", margin: 0, isTesting: testMode };
     Promise.resolve()
       .then(function () {
-        if (platform === "ios") return nativeCall("requestTrackingAuthorization").catch(function () {});
+        if (platform === "ios") return Promise.race([
+          nativeCall("requestTrackingAuthorization").catch(function () {}),
+          new Promise(function (r) { setTimeout(r, 4000); })
+        ]);
       })
-      .then(function () { return nativeCall("initialize", { initializeForTesting: false }); })
+      .then(function () { return nativeCall("initialize", { initializeForTesting: testMode }); })
       .then(function () { return nativeCall("showBanner", bannerOpts); })
       .then(function () { if (hidden || typingHidden) { appliedHidden = false; applyVisibility(); } else padBody(56); })
-      .catch(function () { bannerOpts = null; /* No banner — the portal works exactly as before. */ });
+      .catch(function () {
+        setTimeout(function () {
+          nativeCall("showBanner", bannerOpts).then(function () { padBody(56); })
+            .catch(function () { if (!testMode) bannerOpts = null; });
+        }, 3000);
+      });
   }
 
   /* ---------- Web (AdSense) ---------- */
@@ -148,7 +167,18 @@
     }, 500);
   }
 
+  function towerToggle() {
+    if (location.pathname.indexOf("/tower/") < 0) return;
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "ghost small"; b.id = "testAdsBtn";
+    b.textContent = testMode ? "📺 Test ads ON" : "📺 Test ads";
+    b.title = "Show Google test banner on this device";
+    b.onclick = function () { window.TessaAds.setTestMode(!testMode); };
+    var host = document.getElementById("layoutCtrls") || document.querySelector("header");
+    if (host) { host.appendChild(b); if (host.id === "layoutCtrls") host.style.display = "flex"; }
+  }
   function boot() {
+    towerToggle();
     if (isNative) bootNative();
     else bootWeb();
   }
