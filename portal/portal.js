@@ -121,6 +121,14 @@ function renderMine_(data) {
     const now = new Date();
     const thisMonth = shifts.filter(s => shiftDate(s).getMonth() === now.getMonth() && shiftDate(s).getFullYear() === now.getFullYear());
     document.getElementById("pTitle").textContent = "My Shifts — " + (data.name || "");
+    /* Header greeting (Bismark, Dec 13 2026): Hello {first name} in
+     * bio-card gold beside the seal; MY SHIFTS sits on the right. */
+    const helloGold = document.getElementById("helloGold");
+    const helloName = document.getElementById("helloName");
+    if (helloGold && helloName && data.name) {
+      helloGold.textContent = String(data.name).trim().split(/\s+/)[0];
+      helloName.hidden = false;
+    }
     document.getElementById("pOwed").textContent = money(owedSum);
     document.getElementById("pHours").textContent = thisMonth.reduce((a, s) => a + (Number(s.hours) || 0), 0);
     document.getElementById("pHoursSub").textContent = now.toLocaleDateString("en-US", { month: "long", year: "numeric" });

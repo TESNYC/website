@@ -6,7 +6,7 @@
 <title>My Shifts — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="../tower/tower.css">
-<link rel="stylesheet" href="portal.css?v=9">
+<link rel="stylesheet" href="portal.css?v=10">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/tes-logo.svg">
 <link rel="manifest" href="../manifest.json">
@@ -50,7 +50,7 @@
 </head>
 <body class="locked">
 <header>
-  <h1><img class="logo-img" src="../assets/tes-logo.svg" alt="Travel Event Staffing logo">MY SHIFTS</h1>
+  <h1 id="portalHead"><img class="logo-img" src="../assets/tes-logo.svg" alt="Travel Event Staffing logo"><span class="hello-name" id="helloName" hidden>Hello <span class="hello-gold" id="helloGold"></span></span><span class="head-shifts">MY SHIFTS</span></h1>
   <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
 </header>
 <main id="pageMain">
@@ -302,7 +302,7 @@
 <script src="app-login.js?v=16"></script>
 <script src="../tower/auth.js?v=226"></script>
 <script src="../tower/messaging.js?v=14"></script>
-<script src="portal.js?v=255"></script>
+<script src="portal.js?v=256"></script>
 <script src="ads.js?v=4"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").then(function(r){if(r&&r.update)r.update()}).catch(function(){})}</script>
 </body>

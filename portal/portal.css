@@ -197,3 +197,17 @@ body.portal-modal-open{overflow:hidden}
  * (Bismark, Dec 13, 2026 — same rule as the busy pill/boot screen). */
 .doc-spinner{width:44px;height:44px;margin:28px auto;border-radius:50%;border:3px solid rgba(214,160,60,.22);border-top-color:#f7d57b;animation:doc-spin 1s linear infinite}
 @keyframes doc-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+
+/* Signed-in header greeting (Bismark, Dec 13 2026): "Hello {name}"
+ * beside the seal, name in the bio-card shiny gold gradient, and
+ * MY SHIFTS moved to the right, smaller. Same for every staffer.
+ * Long names shrink/ellipsize; MY SHIFTS never leaves the screen. */
+header h1{display:flex;align-items:center;gap:10px;width:100%;min-width:0}
+header h1 .logo-img{flex:none;margin-right:0}
+.hello-name{color:#f5ecd7;font-size:clamp(1.05rem,5.2vw,1.5rem);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hello-gold{font-weight:800;background:linear-gradient(180deg,#fff8d6 0%,#ffe98a 22%,#f5c542 42%,#8a5a12 58%,#fff3c4 72%,#e6b93d 86%,#6e450a 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+.head-shifts{margin-left:auto;flex:none;color:var(--gold);font-size:.95rem;letter-spacing:.14em;white-space:nowrap}
+/* Login screen keeps the big centered seal + MY SHIFTS; no greeting
+ * until a staffer is signed in and named. */
+body.locked .hello-name{display:none}
+body.locked .head-shifts{margin-left:0;font-size:1.6rem}
