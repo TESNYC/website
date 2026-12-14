@@ -27,8 +27,12 @@
     android: "ca-app-pub-3940256099942544/6300978111",
     ios: "ca-app-pub-3940256099942544/2934735716"
   };
-  var testMode = false;
-  try { testMode = localStorage.getItem("tessaTestAds") === "1" || /[?&]testads=1/.test(location.search); } catch (e) {}
+  /* Test ads ON by default for EVERYONE (Bismark Dec 14 2026: "This
+   * should be in for everyone. Not a button.") — portal, Tower, demo/
+   * review account alike. Real iOS fill waits for AdMob store-linking
+   * after App Store launch; flip this default to false then. */
+  var testMode = true;
+  try { if (localStorage.getItem("tessaTestAds") === "0" || /[?&]testads=0/.test(location.search)) testMode = false; } catch (e) {}
   var WEB_CLIENT = "ca-pub-4657968613307508";
   var WEB_SLOT = "1261797427"; /* AdSense unit "Tessa Web Desktop Banner" */
 
@@ -167,18 +171,7 @@
     }, 500);
   }
 
-  function towerToggle() {
-    if (location.pathname.indexOf("/tower/") < 0) return;
-    var b = document.createElement("button");
-    b.type = "button"; b.className = "ghost small"; b.id = "testAdsBtn";
-    b.textContent = testMode ? "📺 Test ads ON" : "📺 Test ads";
-    b.title = "Show Google test banner on this device";
-    b.onclick = function () { window.TessaAds.setTestMode(!testMode); };
-    var host = document.getElementById("layoutCtrls") || document.querySelector("header");
-    if (host) { host.appendChild(b); if (host.id === "layoutCtrls") host.style.display = "flex"; }
-  }
   function boot() {
-    towerToggle();
     if (isNative) bootNative();
     else bootWeb();
   }
