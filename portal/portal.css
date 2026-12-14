@@ -223,4 +223,8 @@ body.locked .head-shifts{margin-left:0;font-size:1.6rem}
  * sits in the auth row where the "Signed in:" bubble was (Bismark,
  * Dec 14 2026: take that bubble out, MY SHIFTS replaces it). */
 body:not(.locked) .head-shifts{display:none}
-.auth-shifts{color:var(--gold);font-size:.95rem;font-weight:700;letter-spacing:.14em;white-space:nowrap;align-self:center;margin-right:2px}
+/* Header order (Bismark, Dec 14 2026): Hello {name}, then MY SHIFTS
+ * on its own line, then Change password / Sign out row. flex-basis
+ * 100% puts MY SHIFTS on its own line in the auth row; the buttons
+ * wrap to the row below it. */
+.auth-shifts{color:var(--gold);font-size:.95rem;font-weight:700;letter-spacing:.14em;white-space:nowrap;align-self:center;margin-right:2px;flex:1 1 100%}
