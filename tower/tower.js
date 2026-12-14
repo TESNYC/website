@@ -138,7 +138,7 @@ function bossNotifyBtn_(user){
     btn = document.createElement("button");
     btn.id = "bossNotifyBtn";
     btn.type = "button";
-    btn.style.cssText = "background:linear-gradient(135deg,#f7d57b,#c9962e);color:#1a1206;border:none;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer";
+    btn.style.cssText = "display:none;background:linear-gradient(135deg,#f7d57b,#c9962e);color:#1a1206;border:none;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer";
     area.appendChild(btn);
   }
   /* In the TES ONSITE app there is no Web Push: register the native
@@ -150,9 +150,13 @@ function bossNotifyBtn_(user){
   const paint = async () => {
     let on = bossNativeOn_;
     if (!on) { try { on = !!(window.TessaMsg && TessaMsg.currentPush && await TessaMsg.currentPush()); } catch (e) {} }
-    btn.textContent = on ? "🔔 Notifications on" : "🔔 Turn on notifications";
-    btn.disabled = on;
-    btn.style.opacity = on ? ".75" : "1";
+    /* Bismark, Dec 14 2026: once notifications are on the button
+     * disappears — turning them off is done in phone Settings. */
+    if (on) { btn.remove(); return; }
+    btn.style.display = "";
+    btn.textContent = "🔔 Turn on notifications";
+    btn.disabled = false;
+    btn.style.opacity = "1";
   };
   const registerNative = async () => {
     if (!PN) return false;

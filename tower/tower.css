@@ -180,3 +180,11 @@ body.in-app .client-pick{z-index:7000}
 html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body,button,a,input,select,textarea,label{touch-action:manipulation}
 @media(pointer:coarse){input,select,textarea{font-size:16px!important}}
+
+/* Tower header (Bismark, Dec 14 2026): "What's up Biz" over
+ * COMMAND TOWER, both in the portal greeting gold gradient. */
+.gold-name{font-weight:800;background:linear-gradient(180deg,#fff8d6 0%,#ffe98a 22%,#f5c542 42%,#8a5a12 58%,#fff3c4 72%,#e6b93d 86%,#6e450a 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+header h1.tower-head{display:flex;align-items:center;gap:14px}
+.tower-head-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tower-greet{color:#f5ecd7;font-size:clamp(1.9rem,8vw,2.6rem);line-height:1.1;letter-spacing:.02em;font-weight:700}
+.tower-title{font-size:clamp(1.15rem,5vw,1.5rem);line-height:1.15;letter-spacing:.14em}

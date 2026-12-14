@@ -380,7 +380,7 @@
       const hasPass = hasPasswordProvider(u);
       area.innerHTML = (window.PORTAL_LOGIN
           ? '<span class="auth-shifts">MY SHIFTS</span> '
-          : '<span class="badge">Signed in: ' + u.email + '</span> ') +
+          : '') +
         '<button class="small ghost" id="authSetPass">' + (hasPass ? 'Change password' : 'Set a password') + '</button> ' +
         '<button class="small ghost" id="authOut">Sign out</button>';
       document.getElementById("authOut").onclick = () => window.TowerAuth.signOut();

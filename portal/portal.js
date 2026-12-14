@@ -1452,6 +1452,7 @@ function pushActionFor_(state) {
 }
 function renderPushContainer_(box, variant) {
   if (!box || !pushState_) return;
+  if (variant === "home") box.style.display = "";
   const state = pushState_;
   const card = inner => '<div style="border:1px solid var(--gold);border-radius:10px;padding:12px 14px;background:rgba(247,213,123,.08)">' + inner + '</div>';
   const btnHtml = (label, disabled, action) =>
@@ -1470,6 +1471,11 @@ function renderPushContainer_(box, variant) {
       btnHtml("🔔 Turn on notifications", busy, "web-enable") + '</div>' +
       sub(pushActionError_);
   } else if (state.enabled) {
+    /* Bismark, Dec 14 2026: once notifications are on the button
+     * disappears — turning them off is done in phone Settings.
+     * (The sign-in pop-up variant is unchanged; it only shows
+     * until enabled and closes itself when they turn on.) */
+    if (variant === "home") { box.innerHTML = ""; box.style.display = "none"; return; }
     box.innerHTML = btnHtml("🔔 Notifications on", true, "recheck") +
       sub(pushGuidance_(state, variant));
   } else {
