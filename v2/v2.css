@@ -138,3 +138,19 @@ footer .fine{margin-top:36px;font-size:.85rem;color:var(--dim);display:flex;just
 .quote-card .quote{color:var(--text);font-size:1.02rem}
 .quote-card .quote-name{color:var(--gold-light);font-weight:800;margin:16px 0 2px}
 .quote-card .quote-role{color:var(--dim);font-size:.9rem;margin:0}
+
+/* gallery lightbox + anchor offset (Dec 14) */
+section[id]{scroll-margin-top:84px}
+.gallery-item{cursor:zoom-in}
+.gallery-item:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.lightbox{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.94);display:flex;align-items:center;justify-content:center}
+.lightbox[hidden]{display:none}
+.lb-figure{margin:0;max-width:min(1100px,92vw);text-align:center}
+.lb-figure img{max-width:100%;max-height:82vh;object-fit:contain;border-radius:10px}
+.lb-figure figcaption{color:var(--gold-light);font-weight:700;padding:14px 8px 0}
+.lb-btn{position:absolute;background:rgba(20,20,20,.75);color:#fff;border:1px solid var(--line);border-radius:999px;width:48px;height:48px;font-size:30px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.lb-btn:hover{border-color:var(--gold);color:var(--gold-light)}
+.lb-close{top:16px;right:16px}
+.lb-prev{left:12px;top:50%;transform:translateY(-50%)}
+.lb-next{right:12px;top:50%;transform:translateY(-50%)}
+@media (max-width:640px){.lb-prev{left:6px}.lb-next{right:6px}.lb-btn{width:42px;height:42px}}

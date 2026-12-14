@@ -7,7 +7,7 @@
 <meta name="description" content="TES is an event logistics and management company: staffing, transportation, and on-site operations for corporate programs, championship events, and multi-city tours — run live through our TESSA operations platform.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="v2.css?v=7">
+<link rel="stylesheet" href="v2.css?v=8">
 </head>
 <body>
 <header>
@@ -20,7 +20,7 @@
       <a href="work.html">Our Work</a>
       <a href="capabilities.html">Capabilities</a>
       <a href="destinations.html">Destinations</a>
-      <a href="index.html#events">Events</a>
+      <a href="events.html">Events</a>
       <a href="index.html#gallery">Gallery</a>
       <a href="index.html#testimonials">Testimonials</a>
       <a href="proposal.html">Request a Proposal</a>
@@ -185,24 +185,12 @@
   </div>
 </section>
 
-<section id="events">
+<section>
   <div class="wrap">
-    <p class="kicker">Our events &amp; impact</p>
+    <p class="kicker">Events</p>
     <h2>Events we&rsquo;ve staffed and run</h2>
-    <p class="lede">From global championships to exclusive private gatherings, we bring the people, precision, and passion that turn ideas into extraordinary experiences.</p>
-    <div class="grid">
-      <div class="card event-card"><p class="event-year">2025</p><h3>Aeroméxico IPO at NYSE</h3><p>Supported floor operations and coordinated executive movement during the Opening Bell ceremony.</p></div>
-      <div class="card event-card"><p class="event-year">2025</p><h3>Smart Moves Summit</h3><p>Directed floor operations, optimized guest flow, and secured hotel accommodations for event attendees.</p></div>
-      <div class="card event-card"><p class="event-year">2025</p><h3>World Schools' Team Championship</h3><p>Managed floor and guest flow for the World Schools Team Chess Championship.</p></div>
-      <div class="card event-card"><p class="event-year">2023–2025</p><h3>UFC Championship Programs</h3><p>Elite staffing and logistical support for major UFC events, coast to coast.</p></div>
-      <div class="card event-card"><p class="event-year">2024</p><h3>Samsung Galaxy Unpacked</h3><p>Partnered with Samsung for their latest product unveiling.</p></div>
-      <div class="card event-card"><p class="event-year">2024</p><h3>FIDE World Chess Tournament — NYC</h3><p>Professional staff and detailed event oversight for the prestigious chess championship in New York.</p></div>
-      <div class="card event-card"><p class="event-year">New York</p><h3>Second Chance Rescue: Rescue Ball</h3><p>Staffed and supported a meaningful charity gala for animal rescue.</p></div>
-      <div class="card event-card"><p class="event-year">2022</p><h3>Art Basel × Chanel</h3><p>Curated staffing and guest support for Chanel's Art Basel Miami Beach showcase.</p></div>
-      <div class="card event-card"><p class="event-year">2023</p><h3>Victoria's Secret Fashion Show</h3><p>Backstage staffing and VIP support at the Victoria's Secret runway show.</p></div>
-      <div class="card event-card"><p class="event-year">2022–2024</p><h3>Samsung ILP Experience</h3><p>Staffing for Samsung's interactive ILP pop-ups across major U.S. cities.</p></div>
-      <div class="card event-card"><p class="event-year">2022</p><h3>Jaden Smith × Samsung 837</h3><p>Influencer and VIP staffing services for the Samsung 837 collaboration event.</p></div>
-    </div>
+    <p class="lede">Championships, product launches, galas, and fashion shows — see the full list of past events.</p>
+    <p style="margin-top:22px"><a class="btn btn-gold" href="events.html">See all events</a></p>
   </div>
 </section>
 
@@ -280,7 +268,7 @@
       </div>
       <div>
         <h4>Explore</h4>
-        <p><a href="work.html">Our Work</a><br><a href="capabilities.html">Capabilities</a><br><a href="destinations.html">Destinations</a><br><a href="proposal.html">Request a Proposal</a></p>
+        <p><a href="work.html">Our Work</a><br><a href="events.html">Events</a><br><a href="index.html#gallery">Gallery</a><br><a href="capabilities.html">Capabilities</a><br><a href="destinations.html">Destinations</a><br><a href="proposal.html">Request a Proposal</a></p>
       </div>
       <div>
         <h4>Contact</h4>
@@ -294,5 +282,36 @@
   </div>
 </footer>
 <script>document.querySelectorAll('.nav-links a').forEach(function(a){a.addEventListener('click',function(){var t=document.getElementById('navToggle');if(t)t.checked=false;});});</script>
+
+<div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Photo viewer">
+  <button class="lb-btn lb-close" id="lbClose" aria-label="Close">&times;</button>
+  <button class="lb-btn lb-prev" id="lbPrev" aria-label="Previous photo">&#8249;</button>
+  <figure class="lb-figure"><img id="lbImg" alt=""><figcaption id="lbCaption"></figcaption></figure>
+  <button class="lb-btn lb-next" id="lbNext" aria-label="Next photo">&#8250;</button>
+</div>
+<script>
+(function(){
+  var items=[].slice.call(document.querySelectorAll('.gallery-item'));
+  var lb=document.getElementById('lightbox'),img=document.getElementById('lbImg'),cap=document.getElementById('lbCaption'),cur=0;
+  function show(i){cur=(i+items.length)%items.length;var im=items[cur].querySelector('img'),fc=items[cur].querySelector('figcaption');
+    img.src=im.src;img.alt=im.alt;cap.textContent=fc?fc.textContent:im.alt;}
+  function open(i){show(i);lb.hidden=false;document.body.style.overflow='hidden';document.getElementById('lbClose').focus();}
+  function close(){lb.hidden=true;document.body.style.overflow='';img.removeAttribute('src');}
+  items.forEach(function(it,i){it.setAttribute('tabindex','0');it.setAttribute('role','button');
+    it.setAttribute('aria-label','Open photo: '+(it.querySelector('figcaption')||{}).textContent);
+    it.addEventListener('click',function(){open(i);});
+    it.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();open(i);}});});
+  document.getElementById('lbClose').addEventListener('click',close);
+  document.getElementById('lbPrev').addEventListener('click',function(e){e.stopPropagation();show(cur-1);});
+  document.getElementById('lbNext').addEventListener('click',function(e){e.stopPropagation();show(cur+1);});
+  lb.addEventListener('click',function(e){if(e.target===lb)close();});
+  document.addEventListener('keydown',function(e){if(lb.hidden)return;
+    if(e.key==='Escape')close();else if(e.key==='ArrowLeft')show(cur-1);else if(e.key==='ArrowRight')show(cur+1);});
+  var tx=null;
+  lb.addEventListener('touchstart',function(e){tx=e.touches[0].clientX;},{passive:true});
+  lb.addEventListener('touchend',function(e){if(tx===null)return;var dx=e.changedTouches[0].clientX-tx;
+    if(Math.abs(dx)>40)show(cur+(dx<0?1:-1));tx=null;},{passive:true});
+})();
+</script>
 </body>
 </html>
