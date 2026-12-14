@@ -106,3 +106,5 @@ verification can take days):
    routing on the admin sign-in.
 5. Only then: point staff at the app as the required channel for hours and
    expenses (per the Phase 2 decision), keeping the PWA as the fallback.
+
+Build note (Dec 14, 2026): aps-environment entitlement added for native banners; this push triggers the TestFlight build carrying it.
