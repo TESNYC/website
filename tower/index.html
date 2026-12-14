@@ -13,7 +13,7 @@
  * once with a cache-busting URL. Future Tower ships land on the
  * next app open — no reinstall, no waiting, no cache clearing.
  * On every Tower ship: bump PAGE_BUILD here AND tower/build.json. */
-(function(){var PAGE_BUILD=311;try{
+(function(){var PAGE_BUILD=312;try{
   if(sessionStorage.getItem("towerBustFor")==String(PAGE_BUILD))return;
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(j&&j.build&&j.build>PAGE_BUILD){
@@ -56,7 +56,7 @@
 
 <title>Command Tower — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="tower.css?v=197">
+<link rel="stylesheet" href="tower.css?v=198">
 <link rel="stylesheet" href="login.css?v=2">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/tes-logo.svg">
@@ -70,7 +70,7 @@
 </head>
 <body class="locked">
 <header>
-  <h1 class="tower-head"><img class="logo-img" src="../assets/tes-logo.svg" alt="Travel Event Staffing logo"><span class="tower-head-text"><span class="tower-greet">What's up <span class="gold-name">Biz</span></span><span class="tower-title gold-name">COMMAND TOWER</span></span></h1>
+  <h1 class="tower-head"><img class="logo-img" src="../assets/tes-logo.svg" alt="Travel Event Staffing logo"><span class="tower-head-text"><span class="tower-greet">What's up <span class="gold-name">Biz</span></span></span></h1>
   <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
   <div id="layoutCtrls" style="display:none;margin-top:8px;gap:6px;flex-wrap:wrap;align-items:center">
     <button class="ghost small" id="layoutEditBtn" type="button">🧲 Edit layout</button>
@@ -80,8 +80,8 @@
 </header>
 <main id="pageMain">
   <!-- Live box removed everywhere (Bismark, Dec 14 2026): desktop
-       gets nothing here (header already says COMMAND TOWER); in the
-       app only, tower.js shows the COMMAND TOWER banner in its place.
+       gets nothing here; in the app only, tower.js shows the plain
+       COMMAND TOWER banner (no gold box, Dec 14) in its place.
        authNotice stays hidden except for load errors. -->
   <div class="app-command-banner" id="appCommandBanner" hidden><span class="gold-name">COMMAND TOWER</span></div>
   <div class="notice" id="authNotice" hidden></div>
