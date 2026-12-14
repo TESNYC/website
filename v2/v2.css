@@ -62,19 +62,19 @@ header{position:sticky;top:0;z-index:50;background:rgba(10,10,10,.92);backdrop-f
 .stats .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;padding-top:34px;padding-bottom:34px}
 .stat .num{font-size:2.3rem;font-weight:800;color:var(--gold);line-height:1}
 .stat .lbl{color:var(--muted);font-size:.92rem;margin-top:6px}
-/* client logo marquee — gold logos scrolling like the live site */
+/* client logo marquee — gold logos scrolling like the live site; 4 copies/row, translate one set (-25%) so logos always fill viewport, never an empty gap (Bismark Dec 14) */
 .marquee{overflow:hidden;margin-top:44px;width:100vw;margin-left:calc(50% - 50vw);-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
 .marquee-row{overflow:hidden}
 .marquee-row + .marquee-row{margin-top:2.25rem}
-.marquee-track{display:flex;width:max-content;animation:v2-marquee 40s linear infinite}
+.marquee-track{display:flex;width:max-content;animation:v2-marquee 48s linear infinite}
 .marquee-track.reverse{animation-name:v2-marquee-reverse}
 .marquee:hover .marquee-track{animation-play-state:paused}
-.marquee-list{display:flex;flex-wrap:nowrap;align-items:center;column-gap:4.5rem;padding-right:4.5rem}
-.marquee-item{flex:0 0 auto;display:flex;align-items:center;justify-content:center}
+.marquee-list{display:flex;flex:0 0 auto;flex-wrap:nowrap;align-items:center;column-gap:4.5rem;padding-right:4.5rem}
+.marquee-item{flex:0 0 215px;display:flex;align-items:center;justify-content:center}
 .marquee-logo{height:52px;width:auto;max-width:215px;object-fit:contain}
 .marquee-logo.tall{height:70px}
-@keyframes v2-marquee{to{transform:translateX(-50%)}}
-@keyframes v2-marquee-reverse{from{transform:translateX(-50%)}to{transform:translateX(0)}}
+@keyframes v2-marquee{to{transform:translateX(-25%)}}
+@keyframes v2-marquee-reverse{from{transform:translateX(-25%)}to{transform:translateX(0)}}
 /* mobile marquee: small logos, tight gaps — 3-4 visible per row (Bismark Dec 14: one logo per screen width) */
 @media (max-width:640px){
   .marquee{margin-top:28px}
@@ -83,6 +83,7 @@ header{position:sticky;top:0;z-index:50;background:rgba(10,10,10,.92);backdrop-f
   .marquee-logo{height:34px;max-width:96px}
   .marquee-logo.tall{height:44px;max-width:76px}
   .marquee-list{column-gap:1.75rem;padding-right:1.75rem}
+  .marquee-item{flex-basis:96px}
 }
 @media (prefers-reduced-motion:reduce){.marquee-track{animation:none}}
 /* cards */
