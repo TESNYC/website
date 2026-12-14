@@ -123,10 +123,48 @@ async function loadData_(){
   if (clkLoaded) loadClocks();
 }
 /* Called by auth.js whenever sign-in state changes. */
+/* Boss notifications button (Dec 14, 2026 — Bismark: "I want
+ * everything to be alerted"): the Tower never had a way to turn
+ * on push for Bismark's own device, so alertBoss banners had
+ * nowhere to land unless he had enabled push from the portal.
+ * Same gold button + honest states as portal build 261. */
+function bossNotifyBtn_(user){
+  const area = document.getElementById("authArea");
+  if (!area) return;
+  let btn = document.getElementById("bossNotifyBtn");
+  if (!user) { if (btn) btn.remove(); return; }
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.id = "bossNotifyBtn";
+    btn.type = "button";
+    btn.style.cssText = "background:linear-gradient(135deg,#f7d57b,#c9962e);color:#1a1206;border:none;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer";
+    area.appendChild(btn);
+  }
+  const paint = async () => {
+    let on = false;
+    try { on = !!(window.TessaMsg && TessaMsg.currentPush && await TessaMsg.currentPush()); } catch (e) {}
+    btn.textContent = on ? "🔔 Notifications on" : "🔔 Turn on notifications";
+    btn.disabled = on;
+    btn.style.opacity = on ? ".75" : "1";
+  };
+  btn.onclick = async () => {
+    try {
+      if ("Notification" in window && Notification.permission === "default") await Notification.requestPermission();
+      if ("Notification" in window && Notification.permission === "denied") {
+        btn.textContent = "🔔 Blocked — allow in browser/phone Settings";
+        return;
+      }
+      await TessaMsg.enablePush(user.email);
+    } catch (e) { console.warn("boss push enable", e); }
+    paint();
+  };
+  paint();
+}
 window.towerOnAuth = function(user){
   // Staff who somehow land here are bounced to their own page — the Tower
   // is the admin's homepage only.
   if (user && (user.email || "").toLowerCase() !== "bismark@traveleventstaffing.com") { location.replace("../portal/"); return; }
+  bossNotifyBtn_(user);
   applyCleanView_();
   if (SYNC.mode === "live" && user && !dataLoaded) loadData();
   const lc = document.getElementById("layoutCtrls");
