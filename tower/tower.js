@@ -1114,7 +1114,7 @@ function venCancelDialog_(r){
   const old = document.getElementById("venCancelModal"); if (old) old.remove();
   const wrap = document.createElement("div");
   wrap.id = "venCancelModal";
-  wrap.setAttribute("style", "position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:7000;display:flex;align-items:center;justify-content:center;padding:18px");
+  wrap.setAttribute("style", "position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:7000;display:flex;align-items:center;justify-content:center;padding:18px 18px calc(90px + env(safe-area-inset-bottom,0px));box-sizing:border-box");
   const amt = money(r.amount);
   wrap.innerHTML = '<div style="background:#161616;border:1px solid #C9A227;border-radius:14px;max-width:420px;width:100%;padding:20px;color:#eee">'
     + '<div style="font-weight:700;font-size:1.05rem;margin-bottom:6px">Cancel this job?</div>'
@@ -1592,22 +1592,6 @@ function layoutResizeStart_(ev){
     }
   });
   try { const savedOrder_ = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "[]"); applyLayoutOrder_(savedOrder_.length ? savedOrder_ : DEFAULT_LAYOUT_ORDER_); } catch(e) { applyLayoutOrder_(DEFAULT_LAYOUT_ORDER_); }
-  /* Test ads toggle (Dec 14 2026): boss-only, app only. Sets the
-   * per-device flag ads.js reads; ON = Google test banner on THIS
-   * phone so Bismark sees rendering while real iOS serving is
-   * limited pre-store-link. Staff/production unaffected. */
-  const adTestBtn = document.getElementById("adTestBtn");
-  if (adTestBtn && window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && window.TessaAds) {
-    const paintAdTest_ = () => { adTestBtn.textContent = TessaAds.testMode() ? "📺 Test ads: ON" : "📺 Test ads: OFF"; };
-    adTestBtn.style.display = "";
-    paintAdTest_();
-    adTestBtn.addEventListener("click", async () => {
-      adTestBtn.disabled = true;
-      try { await TessaAds.setTestMode(!TessaAds.testMode()); } catch(e) {}
-      paintAdTest_();
-      adTestBtn.disabled = false;
-    });
-  }
   const editBtn = document.getElementById("layoutEditBtn");
   const resetBtn = document.getElementById("layoutResetBtn");
   if (editBtn) editBtn.addEventListener("click", () => {

@@ -13,7 +13,7 @@
  * once with a cache-busting URL. Future Tower ships land on the
  * next app open — no reinstall, no waiting, no cache clearing.
  * On every Tower ship: bump PAGE_BUILD here AND tower/build.json. */
-(function(){var PAGE_BUILD=314;try{
+(function(){var PAGE_BUILD=312;try{
   if(sessionStorage.getItem("towerBustFor")==String(PAGE_BUILD))return;
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(j&&j.build&&j.build>PAGE_BUILD){
@@ -70,19 +70,18 @@
 </head>
 <body class="locked">
 <header>
-  <h1 class="tower-head"><img class="logo-img" src="../assets/tes-logo.svg" alt="Travel Event Staffing logo"><span class="tower-head-text"><span class="tower-greet">What's up <span class="gold-name">Biz</span></span></span></h1>
+  <h1 class="tower-head"><img class="logo-img" src="../assets/tes-logo.svg" alt="Travel Event Staffing logo"><span class="tower-head-text"><span class="tower-greet">What's up <span class="gold-name">Biz</span></span><span class="tower-title gold-name">COMMAND TOWER</span></span></h1>
   <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
   <div id="layoutCtrls" style="display:none;margin-top:8px;gap:6px;flex-wrap:wrap;align-items:center">
     <button class="ghost small" id="layoutEditBtn" type="button">🧲 Edit layout</button>
-    <button class="ghost small" id="adTestBtn" type="button" style="display:none">📺 Test ads: OFF</button>
     <button class="ghost small" id="layoutResetBtn" type="button" style="display:none">Reset layout</button>
     <span id="layoutMsg" style="color:#b8b8b8;font-size:.85rem"></span>
   </div>
 </header>
 <main id="pageMain">
   <!-- Live box removed everywhere (Bismark, Dec 14 2026): desktop
-       gets nothing here; in the app only, tower.js shows the plain
-       COMMAND TOWER banner (no gold box, Dec 14) in its place.
+       gets nothing here (header already says COMMAND TOWER); in the
+       app only, tower.js shows the COMMAND TOWER banner in its place.
        authNotice stays hidden except for load errors. -->
   <div class="app-command-banner" id="appCommandBanner" hidden><span class="gold-name">COMMAND TOWER</span></div>
   <div class="notice" id="authNotice" hidden></div>
@@ -429,7 +428,7 @@
   <iframe id="owedFrame" title="Money Tracker" style="width:100%;height:76vh;border:0;border-radius:8px;background:#0b0b0b"></iframe>
 </section>
 </div>
-<div id="ciModal" style="display:none;position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.72);align-items:center;justify-content:center;padding:18px">
+<div id="ciModal" style="display:none;position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.72);align-items:center;justify-content:center;padding:18px 18px calc(90px + env(safe-area-inset-bottom,0px));box-sizing:border-box">
   <div style="background:var(--card);border:1px solid var(--gold-deep);border-radius:14px;max-width:420px;width:100%;padding:18px">
     <h3 id="ciPopTitle" style="margin:0 0 4px">⏱ Clock in</h3>
     <p id="ciPopSub" style="color:#b8b8b8;margin:0 0 12px"></p>
@@ -443,7 +442,7 @@
     </div>
   </div>
 </div>
-<div id="coModal" style="display:none;position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.72);align-items:center;justify-content:center;padding:18px">
+<div id="coModal" style="display:none;position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.72);align-items:center;justify-content:center;padding:18px 18px calc(90px + env(safe-area-inset-bottom,0px));box-sizing:border-box">
   <div style="background:var(--card);border:1px solid var(--gold-deep);border-radius:14px;max-width:420px;width:100%;padding:18px">
     <h3 id="coPopTitle" style="margin:0 0 4px">⏱ Clock out</h3>
     <p id="coPopSub" style="color:#b8b8b8;margin:0 0 12px"></p>
@@ -457,7 +456,7 @@
     </div>
   </div>
 </div>
-<div id="venModal" style="display:none;position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.72);align-items:flex-start;justify-content:center;padding:18px;overflow-y:auto">
+<div id="venModal" style="display:none;position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.72);align-items:flex-start;justify-content:center;padding:18px 18px calc(90px + env(safe-area-inset-bottom,0px));overflow-y:auto;box-sizing:border-box">
   <div style="background:var(--card);border:1px solid var(--gold-deep);border-radius:14px;max-width:480px;width:100%;padding:18px;margin:auto">
     <h3 style="margin:0 0 12px">💸 Vendor Pay</h3>
     <div id="venModalBody"></div>
@@ -466,7 +465,7 @@
     </div>
   </div>
 </div>
-<div id="offModal" style="display:none;position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.72);align-items:flex-start;justify-content:center;padding:18px;overflow-y:auto">
+<div id="offModal" style="display:none;position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.72);align-items:flex-start;justify-content:center;padding:18px 18px calc(90px + env(safe-area-inset-bottom,0px));overflow-y:auto;box-sizing:border-box">
   <div style="background:var(--card);border:1px solid var(--gold-deep);border-radius:14px;max-width:560px;width:100%;padding:18px;margin:auto">
     <h3 style="margin:0 0 12px">📣 Job Offer</h3>
     <div id="offModalBody"></div>
@@ -475,7 +474,7 @@
     </div>
   </div>
 </div>
-<div id="shiftModal" style="display:none;position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.72);align-items:flex-start;justify-content:center;padding:10px;overflow-y:auto">
+<div id="shiftModal" style="display:none;position:fixed;inset:0;z-index:6000;background:rgba(0,0,0,.72);align-items:flex-start;justify-content:center;padding:10px 10px calc(90px + env(safe-area-inset-bottom,0px));overflow-y:auto;box-sizing:border-box">
   <div style="background:var(--card);border:1px solid var(--gold-deep);border-radius:14px;max-width:480px;width:100%;padding:12px;margin:auto">
     <h3 style="margin:0 0 10px">➕ Create / Edit Shift</h3>
     <div id="shiftModalBody"></div>
@@ -484,7 +483,7 @@
     </div>
   </div>
 </div>
-<div id="bioModal" style="display:none;position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.72);overflow-y:auto;padding:24px 14px">
+<div id="bioModal" style="display:none;position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.72);overflow-y:auto;padding:24px 14px calc(90px + env(safe-area-inset-bottom,0px));box-sizing:border-box">
   <div style="max-width:640px;margin:0 auto;background:var(--card);border:1px solid var(--gold-deep);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.6)">
     <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)"><span id="bioModalTitle" style="font-weight:700;color:var(--gold-light)"></span><button id="bioModalClose" type="button" aria-label="Close" style="background:none;border:none;color:inherit;font-size:1.1rem;cursor:pointer">✕</button></div>
     <div id="bioModalBody" style="padding:16px"></div>
@@ -505,8 +504,8 @@
 <script src="auth.js?v=228"></script>
 <script src="sync.js?v=253"></script>
 <script src="messaging.js?v=16"></script>
-<script src="../portal/ads.js?v=6"></script>
 <script src="tower.js?v=312"></script>
+<script src="../portal/ads.js?v=3"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js",{updateViaCache:"none"}).then(function(r){if(r&&r.update)r.update()}).catch(function(){})}</script>
 </body>

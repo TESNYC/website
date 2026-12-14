@@ -77,7 +77,7 @@ body.layout-edit .panel,body.layout-edit .stats,body.layout-edit .panel-row{outl
 /* v0.63.0 — compact panel cards + pop-up window (DESKTOP ONLY, Bismark Dec 2).
  * Panels sit as short cards; clicking one opens it full-size in a pop-up
  * where the work happens. Mobile / app keep the classic full panels. */
-#panelModal{position:fixed;inset:0;background:rgba(0,0,0,.74);z-index:3000;display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow-y:auto}
+#panelModal{position:fixed;inset:0;background:rgba(0,0,0,.74);z-index:3000;display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px calc(90px + env(safe-area-inset-bottom,0px));overflow-y:auto;box-sizing:border-box}/* 90px ad safe zone, Dec 14 */
 #panelModalBox{background:#101010;border:1px solid var(--gold-deep);border-radius:16px;max-width:940px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.6)}
 #panelModalHead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(247,213,123,.25);position:sticky;top:0;background:#101010;border-radius:16px 16px 0 0;z-index:2}
 #panelModalTitle{color:var(--gold-light);font-weight:700;font-size:1.02rem}
@@ -181,16 +181,15 @@ html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:10
 body,button,a,input,select,textarea,label{touch-action:manipulation}
 @media(pointer:coarse){input,select,textarea{font-size:16px!important}}
 
-/* Tower header (Bismark, Dec 14 2026): "What's up Biz" in the
- * portal greeting gold gradient; COMMAND TOWER subtitle removed
- * Dec 14 ("take out command tower under my name"). */
+/* Tower header (Bismark, Dec 14 2026): "What's up Biz" over
+ * COMMAND TOWER, both in the portal greeting gold gradient. */
 .gold-name{font-weight:800;background:linear-gradient(180deg,#fff8d6 0%,#ffe98a 22%,#f5c542 42%,#8a5a12 58%,#fff3c4 72%,#e6b93d 86%,#6e450a 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
 header h1.tower-head{display:flex;align-items:center;gap:14px}
 .tower-head-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .tower-greet{color:#f5ecd7;font-size:clamp(1.9rem,8vw,2.6rem);line-height:1.1;letter-spacing:.02em;font-weight:700}
+.tower-title{font-size:clamp(1.15rem,5vw,1.5rem);line-height:1.15;letter-spacing:.14em}
+
 /* App-only COMMAND TOWER banner (Bismark, Dec 14 2026): takes the
- * removed Live box's place inside the native app; never on desktop.
- * Gold box removed Dec 14 ("take out gold box around command
- * tower") — big gold text plain on the background. */
-.app-command-banner{padding:16px;margin-bottom:18px;text-align:center;font-size:clamp(1.4rem,6vw,2rem);letter-spacing:.18em}
+ * removed Live box's place inside the native app; never on desktop. */
+.app-command-banner{border:1px solid var(--gold);border-radius:12px;padding:16px;margin-bottom:18px;text-align:center;font-size:clamp(1.4rem,6vw,2rem);letter-spacing:.18em}
 .app-command-banner[hidden]{display:none}

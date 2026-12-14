@@ -160,10 +160,11 @@ input[type="time"],input[type="date"]{color-scheme:dark;font-size:1rem;letter-sp
 #notificationsPanel h2{padding-right:44px}
 .push-prompt-later{display:block;width:100%;margin-top:10px;padding:12px 10px;border-radius:12px;background:none;color:var(--gold);border:1px solid var(--line);font-size:1rem}
 .push-prompt-later:disabled{opacity:.55}
-.portal-modal{position:fixed;inset:0;z-index:6500;background:rgba(0,0,0,.72);display:flex;align-items:flex-end;justify-content:center;padding:0}
-@media(min-width:641px){.portal-modal{align-items:center;padding:24px}}
-.portal-modal-sheet{position:relative;background:#0b0b0b;border:1px solid var(--line);border-radius:18px 18px 0 0;width:100%;max-width:620px;max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
-@media(min-width:641px){.portal-modal-sheet{border-radius:18px;max-height:88dvh}}
+/* Pop-ups lifted clear of the bottom ad banner (Bismark Dec 14 2026): 90px safe zone */
+.portal-modal{position:fixed;inset:0;z-index:6500;background:rgba(0,0,0,.72);display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(90px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
+@media(min-width:641px){.portal-modal{align-items:center;padding:24px 24px calc(90px + env(safe-area-inset-bottom,0px))}}
+.portal-modal-sheet{position:relative;background:#0b0b0b;border:1px solid var(--line);border-radius:18px;width:100%;max-width:620px;max-height:calc(100dvh - 114px);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+@media(min-width:641px){.portal-modal-sheet{border-radius:18px;max-height:calc(100dvh - 138px)}}
 .portal-modal-sheet .panel{margin-bottom:14px}
 .portal-modal-sheet .panel:last-child{margin-bottom:0}
 .portal-modal-close{position:absolute;top:10px;right:10px;z-index:2;width:38px;height:38px;padding:0;border-radius:50%;background:rgba(0,0,0,.55);color:var(--gold-light);border:1px solid var(--line);font-size:1rem;line-height:1}
