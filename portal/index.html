@@ -6,7 +6,7 @@
 <title>My Shifts — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="../tower/tower.css">
-<link rel="stylesheet" href="portal.css?v=13">
+<link rel="stylesheet" href="portal.css?v=14">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/tes-logo.svg">
 <link rel="manifest" href="../manifest.json">
@@ -50,7 +50,7 @@
 </head>
 <body class="locked">
 <header>
-  <h1 id="portalHead"><img class="logo-img" src="../assets/tes-logo.svg" alt="Travel Event Staffing logo"><span class="hello-name" id="helloName" hidden>Hello <span class="hello-gold" id="helloGold"></span></span><span class="head-shifts">MY SHIFTS</span></h1>
+  <h1 id="portalHead"><img class="logo-img" src="../assets/tes-logo.svg" alt="Travel Event Staffing logo"><span class="head-row"><span class="hello-name" id="helloName" hidden>Hello <span class="hello-gold" id="helloGold"></span></span><span class="head-shifts">MY SHIFTS</span></span></h1>
   <div id="authArea" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
 </header>
 <main id="pageMain">
@@ -67,7 +67,7 @@
     <button type="button" class="portal-launch pickups-top-btn" data-open-modal="tripsModal">🚗 My Pickups <span id="tripBadge" style="color:var(--gold-light)"></span></button>
   </div>
 
-  <div class="notice" id="portalNotice">Loading your shifts…</div>
+  <div class="notice" id="portalNotice" style="display:none"></div>
 
   <div class="panel" id="resetPanel" style="display:none">
     <h2>🔑 Set Your Password</h2>
@@ -82,6 +82,7 @@
 
   <div class="stats">
     <div class="stat"><div class="label">Owed to Me</div><div class="value" id="pOwed">—</div><div class="sub">unpaid shifts (yellow rows)</div></div>
+    <div class="stat"><div class="label">Earnings — Year to Date</div><div class="value" id="pYtd">—</div><div class="sub" id="pYtdSub">—</div></div>
     <div class="stat"><div class="label">Hours — This Month</div><div class="value" id="pHours">—</div><div class="sub" id="pHoursSub">—</div></div>
     <div class="stat"><div class="label">My Shifts</div><div class="value" id="pCount">—</div><div class="sub">this year</div></div>
   </div>
@@ -302,7 +303,7 @@
 <script src="app-login.js?v=16"></script>
 <script src="../tower/auth.js?v=226"></script>
 <script src="../tower/messaging.js?v=14"></script>
-<script src="portal.js?v=259"></script>
+<script src="portal.js?v=260"></script>
 <script src="ads.js?v=4"></script>
 <script>
 /* Self-busting shell (Dec 13 2026): GitHub Pages sends max-age=600,
@@ -312,7 +313,7 @@
  * the network (no-store) what the current build is, and if this
  * copy is behind, reloads itself once with a cache-busting URL.
  * Future ships land on the next open, no reinstall, no waiting. */
-(function(){var PAGE_BUILD=259;try{
+(function(){var PAGE_BUILD=260;try{
   if(sessionStorage.getItem("tessaBustFor")==String(PAGE_BUILD))return;
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(j&&j.build&&j.build>PAGE_BUILD){

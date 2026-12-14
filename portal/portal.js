@@ -56,10 +56,8 @@ async function loadMine_() {
       loaded = true;
       loadedFor = myEmail;
       renderMine_(c.data);
-      notice.textContent = "Showing your shifts as of " + cacheTimeStrP_(c.at) + " — refreshing…";
     }
   }
-  if (!mineCachePaintAt_) notice.textContent = "Loading your shifts from Master Hours…";
   try {
     const data = await TowerSync.loadMyShifts();
     loaded = true;
@@ -67,8 +65,7 @@ async function loadMine_() {
     if (window.TessaCache && myEmail && cacheableMine_(data)) window.TessaCache.set("myShifts", myEmail, data);
     renderMine_(data);
   } catch (e) {
-    if (mineCachePaintAt_) notice.textContent = "Couldn't refresh just now — showing your shifts as of " + cacheTimeStrP_(mineCachePaintAt_) + ".";
-    else notice.textContent = "Could not load your shifts: " + e.message;
+    if (!mineCachePaintAt_) { notice.textContent = "Could not load your shifts: " + e.message; notice.style.display = ""; }
   }
 }
 
@@ -99,19 +96,19 @@ function renderMine_(data) {
     } catch (e) {}
     if (data.approved === false) {
       setHomeBoxes_(false);
-      notice.textContent = "Your account is pending approval. Bismark reviews every signup and designates each account as admin or staff — once he approves you, your shifts, hours, and owed pay appear here automatically. No approval, no access.";
+      notice.style.display = ""; notice.textContent = "Your account is pending approval. Bismark reviews every signup and designates each account as admin or staff — once he approves you, your shifts, hours, and owed pay appear here automatically. No approval, no access.";
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Pending approval — check back after Bismark approves your account.</td></tr>";
       return;
     }
     if (data.admin) {
       setHomeBoxes_(false);
-      notice.textContent = "This is an admin account. The staff page only shows personal shifts, and admin tools are not linked from this website.";
+      notice.style.display = ""; notice.textContent = "This is an admin account. The staff page only shows personal shifts, and admin tools are not linked from this website.";
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Nothing to show here for an admin account.</td></tr>";
       return;
     }
     if (!data.linked) {
       setHomeBoxes_(false);
-      notice.textContent = "Your login isn't linked to a staff name yet. Once Bismark adds your email in Master Hours (Staff Logins tab), your shifts, hours, and owed pay appear here automatically.";
+      notice.style.display = ""; notice.textContent = "Your login isn't linked to a staff name yet. Once Bismark adds your email in Master Hours (Staff Logins tab), your shifts, hours, and owed pay appear here automatically.";
       document.getElementById("pBody").innerHTML = "<tr><td colspan='10'>Not linked yet — see the note above.</td></tr>";
       return;
     }
@@ -135,6 +132,13 @@ function renderMine_(data) {
     const thisMonth = shifts.filter(s => shiftDate(s).getMonth() === now.getMonth() && shiftDate(s).getFullYear() === now.getFullYear());
     document.getElementById("pTitle").textContent = "My Shifts — " + (data.name || "");
     document.getElementById("pOwed").textContent = money(owedSum);
+    /* Earnings — Year to Date (Bismark, Dec 14 2026): shift pay
+     * (shiftTotal, expenses excluded) for shifts worked this year
+     * up to today, paid + owed; future scheduled shifts excluded. */
+    const ytdSum = shifts.filter(s => { const d = shiftDate(s); return d.getFullYear() === now.getFullYear() && d <= now; })
+      .reduce((a, s) => a + shiftTotal(s), 0);
+    document.getElementById("pYtd").textContent = money(ytdSum);
+    document.getElementById("pYtdSub").textContent = String(now.getFullYear());
     document.getElementById("pHours").textContent = thisMonth.reduce((a, s) => a + (Number(s.hours) || 0), 0);
     document.getElementById("pHoursSub").textContent = now.toLocaleDateString("en-US", { month: "long", year: "numeric" });
     if (window.TessaSnapshot) {
@@ -147,9 +151,10 @@ function renderMine_(data) {
       });
     }
     document.getElementById("pCount").textContent = shifts.length;
-    notice.textContent = owed.length
-      ? "Live from Master Hours For Staff — you have " + owed.length + " unpaid shift" + (owed.length === 1 ? "" : "s") + "."
-      : "Live from Master Hours For Staff — you're all paid up.";
+    /* Status banner removed (Bismark, Dec 14 2026 — circled it in
+     * red): no "Live from Master Hours…" bubble in either the
+     * paid-up or owed state, for anyone. */
+    notice.style.display = "none";
     document.getElementById("pBody").innerHTML = shifts.length ? shifts.map((s, i) =>
       `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>` +
       `<td>${s.event}${addrLine(s)}${s.report ? `<br><span style="color:var(--gold-light);font-size:.85rem">Report: ${cleanReportP_(s.report)}</span>` : ""}<br><a href="#" class="add-cal" data-i="${i}" style="color:var(--gold);font-size:.85rem">📅 Add to Calendar</a></td><td>${s.job}</td><td>${TZHelp.range(s, false)}</td><td>${s.hours}</td>` +
@@ -969,7 +974,7 @@ function showForcedReset() {
   });
   const panel = document.getElementById("resetPanel");
   panel.style.display = "";
-  document.getElementById("portalNotice").textContent = "Welcome — set your own password to continue.";
+  const pn = document.getElementById("portalNotice"); pn.textContent = "Welcome — set your own password to continue."; pn.style.display = "";
   /* Privacy cover (Bismark, Dec 4 2026): "People shouldn't see
    * anything while trying to do Face ID, change password, etc." The
    * reset panel mounts ON the opaque cover (tesPrivacyCover, defined

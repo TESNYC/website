@@ -202,12 +202,18 @@ body.portal-modal-open{overflow:hidden}
  * beside the seal, name in the bio-card shiny gold gradient, and
  * MY SHIFTS moved to the right, smaller. Same for every staffer.
  * Long names shrink/ellipsize; MY SHIFTS never leaves the screen. */
-header h1{display:flex;align-items:center;gap:10px;width:100%;min-width:0}
-header h1 .logo-img{flex:none;margin-right:0}
-.hello-name{color:#f5ecd7;font-size:clamp(1.05rem,5.2vw,1.5rem);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* Header redesign (Bismark, Dec 14 2026): seal centered on top at
+ * ~1.5in (144px), under it Hello {name} left at double size and
+ * MY SHIFTS right. Login screen keeps its 240px seal (body.locked
+ * rules above outrank these). */
+header h1{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;min-width:0}
+header h1 .logo-img{flex:none;margin-right:0;width:144px;height:144px;max-width:40vw;max-height:40vw}
+.head-row{display:flex;align-items:baseline;gap:12px;width:100%;min-width:0}
+.hello-name{color:#f5ecd7;font-size:clamp(2.1rem,10.4vw,3rem);line-height:1.1;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto}
 .hello-gold{font-weight:800;background:linear-gradient(180deg,#fff8d6 0%,#ffe98a 22%,#f5c542 42%,#8a5a12 58%,#fff3c4 72%,#e6b93d 86%,#6e450a 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
 .head-shifts{margin-left:auto;flex:none;color:var(--gold);font-size:.95rem;letter-spacing:.14em;white-space:nowrap}
 /* Login screen keeps the big centered seal + MY SHIFTS; no greeting
  * until a staffer is signed in and named. */
 body.locked .hello-name{display:none}
+body.locked .head-row{justify-content:center}
 body.locked .head-shifts{margin-left:0;font-size:1.6rem}
