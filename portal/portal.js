@@ -79,6 +79,22 @@ function setHomeBoxes_(show) {
     if (el) el.style.display = show ? (id === "portalLaunchers" ? "flex" : "") : "none";
   });
 }
+/* Full first name always (Bismark, Dec 14 2026: "I want to see the
+ * full name" — no ellipsis ever). Start at the double-size target
+ * and shrink the greeting font until the whole "Hello {name}" fits
+ * the row; short names stay big, long names scale down. */
+function fitHelloName_() {
+  const el = document.getElementById("helloName");
+  if (!el || el.hidden) return;
+  const maxPx = Math.min(48, window.innerWidth * 0.104);
+  let size = maxPx;
+  el.style.fontSize = size + "px";
+  while (el.scrollWidth > el.clientWidth && size > 14) {
+    size -= 1;
+    el.style.fontSize = size + "px";
+  }
+}
+window.addEventListener("resize", fitHelloName_);
 function renderMine_(data) {
   const notice = document.getElementById("portalNotice");
     /* Header greeting FIRST (Bismark, Dec 13 2026): Hello {first
@@ -92,6 +108,7 @@ function renderMine_(data) {
         helloGold.textContent = String(data.name).trim().split(/\s+/)[0];
         helloName.hidden = false;
         helloName.style.display = "";
+        fitHelloName_();
       }
     } catch (e) {}
     if (data.approved === false) {
