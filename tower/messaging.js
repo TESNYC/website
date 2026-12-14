@@ -304,6 +304,16 @@ window.TessaMsg = (() => {
     return sub;
   }
 
+  /* Native app device token (Dec 14, 2026): the Capacitor
+   * PushNotifications plugin hands the portal an APNs/FCM token;
+   * it lands on the same devices/{email} doc as the Web Push
+   * subscription (merge — never clobbers it). */
+  async function saveNativePush(email, token, platform){
+    if (!token) return;
+    await init().collection("devices").doc(String(email).toLowerCase())
+      .set({ nativeToken: token, nativePlatform: platform || "", updatedAt: ts() }, { merge: true });
+  }
+
   /* ---------- Shift cancels (v0.60.0) ----------
    * The portal's emergency button writes one record per reported
    * cancel, naming the exact shift the staffer picked. The Tower
@@ -326,6 +336,6 @@ window.TessaMsg = (() => {
            dmChatIdFor, ensureDmChat,
            createOffer, watchAllOffers, watchOffersFor, watchOfferResponses,
            watchMyOfferResponse, respondToOffer, closeOffer, setOfferAssigned, blastOffer,
-           currentPush, enablePush, alertBoss,
+           currentPush, enablePush, saveNativePush, alertBoss,
            addCancel, watchCancels, setCancelStatus };
 })();

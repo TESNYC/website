@@ -1122,52 +1122,121 @@ window.addEventListener("beforeinstallprompt", e => {
   if (u) renderPushBox(u.email);
 });
 
+/* Dec 14, 2026 (Bismark: "there is no turn on notifications button
+ * anywhere"): the old box rendered NOTHING in the native app —
+ * WKWebView has no PushManager, and the iOS-standalone branch fell
+ * through to an empty return — and only faint text when already
+ * subscribed. Now the gold button is ALWAYS on the home screen with
+ * an honest state, for everyone: native app runs the Capacitor
+ * PushNotifications flow and registers the device token; browser
+ * runs Web Push; denied explains Settings; already-on says so. */
+function nativePushPlugin_(){
+  try {
+    const C = window.Capacitor;
+    if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform()) return null;
+    return (C.Plugins && C.Plugins.PushNotifications) || null;
+  } catch (e) { return null; }
+}
+let nativePushWired_ = false;
+function wireNativePush_(PN, email, box, card, btnHtml){
+  if (nativePushWired_) return;
+  nativePushWired_ = true;
+  PN.addListener("registration", async t => {
+    try { await TessaMsg.saveNativePush(email, t && t.value, (window.Capacitor.getPlatform && window.Capacitor.getPlatform()) || ""); } catch (e) {}
+    if (box) box.innerHTML = btnHtml("🔔 Notifications on", true) + '<div style="margin-top:8px;color:#7fc97f">✓ Job offers and shift changes will pop up on this device.</div>';
+  });
+  PN.addListener("registrationError", () => {
+    if (box) box.innerHTML = card('<strong>Couldn’t turn on notifications here</strong><div style="margin-top:6px;color:#e8e8e8">Close and reopen the app, then tap Turn on notifications again. Messages still arrive in this inbox.</div>');
+  });
+}
 async function renderPushBox(email){
-  /* BUG-008 (Dec 1, 2026): every state is a clear, bordered card — never
-   * faint gray text and never a blank box — and the box now sits at the
-   * top of the portal (not buried in Messages), because most staff are
-   * phone-only and log in straight to the app. */
   const box = document.getElementById("pushBox");
   if (!box) return;
   const card = inner => '<div style="border:1px solid var(--gold);border-radius:10px;padding:12px 14px;background:rgba(247,213,123,.08)">' + inner + '</div>';
+  const btnHtml = (label, disabled) => '<button type="button" id="pushBtn" class="portal-launch"' + (disabled ? ' disabled style="opacity:.75"' : '') + '>' + label + '</button>';
+  const sub = text => '<div style="margin-top:8px;color:#e8e8e8">' + text + '</div>';
+
+  /* --- Native app (TES ONSITE): Capacitor PushNotifications --- */
+  const PN = nativePushPlugin_();
+  if (PN) {
+    wireNativePush_(PN, email, box, card, btnHtml);
+    let perm = null;
+    try { perm = await PN.checkPermissions(); } catch (e) {}
+    const state = perm && perm.receive;
+    if (state === "granted") {
+      box.innerHTML = btnHtml("🔔 Notifications on", true) + sub("✓ Job offers and shift changes will pop up on this device.");
+      try { await PN.register(); } catch (e) {}
+      return;
+    }
+    if (state === "denied") {
+      box.innerHTML = btnHtml("🔔 Turn on notifications", false) +
+        sub("Notifications are off for this app. Open your phone <strong>Settings → TES ONSITE → Notifications</strong> and allow them, then come back and tap the button.");
+      document.getElementById("pushBtn").addEventListener("click", () => renderPushBox(email));
+      return;
+    }
+    box.innerHTML = btnHtml("🔔 Turn on notifications", false) +
+      sub("Get shift changes and job offers the moment they’re sent — no need to keep checking.");
+    document.getElementById("pushBtn").addEventListener("click", async () => {
+      try {
+        const r = await PN.requestPermissions();
+        if (r && r.receive === "granted") { await PN.register(); }
+        else renderPushBox(email);
+      } catch (e) { renderPushBox(email); }
+    });
+    return;
+  }
+
+  /* --- Browser / home-screen web app: Web Push --- */
   if (TESSA_INSTALL_PROMPT) {
     box.innerHTML = card('<button type="button" id="pushInstallBtn" style="font-size:1rem;padding:10px 16px;width:100%">📲 Install the Tessa app</button>' +
-      '<div style="margin-top:8px;color:#e8e8e8">One tap puts Tessa on your home screen like an app. Then turn on notifications here so job offers reach you instantly.</div>');
+      '<div style="margin-top:8px;color:#e8e8e8">One tap puts Tessa on your home screen like an app. Then turn on notifications here so job offers reach you instantly.</div>') +
+      '<div style="margin-top:10px">' + btnHtml("🔔 Turn on notifications", false) + '</div>';
     document.getElementById("pushInstallBtn").addEventListener("click", async () => {
       const pr = TESSA_INSTALL_PROMPT; TESSA_INSTALL_PROMPT = null;
       try { pr.prompt(); await pr.userChoice; } catch (e) {}
       renderPushBox(email);
     });
+    document.getElementById("pushBtn").addEventListener("click", () => enableWebPush_(email, box, card, btnHtml, sub));
     return;
   }
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = window.navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
   if (!("PushManager" in window)) {
     if (isIOS && !standalone) {
-      box.innerHTML = card('<strong>📲 Get job alerts on this phone — one quick setup</strong><div style="margin-top:6px;color:#e8e8e8">1. Tap the <strong>Share</strong> button, then <strong>“Add to Home Screen.”</strong><br>2. Open <strong>Tessa</strong> from your home screen and tap <strong>Turn on notifications</strong>.<br><span style="color:#b8b8b8">That’s how you’ll hear about shifts and job offers the moment they’re sent.</span></div>');
-    } else if (!isIOS) {
-      box.innerHTML = card('<strong>📲 Notifications need Chrome or the app</strong><div style="margin-top:6px;color:#e8e8e8">This browser can’t receive notifications. Open Tessa in Chrome, or add it to your home screen — then turn notifications on here. Your messages still arrive in this inbox and by email.</div>');
+      box.innerHTML = btnHtml("🔔 Turn on notifications", false) +
+        sub("One quick setup first: tap <strong>Share</strong>, then <strong>“Add to Home Screen,”</strong> open <strong>Tessa</strong> from your home screen, and tap this button there. That’s how job offers and shift changes reach you the moment they’re sent.");
+    } else {
+      box.innerHTML = btnHtml("🔔 Turn on notifications", false) +
+        sub("This browser can’t receive notifications. Open Tessa in Chrome, or add it to your home screen — then tap this button. Your messages still arrive in this inbox.");
     }
+    document.getElementById("pushBtn").addEventListener("click", () => renderPushBox(email));
     return;
   }
   if (("Notification" in window) && Notification.permission === "denied") {
-    box.innerHTML = card('<strong>🔕 Notifications are off for Tessa</strong><div style="margin-top:6px;color:#e8e8e8">They’re blocked in your browser settings. Allow notifications for this site there, then reload — job offers and shift changes will pop up as they’re sent. Messages still arrive in this inbox and by email.</div>');
+    box.innerHTML = btnHtml("🔔 Turn on notifications", false) +
+      sub("Notifications are blocked for this site in your browser settings. Allow notifications for this site there, then come back and tap the button — job offers and shift changes will pop up as they’re sent.");
+    document.getElementById("pushBtn").addEventListener("click", () => renderPushBox(email));
     return;
   }
-  let sub = null;
-  try { sub = await TessaMsg.currentPush(); } catch (e) { sub = null; }
-  if (sub) { box.innerHTML = '<p style="color:#7fc97f;margin:0">✓ Notifications are on for this device.</p>'; return; }
-  box.innerHTML = card('<button type="button" id="pushBtn" style="font-size:1rem;padding:10px 16px;width:100%">🔔 Turn on notifications for this device</button><div style="margin-top:8px;color:#e8e8e8">Get shift changes and job offers the moment they’re sent — no need to keep checking.</div>');
-  document.getElementById("pushBtn").addEventListener("click", async () => {
-    try {
-      const perm = await Notification.requestPermission();
-      if (perm !== "granted") { box.innerHTML = '<p style="color:#b8b8b8;margin:0">No problem — messages will still arrive in this inbox and by email.</p>'; return; }
-      await TessaMsg.enablePush(email);
-      box.innerHTML = '<p style="color:#7fc97f;margin:0">✓ Notifications are on for this device.</p>';
-    } catch (e) {
-      box.innerHTML = card('<strong>Couldn’t turn on notifications here</strong><div style="margin-top:6px;color:#e8e8e8">Try opening Tessa from your home-screen icon. Messages will still arrive in this inbox and by email.</div>');
-    }
-  });
+  let existing = null;
+  try { existing = await TessaMsg.currentPush(); } catch (e) { existing = null; }
+  if (existing) {
+    box.innerHTML = btnHtml("🔔 Notifications on", true) + sub("✓ Job offers and shift changes will pop up on this device.");
+    return;
+  }
+  box.innerHTML = btnHtml("🔔 Turn on notifications", false) +
+    sub("Get shift changes and job offers the moment they’re sent — no need to keep checking.");
+  document.getElementById("pushBtn").addEventListener("click", () => enableWebPush_(email, box, card, btnHtml, sub));
+}
+async function enableWebPush_(email, box, card, btnHtml, sub){
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") { renderPushBox(email); return; }
+    await TessaMsg.enablePush(email);
+    box.innerHTML = btnHtml("🔔 Notifications on", true) + sub("✓ Job offers and shift changes will pop up on this device.");
+  } catch (e) {
+    box.innerHTML = card('<strong>Couldn’t turn on notifications here</strong><div style="margin-top:6px;color:#e8e8e8">Try opening Tessa from your home-screen icon, then tap Turn on notifications. Messages still arrive in this inbox.</div>');
+  }
 }
 
 /* ---------- Job offers (Phase 3, Step C — v0.48.0) ----------
