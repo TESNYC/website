@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>My Shifts — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="../tower/tower.css?v=198">
-<link rel="stylesheet" href="portal.css?v=21">
+<link rel="stylesheet" href="../tower/tower.css?v=199">
+<link rel="stylesheet" href="portal.css?v=22">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/tes-logo.svg">
 <link rel="manifest" href="../manifest.json">
@@ -87,6 +87,15 @@
     <div class="stat"><div class="label">My Shifts</div><div class="value" id="pCount">—</div><div class="sub">this year</div></div>
   </div>
 
+  <!-- Upcoming Shifts button right after the stats / total shift
+       count (Bismark, Dec 14 2026): new shifts matter most, so
+       they sit up top; the list itself opens in a pop-up window
+       instead of cluttering home. Completed Shifts button stays
+       where the old My Shifts box was, further down. -->
+  <div id="upcomingBox">
+    <button type="button" class="portal-launch shifts-top-btn" data-open-modal="upcomingModal">🆕 Upcoming Shifts <span id="upcomingBadge" style="color:var(--gold-light)"></span></button>
+  </div>
+
   <div id="portalLaunchers" style="display:flex">
     <button type="button" class="portal-launch" data-open-modal="expenseModal">💸 Expenses</button>
     <button type="button" class="portal-launch" data-open-modal="docsModal">📁 My Documents</button>
@@ -143,12 +152,10 @@
     </div>
   </div>
 
-  <div class="panel">
-    <h2 id="pTitle">My Shifts</h2>
-    <div style="overflow-x:auto"><table>
-      <thead><tr><th>Date</th><th>Event</th><th>Job</th><th>Time</th><th>Hours</th><th>Rate</th><th>Pay</th><th>Expenses</th><th>Total</th><th>Status</th></tr></thead>
-      <tbody id="pBody"><tr><td colspan="10">Loading…</td></tr></tbody>
-    </table></div>
+  <!-- Completed Shifts button stays where the My Shifts box was
+       (Bismark, Dec 14 2026) — past shifts open in a pop-up. -->
+  <div id="completedBox">
+    <button type="button" class="portal-launch shifts-top-btn" data-open-modal="completedModal">✅ Completed Shifts <span id="completedBadge" style="color:var(--gold-light)"></span></button>
   </div>
 
   <div class="panel" id="calPanel">
@@ -174,6 +181,44 @@
     </table></div>
   </div>
 
+  <div class="portal-modal" id="upcomingModal" style="display:none" role="dialog" aria-modal="true" aria-label="Upcoming Shifts">
+    <div class="portal-modal-sheet">
+      <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
+      <div class="panel">
+        <h2 id="pTitleUp">🆕 Upcoming Shifts</h2>
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>Date</th><th>Event</th><th>Job</th><th>Time</th><th>Hours</th><th>Rate</th><th>Pay</th><th>Expenses</th><th>Total</th><th>Status</th></tr></thead>
+          <tbody id="pBodyUp"><tr><td colspan="10">Loading…</td></tr></tbody>
+        </table></div>
+      </div>
+    </div>
+  </div>
+  <div class="portal-modal" id="completedModal" style="display:none" role="dialog" aria-modal="true" aria-label="Completed Shifts">
+    <div class="portal-modal-sheet">
+      <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
+      <div class="panel">
+        <h2 id="pTitle">✅ Completed Shifts</h2>
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>Date</th><th>Event</th><th>Job</th><th>Time</th><th>Hours</th><th>Rate</th><th>Pay</th><th>Expenses</th><th>Total</th><th>Status</th></tr></thead>
+          <tbody id="pBody"><tr><td colspan="10">Loading…</td></tr></tbody>
+        </table></div>
+      </div>
+    </div>
+  </div>
+  <!-- New-shift pop-up (Bismark, Dec 14 2026): a newly assigned /
+       changed / cancelled shift pops up on sign-in and live while
+       the portal is open, for every staffer — not just a quiet
+       row in Messages. Got it marks it read. -->
+  <div class="portal-modal" id="shiftAlertModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="shiftAlertTitle">
+    <div class="portal-modal-sheet">
+      <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
+      <div class="panel">
+        <h2 id="shiftAlertTitle" style="padding-right:44px">🆕 New shift</h2>
+        <div id="shiftAlertBody" style="white-space:pre-wrap;color:#e8e8e8;margin-bottom:14px"></div>
+        <button type="button" class="portal-launch shifts-top-btn" data-close-modal>Got it</button>
+      </div>
+    </div>
+  </div>
   <div class="portal-modal" id="notificationsModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="notificationsTitle">
     <div class="portal-modal-sheet">
       <button type="button" class="portal-modal-close" data-close-modal aria-label="Close">✕</button>
@@ -314,7 +359,7 @@
 <script src="app-login.js?v=16"></script>
 <script src="../tower/auth.js?v=228"></script>
 <script src="../tower/messaging.js?v=16"></script>
-<script src="portal.js?v=269"></script>
+<script src="portal.js?v=270"></script>
 <script src="ads.js?v=7"></script>
 <script>
 /* Self-busting shell (Dec 13 2026): GitHub Pages sends max-age=600,
@@ -324,7 +369,7 @@
  * the network (no-store) what the current build is, and if this
  * copy is behind, reloads itself once with a cache-busting URL.
  * Future ships land on the next open, no reinstall, no waiting. */
-(function(){var PAGE_BUILD=272;try{
+(function(){var PAGE_BUILD=273;try{
   if(sessionStorage.getItem("tessaBustFor")==String(PAGE_BUILD))return;
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(j&&j.build&&j.build>PAGE_BUILD){

@@ -37,6 +37,16 @@ let profileAutoPromptOwed_ = false;
 let profileManualQueued_ = false;
 let profileAutoPromptOpened_ = false;
 let profileModalSeen_ = false;
+/* New-shift pop-up (Bismark, Dec 14 2026): unread shift alerts
+ * (assigned / changed / cancelled — kind "alert" inbox docs the
+ * Tower writes on every shift save) POP UP for every staffer,
+ * on sign-in and live while the portal is open. Sequence:
+ * notifications first, then new-shift pop-up(s), then profile —
+ * never stacked. Dismissing marks the message read, so it pops
+ * once; it stays in Messages either way. */
+let pendingShiftAlerts_ = [];
+let shownShiftAlertIds_ = new Set();
+let openShiftAlertId_ = "";
 
 /* First load after sign-in runs behind the black TessaBoot screen
  * (Dec 4, 2026 — the same rule Bismark set for the Tower): no
@@ -96,7 +106,7 @@ async function loadMine_() {
  * states hide them. Counts (shifts/docs/pickups) change contents
  * and badges, never which boxes are on screen. */
 function setHomeBoxes_(show) {
-  ["pickupsTop","portalLaunchers","msgPanel","offerPanel","chatPanel","officePanel","calPanel","clockPanel"].forEach(id => {
+  ["pickupsTop","upcomingBox","completedBox","portalLaunchers","msgPanel","offerPanel","chatPanel","officePanel","calPanel","clockPanel"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = show ? (id === "portalLaunchers" ? "flex" : "") : "none";
   });
@@ -174,7 +184,8 @@ function renderMine_(data) {
     const owedSum = owed.reduce((a, s) => a + shiftDaily(s), 0);
     const now = new Date();
     const thisMonth = shifts.filter(s => shiftDate(s).getMonth() === now.getMonth() && shiftDate(s).getFullYear() === now.getFullYear());
-    document.getElementById("pTitle").textContent = "My Shifts — " + (data.name || "");
+    document.getElementById("pTitle").textContent = "✅ Completed Shifts — " + (data.name || "");
+    document.getElementById("pTitleUp").textContent = "🆕 Upcoming Shifts — " + (data.name || "");
     document.getElementById("pOwed").textContent = money(owedSum);
     /* Earnings — Year to Date (Bismark, Dec 14 2026): shift pay
      * (shiftTotal, expenses excluded) for shifts worked this year
@@ -199,18 +210,29 @@ function renderMine_(data) {
      * red): no "Live from Master Hours…" bubble in either the
      * paid-up or owed state, for anyone. */
     notice.style.display = "none";
-    document.getElementById("pBody").innerHTML = shifts.length ? shifts.map((s, i) =>
+    /* Completed vs Upcoming pop-ups (Bismark, Dec 14 2026): home
+     * carries only the two buttons; each list opens in its own
+     * pop-up window. Upcoming = today or later, soonest first;
+     * Completed = before today, most recent first. Identical
+     * boxes for every staffer — counts ride the button badges. */
+    const completed = shifts.filter(s => shiftDate(s) < startToday);
+    document.getElementById("upcomingBadge").textContent = upcoming.length ? "(" + upcoming.length + ")" : "";
+    document.getElementById("completedBadge").textContent = completed.length ? "(" + completed.length + ")" : "";
+    const shiftRows_ = (list, emptyText) => list.length ? list.map((s, i) =>
       `<tr><td>${shiftDate(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>` +
-      `<td>${s.event}${addrLine(s)}${s.report ? `<br><span style="color:var(--gold-light);font-size:.85rem">Report: ${cleanReportP_(s.report)}</span>` : ""}<br><a href="#" class="add-cal" data-i="${i}" style="color:var(--gold);font-size:.85rem">📅 Add to Calendar</a></td><td>${s.job}</td><td>${TZHelp.range(s, false)}</td><td>${s.hours}</td>` +
+      `<td>${escP(s.event)}${addrLine(s)}${s.report ? `<br><span style="color:var(--gold-light);font-size:.85rem">Report: ${cleanReportP_(s.report)}</span>` : ""}<br><a href="#" class="add-cal" data-i="${i}" style="color:var(--gold);font-size:.85rem">📅 Add to Calendar</a></td><td>${escP(s.job)}</td><td>${TZHelp.range(s, false)}</td><td>${s.hours}</td>` +
       `<td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td><td>${money(s.expenses || 0)}</td>` +
       `<td>${money(shiftDaily(s))}</td>` +
       `<td>${ShiftStatus(s) === "Owed" ? '<span style="color:var(--red);font-weight:bold">Owed</span>' : ShiftStatus(s) === "Scheduled" ? '<span style="color:#b8b8b8">Scheduled</span>' : '<span style="color:#7bc47f">Paid</span>'}</td></tr>`).join("")
-      : "<tr><td colspan='10'>No shifts on file yet this year.</td></tr>";
-    document.querySelectorAll("#pBody .add-cal").forEach(a => a.addEventListener("click", ev => {
-      ev.preventDefault();
-      const s = shifts[Number(a.dataset.i)];
-      if (s) downloadShiftIcs(s);
-    }));
+      : "<tr><td colspan='10'>" + emptyText + "</td></tr>";
+    document.getElementById("pBodyUp").innerHTML = shiftRows_(upcoming, "No upcoming shifts.");
+    document.getElementById("pBody").innerHTML = shiftRows_(completed, "No completed shifts yet this year.");
+    [["#pBodyUp", upcoming], ["#pBody", completed]].forEach(([sel, list]) =>
+      document.querySelectorAll(sel + " .add-cal").forEach(a => a.addEventListener("click", ev => {
+        ev.preventDefault();
+        const s = list[Number(a.dataset.i)];
+        if (s) downloadShiftIcs(s);
+      })));
 }
 
 
@@ -1030,9 +1052,21 @@ function maybeOpenNotificationPrompt_() {
   const btn = document.querySelector("#pushPromptBody [data-push-action]:not([disabled])");
   if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) { btn.focus(); } }
 }
+function maybeOpenShiftAlert_() {
+  if (notifPromptState_ !== "done" && notifPromptState_ !== "enabled") return;
+  if (anyPortalModalOpen_("shiftAlertModal")) return;
+  const next = pendingShiftAlerts_.find(r => !shownShiftAlertIds_.has(r.id));
+  if (!next) return;
+  shownShiftAlertIds_.add(next.id);
+  openShiftAlertId_ = next.id;
+  document.getElementById("shiftAlertTitle").textContent = "🆕 " + (next.title || "New shift");
+  document.getElementById("shiftAlertBody").textContent = next.body || "";
+  openPortalModal_("shiftAlertModal");
+}
 function maybeOpenProfilePrompt_() {
   if (!profileAutoPromptOwed_ && !profileManualQueued_) return;
   if (notifPromptState_ !== "done" && notifPromptState_ !== "enabled") return;
+  if (pendingShiftAlerts_.some(r => !shownShiftAlertIds_.has(r.id))) return;
   const auto = profileAutoPromptOwed_;
   const manual = profileManualQueued_;
   const shouldMark = auto && !profileAutoPromptOpened_;
@@ -1062,6 +1096,7 @@ function finishNotificationPrompt_() {
     notifPromptState_ = "done";
   }
   hidePortalModal_(document.getElementById("notificationsModal"));
+  maybeOpenShiftAlert_();
   maybeOpenProfilePrompt_();
 }
 function cancelNotificationPrompt_() {
@@ -1075,6 +1110,9 @@ function resetNotificationPrompt_() {
   notifPromptState_ = "pending";
   notifPromptStarted_ = false;
   profileManualQueued_ = false;
+  pendingShiftAlerts_ = [];
+  shownShiftAlertIds_ = new Set();
+  openShiftAlertId_ = "";
   document.querySelectorAll(".portal-modal").forEach(m => { m.style.display = "none"; });
   document.body.classList.remove("portal-modal-open");
   if (typeof closeDocViewer_ === "function") closeDocViewer_();
@@ -1108,7 +1146,14 @@ function closePortalModal_(m) {
   if (!wasOpen) return;
   if (m.id === "notificationsModal") finishNotificationPrompt_();
   else {
+    if (m.id === "shiftAlertModal" && openShiftAlertId_) {
+      const id = openShiftAlertId_;
+      openShiftAlertId_ = "";
+      pendingShiftAlerts_ = pendingShiftAlerts_.filter(r => r.id !== id);
+      if (window.TessaMsg) TessaMsg.markRead(id).catch(() => {});
+    }
     maybeOpenNotificationPrompt_();
+    maybeOpenShiftAlert_();
     maybeOpenProfilePrompt_();
   }
 }
@@ -1287,6 +1332,11 @@ function renderInbox(rows){
     if (opening && m && !m.read) TessaMsg.markRead(m.id).catch(() => {});
   }));
   addDocsCard_();
+  /* New-shift pop-up: every unread shift alert pops, oldest
+   * first, for every staffer (Dec 14 2026). */
+  pendingShiftAlerts_ = rows.filter(r => !r.read && r.kind === "alert")
+    .slice().sort((a, b) => TessaMsg.when(a) - TessaMsg.when(b));
+  maybeOpenShiftAlert_();
 }
 /* v0.57.0 (Bismark, T6): "make it a click" — where the browser
  * offers a real install prompt (Android / Chrome), capture it so
@@ -1544,6 +1594,7 @@ async function refreshPushUi_(email) {
       if (notifPromptState_ === "open") finishNotificationPrompt_();
       else if (notifPromptState_ === "pending" || notifPromptState_ === "ready") {
         notifPromptState_ = "enabled";
+        maybeOpenShiftAlert_();
         maybeOpenProfilePrompt_();
       }
     } else if (notifPromptState_ === "pending" || notifPromptState_ === "ready" ||

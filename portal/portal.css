@@ -154,6 +154,8 @@ input[type="time"],input[type="date"]{color-scheme:dark;font-size:1rem;letter-sp
  * 2026) — full-width, big tap target, first thing on login. */
 #pickupsTop{margin-bottom:14px}
 #pickupsTop .pickups-top-btn{display:block;width:100%;padding:20px 14px;font-size:1.35rem;font-weight:800;border-radius:14px}
+#upcomingBox,#completedBox{margin-bottom:14px}
+.shifts-top-btn{display:block;width:100%;padding:16px 14px;font-size:1.15rem;font-weight:800;border-radius:14px}
 #portalLaunchers{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
 #portalLaunchers .portal-launch{flex:1 1 140px;padding:14px 10px;font-size:1rem;border-radius:12px}
 #pushBox .portal-launch,#pushPromptBody .portal-launch{display:block;width:100%;padding:14px 10px;font-size:1rem;border-radius:12px}

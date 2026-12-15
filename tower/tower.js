@@ -516,7 +516,7 @@ async function saveShiftFromForm(f, d){
     const i = SHIFTS.findIndex(s => s.shiftId === saved.shiftId);
     if (i >= 0) SHIFTS[i] = saved; else SHIFTS.push(saved);
     document.getElementById("saveMsg").textContent = "Saved " + saved.first + " " + saved.last + " — " + saved.event + " — " + money(shiftDaily(saved)) + (SYNC.mode==="live" ? " (verified in Master Hours)" : " (demo only — not in the real sheet yet)") + geoNote;
-    notifyShiftChange(oldShift, saved);
+    await notifyShiftChange(oldShift, saved);
     resetForm(); render();
   } catch(err){ document.getElementById("saveMsg").textContent = "Save failed: " + err.message; }
 }
@@ -2334,7 +2334,8 @@ async function notifyShiftChange(oldS, newS){
   try {
     if (!window.TessaMsg || SYNC.mode !== "live") return;
     const dir = await staffDirectory();
-    const rec = dir.find(r => r.last.toLowerCase() === String(newS.last).toLowerCase() && r.first.toLowerCase() === String(newS.first).toLowerCase());
+    const normN_ = v => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
+    const rec = dir.find(r => normN_(r.last) === normN_(newS.last) && normN_(r.first) === normN_(newS.first));
     const note = document.getElementById("saveMsg");
     if (!rec) { if (note) note.textContent += " (No email on file for " + newS.first + " " + newS.last + " — no alert sent.)"; return; }
     let title, body;
@@ -2354,7 +2355,7 @@ async function notifyShiftChange(oldS, newS){
     }
     const res = await TessaMsg.send({ recipients: [rec], kind: "alert", title, body, event: newS.event, shiftId: newS.shiftId, audienceLabel: newS.first + " " + newS.last });
     if (note) note.textContent += " · Alert sent to " + rec.name + " (inbox" + (res.emailed ? " + email" : "") + ").";
-  } catch (e) { console.warn("shift alert", e); }
+  } catch (e) { console.warn("shift alert", e); const n = document.getElementById("saveMsg"); if (n) n.textContent += " ⚠ Shift alert to " + newS.first + " " + newS.last + " FAILED (" + e.message + ") — tell them directly."; }
 }
 
 /* ---------- Cancel a shift (v0.62.0) ----------
@@ -2371,14 +2372,15 @@ async function notifyShiftCancel(s){
   try {
     if (!window.TessaMsg || SYNC.mode !== "live") return;
     const dir = await staffDirectory();
-    const rec = dir.find(r => r.last.toLowerCase() === String(s.last).toLowerCase() && r.first.toLowerCase() === String(s.first).toLowerCase());
+    const normN_ = v => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
+    const rec = dir.find(r => normN_(r.last) === normN_(s.last) && normN_(r.first) === normN_(s.first));
     const note = document.getElementById("saveMsg");
     if (!rec) { if (note) note.textContent += " (No email on file for " + s.first + " " + s.last + " — no notice sent.)"; return; }
     const title = "Your shift has been cancelled — " + s.event;
     const body = "Hi " + s.first + ", this shift has been cancelled — you no longer need to report for it:\n\n" + s.event + "\n" + shiftSummaryLine(s);
     const res = await TessaMsg.send({ recipients: [rec], kind: "alert", title, body, event: s.event, shiftId: s.shiftId, audienceLabel: s.first + " " + s.last });
     if (note) note.textContent += " · Cancellation sent to " + rec.name + " (inbox" + (res.emailed ? " + email" : "") + ").";
-  } catch (e) { console.warn("shift cancel notice", e); }
+  } catch (e) { console.warn("shift cancel notice", e); const n = document.getElementById("saveMsg"); if (n) n.textContent += " ⚠ Cancellation notice to " + s.first + " " + s.last + " FAILED (" + e.message + ") — tell them directly."; }
 }
 
 async function onCancelShift(){
