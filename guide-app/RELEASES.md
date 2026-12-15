@@ -8,6 +8,18 @@ folder.
 
 ## Unreleased - next build
 
+- Story Path "Start Here" section (owner order Dec 14, 2026
+  8:19 PM ET): bundle37 (7,826,567 bytes, md5
+  6cad91be5ed5236b58bd21d4fc0a400d; `integrate_bundle37.py` on
+  bundle36) moves the Story Path card to the top of Home content
+  (above greeting/progress/bonus and the road) as the new-user
+  starting point: "Start Here" kicker, "New here? Learn the
+  history of your future career", Start Lesson 1 button. Copy
+  adapts with progress (continue where you left off, x of 11;
+  all-watched state at 11/11), 8 languages. Unlock/pre-roll/
+  sponsor logic unchanged. Staged only — not uploaded/pushed;
+  rides the next build after parent upload. If Apple kicks back
+  build 32, the latest lessons build is the resubmission vehicle.
 - Story Path entry findability fix (owner report Dec 14, 2026
   8:17 PM ET, "No 11 lessons in build 36"): bundle35 anchored the
   Home Story Path card after the full level road, buried below the
