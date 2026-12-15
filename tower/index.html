@@ -13,7 +13,7 @@
  * once with a cache-busting URL. Future Tower ships land on the
  * next app open — no reinstall, no waiting, no cache clearing.
  * On every Tower ship: bump PAGE_BUILD here AND tower/build.json. */
-(function(){var PAGE_BUILD=321;try{
+(function(){var PAGE_BUILD=322;try{
   if(sessionStorage.getItem("towerBustFor")==String(PAGE_BUILD))return;
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(j&&j.build&&j.build>PAGE_BUILD){
@@ -352,7 +352,7 @@
 
   <div class="panel" id="p-offers">
     <h2>📣 Job Offers <span id="offCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
-    <p class="x-note" style="color:#b8b8b8;margin-bottom:10px">Post an open job to targeted staff — they Accept or Decline in their portal, answers land here live, and the moment someone accepts, their shift is created automatically (green) on the schedule and you're alerted. <strong>Assign</strong> remains as a backup for offers accepted before that automation. Offers also arrive as a portal message, with push/email by the usual routing.</p>
+    <p class="x-note" style="color:#b8b8b8;margin-bottom:10px">Post an open job to targeted staff — they Accept or Decline in their portal. Accept joins the <strong>first-come queue</strong> — you approve in order, approval creates the shift (green) and alerts them. When spots fill, everyone else gets a <strong>position filled</strong> pop-up. Offers also arrive as a portal message, with push/email by the usual routing.</p>
     <div id="bossAlerts" style="display:none;border:1px solid var(--gold-deep);border-radius:10px;padding:10px;margin-bottom:10px"></div>
     <button type="button" id="offOpen" style="display:none;margin-bottom:10px">Create + Send Offer</button>
     <div class="controls">
@@ -385,6 +385,12 @@
       </label>
       <label id="offZoneWrap">Zone <select id="offZone"></select></label>
       <label id="offPersonWrap" style="display:none;position:relative">Person <input type="text" id="offPerson" placeholder="Tap to pick — or type a name" autocomplete="off"><div id="offPersonDrop" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:30;max-height:240px;overflow-y:auto;background:var(--card);border:1px solid var(--gold-deep);border-radius:10px;margin-top:4px;box-shadow:0 10px 30px rgba(0,0,0,.55)"></div></label>
+      <label>Position filter
+        <select id="offPositionFilter">
+          <option value="">Any position</option>
+          <option value="licensedGuide">Licensed tour guides only</option>
+        </select>
+      </label>
       <label id="offCoreWrap" style="align-self:end;padding-bottom:6px"><input type="checkbox" id="offCoreFirst" checked> Core staff first</label>
       <button type="button" id="offSend">Create + Send Offer</button>
       <span id="offStatus" style="color:#7fc97f"></span>
@@ -504,8 +510,8 @@
 <script src="../portal/app-login.js?v=18"></script>
 <script src="auth.js?v=230"></script>
 <script src="sync.js?v=253"></script>
-<script src="messaging.js?v=16"></script>
-<script src="tower.js?v=315"></script>
+<script src="messaging.js?v=17"></script>
+<script src="tower.js?v=316"></script>
 <script src="../portal/ads.js?v=7"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js",{updateViaCache:"none"}).then(function(r){if(r&&r.update)r.update()}).catch(function(){})}</script>

@@ -1774,6 +1774,25 @@ function offerPayTextP_(o){
   if (pay.flat) return " · " + money(pay.flat) + " flat";
   return " · $" + pay.rate + "/hr" + (hrs != null ? " · " + money(Math.round(pay.rate * hrs * 100) / 100) + " total" : "");
 }
+/* Position-filled pop-up (Dec 15, 2026): once per offer per device. */
+function showFilledPopupP_(o){
+  try {
+    const k = "tesFilledSeen:" + o.id;
+    if (localStorage.getItem(k)) return;
+    localStorage.setItem(k, "1");
+  } catch (e) {}
+  if (document.getElementById("filledPopupP")) return;
+  const wrap = document.createElement("div");
+  wrap.id = "filledPopupP";
+  wrap.setAttribute("style", "position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9000;display:flex;align-items:center;justify-content:center;padding:18px 18px calc(90px + env(safe-area-inset-bottom,0px));box-sizing:border-box");
+  wrap.innerHTML = '<div style="background:var(--card,#161616);border:1px solid var(--gold-deep,#8a6d1f);border-radius:16px;padding:22px;max-width:420px;width:100%;text-align:center">'
+    + '<div style="font-size:2rem">📣</div><h3 style="color:var(--gold-light,#f7d57b);margin:8px 0">Position filled</h3>'
+    + '<p style="color:#e8e8e8;margin:0 0 6px"><strong>' + escP(o.event || "") + '</strong> · ' + escP(o.dateLabel || o.dateISO || "") + ' · ' + escP(o.job || "") + '</p>'
+    + '<p style="color:#b8b8b8;margin:0 0 16px">This job filled first-come. Thanks for answering — the next offer will land here.</p>'
+    + '<button type="button" id="filledPopupOk" style="min-width:140px">Got it</button></div>';
+  document.body.appendChild(wrap);
+  wrap.querySelector("#filledPopupOk").addEventListener("click", () => wrap.remove());
+}
 function renderOffersP(){
   const el = document.getElementById("offerList");
   if (!el) return;
@@ -1782,10 +1801,20 @@ function renderOffersP(){
   const cards = [];
   MY_OFFERS.forEach(o => {
     const mine = MY_RESP[o.id];
+    const approvedMe = (o.assigned || []).map(e => String(e).toLowerCase()).includes(MY_EMAIL_P) || !!(mine && mine.shiftId);
+    if (o.status === "filled" && !approvedMe) {
+      showFilledPopupP_(o);
+      cards.push(`<div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:#b8b8b8">
+        <span style="color:#e8c05c">Position filled</span> — <strong style="color:#e8e8e8">${escP(o.event || "")}</strong> · ${escP(o.dateLabel || o.dateISO || "")} · ${escP(o.job || "")}. Thanks for answering — we'll send the next one.</div>`);
+      return;
+    }
     if (mine) {
       const yes = mine.response === "accepted";
+      const label = approvedMe ? '<span style="color:#7fc97f">Approved — you\'re on the schedule ✓</span>'
+        : yes ? '<span style="color:#e8c05c">You\'re in line ✓</span> <span>First-come queue — Bismark approves in order. We\'ll alert you when you\'re approved.</span>'
+        : '<span style="color:#e06c5c">You declined</span>';
       cards.push(`<div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:#b8b8b8">
-        ${yes ? '<span style="color:#7fc97f">You accepted ✓</span>' : '<span style="color:#e06c5c">You declined</span>'} — <strong style="color:#e8e8e8">${escP(o.event || "")}</strong> · ${escP(o.dateLabel || o.dateISO || "")} · ${escP(o.job || "")}</div>`);
+        ${label} — <strong style="color:#e8e8e8">${escP(o.event || "")}</strong> · ${escP(o.dateLabel || o.dateISO || "")} · ${escP(o.job || "")}</div>`);
       return;
     }
     if (o.status === "closed") return;
@@ -1816,50 +1845,24 @@ async function respondOfferP(btn){
   if (!email) return;
   const offerId = btn.dataset.offer, response = btn.dataset.response;
   const msg = document.getElementById("offerMsg");
+  const offer = MY_OFFERS.find(x => x.id === offerId);
+  if (response === "accepted" && offer && offer.status === "filled") {
+    try { localStorage.removeItem("tesFilledSeen:" + offerId); } catch (e) {}
+    showFilledPopupP_(offer);
+    renderOffersP();
+    return;
+  }
   btn.disabled = true;
   try {
+    /* Dec 15, 2026 (Bismark): Accept = join the first-come queue.
+     * No shift is created here — Bismark approves from the queue in
+     * order, and approval creates the shift. The response timestamp
+     * is the queue position. */
     await TessaMsg.respondToOffer(offerId, { email, name: MY_NAME_P || email }, response);
-    // Clear the matching offer message from my inbox badge.
     const m = INBOX_ROWS.find(r => r.offerId === offerId && !r.read);
     if (m) TessaMsg.markRead(m.id).catch(() => {});
-    let onSchedule = false, shiftErr = "";
-    if (response === "accepted") {
-      // v0.54.0 (BUG-006 — Bismark's rule): accepting puts the shift
-      // on the schedule NOW — the endpoint writes the Master Hours
-      // row (green), which feeds My Shifts, this calendar feed, and
-      // Bismark's Who's Working + calendar. The Shift ID goes on my
-      // response doc so the Tower shows "On the schedule" and never
-      // double-creates it.
-      // v0.58.0 (BUG-010 hardening): the payload comes from the
-      // render-time OFFER_PAYLOAD map (with a MY_OFFERS fallback);
-      // every failure path leaves a VISIBLE reason in the warning
-      // AND records shiftError on the response doc, so a silent
-      // skip is impossible; one automatic retry covers a webview
-      // network hiccup.
-      const o = OFFER_PAYLOAD[offerId] || (() => { const f = MY_OFFERS.find(x => x.id === offerId); if (!f) return null; const pf = myPayP_(f); return { event: f.event || "", dateISO: f.dateISO || "", startText: f.startText || "", endText: f.endText || "", job: f.job || "", city: f.city || "", address: f.address || "", rate: f.rate != null ? f.rate : "", payRate: pf ? pf.rate : "", payFlat: pf ? pf.flat : "" }; })();
-      if (typeof TowerSync === "undefined" || !TowerSync.offerShift) {
-        shiftErr = "the schedule service didn't load — close and reopen the portal, then tell the Office";
-      } else if (!o) {
-        shiftErr = "the offer details didn't load — reopen the portal and try again";
-      } else {
-        for (let attempt = 0; attempt < 2 && !onSchedule; attempt++) {
-          try {
-            const r = await TowerSync.offerShift(Object.assign({ offerId }, o));
-            if (r && r.shiftId) {
-              onSchedule = true;
-              await TessaMsg.respondToOffer(offerId, { email, name: MY_NAME_P || email }, response, { shiftId: r.shiftId });
-            } else { shiftErr = "the schedule service answered without a shift id"; }
-          } catch (e2) { console.warn("offerShift", e2); shiftErr = String(e2 && e2.message || e2).replace(/^Sync endpoint: /, ""); }
-          if (!onSchedule && attempt === 0) await new Promise(res => setTimeout(res, 1500));
-        }
-      }
-      if (!onSchedule && shiftErr) {
-        await TessaMsg.respondToOffer(offerId, { email, name: MY_NAME_P || email }, response, { shiftError: shiftErr }).catch(() => {});
-      }
-    }
     if (msg) {
-      if (response === "accepted" && onSchedule) { msg.textContent = "✓ You accepted — you're on the schedule. It will appear in My Shifts and your calendar."; msg.style.color = "#7fc97f"; }
-      else if (response === "accepted") { msg.textContent = "✓ You accepted — but the schedule update didn't go through" + (shiftErr ? " (" + shiftErr + ")" : "") + ". Please message the Office so Bismark confirms it by hand."; msg.style.color = "#e8c05c"; }
+      if (response === "accepted") { msg.textContent = "✓ You're in line — first-come queue. Bismark approves in order and you'll get an alert when you're approved."; msg.style.color = "#7fc97f"; }
       else { msg.textContent = "✓ You declined — thanks for answering."; msg.style.color = "#7fc97f"; }
     }
   } catch (e) {

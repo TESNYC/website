@@ -258,6 +258,9 @@ window.TessaMsg = (() => {
   async function closeOffer(offerId){
     await init().collection("jobOffers").doc(offerId).update({ status: "closed" });
   }
+  async function updateOffer(offerId, fields){
+    await init().collection("jobOffers").doc(offerId).update(fields || {});
+  }
   async function setOfferAssigned(offerId, assigned){
     await init().collection("jobOffers").doc(offerId).update({ assigned: assigned || [] });
   }
@@ -336,7 +339,7 @@ window.TessaMsg = (() => {
            chatIdFor, ensureChat, watchMyChats, watchPosts, watchRecentPosts, post, when,
            dmChatIdFor, ensureDmChat,
            createOffer, watchAllOffers, watchOffersFor, watchOfferResponses,
-           watchMyOfferResponse, respondToOffer, closeOffer, setOfferAssigned, blastOffer,
+           watchMyOfferResponse, respondToOffer, closeOffer, updateOffer, setOfferAssigned, blastOffer,
            currentPush, enablePush, saveNativePush, alertBoss,
            addCancel, watchCancels, setCancelStatus };
 })();

@@ -2349,7 +2349,7 @@ function esc(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replac
 async function staffDirectory(){
   if (DIRECTORY) return DIRECTORY;
   const rows = await TowerSync.loadStaffLogins();
-  DIRECTORY = (rows || []).filter(r => r.email).map(r => ({ email: String(r.email).trim(), name: ((r.first || "") + " " + (r.last || "")).trim(), last: r.last || "", first: r.first || "", zone: r.zone || "", core: !!r.core }));
+  DIRECTORY = (rows || []).filter(r => r.email).map(r => ({ email: String(r.email).trim(), name: ((r.first || "") + " " + (r.last || "")).trim(), last: r.last || "", first: r.first || "", zone: r.zone || "", core: !!r.core, licensedGuide: !!r.licensedGuide }));
   return DIRECTORY;
 }
 function shiftSummaryLine(s){
@@ -2794,12 +2794,12 @@ async function setupBossCal_(){
 function bossAlertAccept_(offer, resp){
   const who = resp.name || resp.email || "A staffer";
   const what = (offer.event || "") + " · " + (offer.dateLabel || offer.dateISO || "") + " · " + (offer.job || "");
-  if (window.TessaMsg && TessaMsg.alertBoss) TessaMsg.alertBoss("Job accepted — " + (offer.event || "TES"), who + " accepted: " + what).catch(() => {});
+  if (window.TessaMsg && TessaMsg.alertBoss) TessaMsg.alertBoss("Job offer — first in line: " + (offer.event || "TES"), who + " applied: " + what + " — approve from the queue").catch(() => {});
   const box = document.getElementById("bossAlerts");
   if (box) {
     box.style.display = "";
     const line = document.createElement("div");
-    line.innerHTML = "🔔 <strong>" + esc(who) + "</strong> accepted <strong>" + esc(offer.event || "") + "</strong> · " + esc(offer.dateLabel || offer.dateISO || "") + " · " + esc(offer.job || "") + ' <span style="color:#7fc97f">— shift is on the schedule ✓</span>';
+    line.innerHTML = "🔔 <strong>" + esc(who) + "</strong> applied for <strong>" + esc(offer.event || "") + "</strong> · " + esc(offer.dateLabel || offer.dateISO || "") + " · " + esc(offer.job || "") + ' <span style="color:#7fc97f">— in the queue, approve in order</span>';
     box.prepend(line);
   }
 }
@@ -2952,9 +2952,24 @@ function offerMessageBody_(o, pay){
   }
   if (o.address) body += "\n📍 " + o.address;
   if (o.notes) body += "\n" + o.notes;
-  body += "\n\nHow it works:\n• Tap Accept in your portal and the shift goes straight onto your schedule.\n• Can't make it? Tap Decline so we can offer it to the next person.\n• Offers go to our core team first and spots are limited — the sooner you answer, the better.\n\nQuestions? Message the office right from your portal.";
+  body += "\n\nHow it works:\n• Tap Accept in your portal to join the line — first come, first served.\n• Bismark approves from the queue in order; you\u2019ll get an alert when you\u2019re approved and the shift lands on your schedule.\n• If the position fills, you\u2019ll get a \u201cposition filled\u201d pop-up. Can\u2019t make it? Tap Decline.\n\nQuestions? Message the office right from your portal.";
   return body;
 }
+/* Licensed-guide flag (Dec 15, 2026): Staff Logins col O via the
+ * endpoint; until that deploy lands, a Rates-tab "Tour Guide"
+ * position row counts as licensed so the filter works today. */
+async function licensedGuideEmails_(dir){
+  const set = new Set((dir || []).filter(r => r.licensedGuide).map(r => String(r.email).toLowerCase()));
+  const rows = await loadRates_();
+  const key = x => String(x || "").trim().toLowerCase();
+  (rows || []).filter(r => key(r.position).indexOf("guide") >= 0).forEach(r => {
+    const a = key(r.first) + " " + key(r.last), b = key(r.last) + " " + key(r.first);
+    (dir || []).forEach(d => { const n = key(d.first) + " " + key(d.last); if (n === a || n === b) set.add(String(d.email).toLowerCase()); });
+  });
+  return set;
+}
+function respTime_(r){ const t = r && r.at; if (!t) return 0; if (t.seconds) return t.seconds * 1000; const d = new Date(t); return isNaN(d) ? 0 : d.getTime(); }
+function queueOf_(offerId){ return (OFFER_RESP[offerId] || []).filter(r => r.response === "accepted").slice().sort((a, b) => respTime_(a) - respTime_(b)); }
 async function sendOffer(){
   const status = document.getElementById("offStatus");
   const event = document.getElementById("offEvent").value.trim();
@@ -2972,6 +2987,16 @@ async function sendOffer(){
   }
   else { const pEl = document.getElementById("offPerson"); const picked = (pEl.dataset.email || "").toLowerCase(); const typed = pEl.value.trim().toLowerCase(); audience = dir.filter(r => (picked && r.email.toLowerCase() === picked) || r.name.toLowerCase() === typed || r.email.toLowerCase() === typed); label = audience.length ? audience[0].name : ""; }
   if (!audience.length) { status.textContent = "No recipients found for that audience."; status.style.color = "#e06c5c"; return; }
+  /* Position filter (Dec 15, 2026): licensed tour guides only —
+   * combined with the area/zone above, so only licensed guides IN
+   * the area get the alert. One-person offers are never filtered. */
+  const positionFilter = mode !== "person" && document.getElementById("offPositionFilter") ? document.getElementById("offPositionFilter").value : "";
+  if (positionFilter === "licensedGuide") {
+    const lic = await licensedGuideEmails_(dir);
+    audience = audience.filter(r => lic.has(String(r.email).toLowerCase()));
+    label += " · licensed tour guides";
+    if (!audience.length) { status.textContent = "No licensed tour guides in that area yet — flag them in Staff Logins (Licensed Guide column) or add a Tour Guide rate on the Rates tab."; status.style.color = "#e06c5c"; return; }
+  }
   /* Core-first (v0.49.0): with the toggle on, a group offer goes
    * to the audience's core staff only (tier 1); Bismark can blast
    * it to everyone else later from the offers list. The flags come
@@ -3012,7 +3037,7 @@ async function sendOffer(){
     zone: mode === "zone" ? zoneVal : city, rate: null, payByEmail, spots, address, notes,
     targets: recips.map(r => r.email), targetNames, audienceLabel: label,
     audienceMode: mode, audienceZone: mode === "zone" ? zoneVal : "",
-    coreFirst, tier: coreFirst ? 1 : 2,
+    coreFirst, tier: coreFirst ? 1 : 2, positionFilter,
     status: "open", assigned: [], createdBy: "bismark@traveleventstaffing.com" };
   const btn = document.getElementById("offSend");
   btn.disabled = true; status.textContent = "Sending…"; status.style.color = "#b8b8b8";
@@ -3041,14 +3066,14 @@ function renderOffers(){
       const resp = OFFER_RESP[o.id] || [];
       const acc = resp.filter(r => r.response === "accepted").length;
       const waiting = Math.max(0, (o.targets || []).length - resp.length);
-      return '<div class="mi-line"><strong>' + esc(o.event || "") + "</strong> · " + esc(o.job || "") + " · " + esc(o.dateLabel || o.dateISO || "") + " — ✓ " + acc + " in · … " + waiting + " waiting</div>";
+      return '<div class="mi-line"><strong>' + esc(o.event || "") + "</strong> · " + esc(o.job || "") + " · " + esc(o.dateLabel || o.dateISO || "") + " — 🧍 " + acc + " in line · … " + waiting + " waiting</div>";
     });
     if (openOffers.length > 4) lines.push("<div>+" + (openOffers.length - 4) + " more offers out</div>");
     setMiniInfo_("p-offers", lines.join(""));
   }
   el.innerHTML = OFFERS.length ? OFFERS.map(o => {
     const resp = OFFER_RESP[o.id] || [];
-    const acc = resp.filter(r => r.response === "accepted");
+    const acc = queueOf_(o.id);
     const dec = resp.filter(r => r.response === "declined");
     const answered = new Set(resp.map(r => String(r.email || "").toLowerCase()));
     const waiting = (o.targets || []).filter(em => !answered.has(String(em).toLowerCase()));
@@ -3058,16 +3083,17 @@ function renderOffers(){
     let html = `<div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px">
       <div class="offer-head" data-id="${o.id}" style="cursor:pointer">
         <strong>${esc(o.event || "")}</strong> <span style="color:#b8b8b8">${esc(o.dateLabel || o.dateISO || "")} · ${esc(o.job || "")}${o.city ? " · " + esc(o.city) : ""} → ${esc(o.audienceLabel || "")} · ${o.spots || 1} spot${(o.spots || 1) === 1 ? "" : "s"} · ${o.status === "closed" ? "closed" : "open"}${tierBadge}</span>
-        <div style="color:#b8b8b8;margin-top:4px">✓ ${acc.length} accepted · ✗ ${dec.length} declined · … ${waiting.length} waiting</div>
+        <div style="color:#b8b8b8;margin-top:4px">🧍 ${acc.length} in line · ✓ ${(o.assigned || []).length}/${o.spots || 1} approved${o.status === "filled" ? ' · <span style="color:#e8c05c">Position filled</span>' : ""} · ✗ ${dec.length} declined · … ${waiting.length} waiting</div>
       </div>`;
     if (OFFER_OPEN.has(o.id)) {
       html += '<div style="margin-top:8px;display:grid;gap:6px">';
-      if (acc.length) html += acc.map(r => {
+      if (acc.length) html += '<div style="color:var(--gold-light);font-weight:600">Queue — first come, first served</div>' + acc.map((r, qi) => {
         const em = String(r.email || "").toLowerCase();
-        return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="color:#7fc97f">✓ Accepted</span> <strong>${esc(r.name || nameOf(r.email))}</strong>` +
-          (assigned.has(em) ? '<span style="color:#7fc97f">— Assigned ✓</span>'
-            : (r.shiftId ? '<span style="color:#7fc97f">— On the schedule ✓</span>'
-            : `<button type="button" class="small offer-assign" data-offer="${o.id}" data-email="${esc(r.email)}">Assign</button>`)) + "</div>";
+        const when = respTime_(r) ? new Date(respTime_(r)).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+        return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="color:var(--gold-light);font-weight:700">#${qi + 1}</span> <strong>${esc(r.name || nameOf(r.email))}</strong>${when ? `<span style="color:#b8b8b8;font-size:.85em">applied ${esc(when)}</span>` : ""}` +
+          (assigned.has(em) || r.shiftId ? '<span style="color:#7fc97f">— Approved ✓ on the schedule</span>'
+            : (o.status === "filled" ? '<span style="color:#e8c05c">— Position filled</span>'
+            : `<button type="button" class="small offer-assign" data-offer="${o.id}" data-email="${esc(r.email)}">Approve</button>`)) + "</div>";
       }).join("");
       if (dec.length) html += dec.map(r => `<div><span style="color:#e06c5c">✗ Declined</span> <strong>${esc(r.name || nameOf(r.email))}</strong></div>`).join("");
       if (waiting.length) html += `<div style="color:#b8b8b8">Waiting on: ${waiting.map(nameOf).map(esc).join(", ")}</div>`;
@@ -3139,6 +3165,10 @@ async function blastOffer_(btn){
       const z = String(offer.audienceZone || "").toLowerCase();
       full = z ? dir.filter(r => String(r.zone || "").split(",").map(x => x.trim().toLowerCase()).includes(z)) : [];
     }
+    if (offer.positionFilter === "licensedGuide") {
+      const lic = await licensedGuideEmails_(dir);
+      full = full.filter(r => lic.has(String(r.email).toLowerCase()));
+    }
     const have = new Set((offer.targets || []).map(e => String(e).toLowerCase()));
     const fresh = full.filter(r => !have.has(String(r.email).toLowerCase()));
     const targets = (offer.targets || []).slice();
@@ -3209,7 +3239,19 @@ async function assignFromOffer_(btn){
     const assigned = (offer.assigned || []).slice();
     if (!assigned.map(e => String(e).toLowerCase()).includes(String(email).toLowerCase())) assigned.push(email);
     await TessaMsg.setOfferAssigned(offer.id, assigned);
-    OFFER_MSG[offer.id] = "✓ Assigned " + first + " " + last + " — shift created for " + money(shiftDaily(saved)) + ".";
+    OFFER_MSG[offer.id] = "✓ Approved " + first + " " + last + " — shift created for " + money(shiftDaily(saved)) + ".";
+    /* Spots full (Dec 15, 2026): flip to filled; everyone still in
+     * line or unanswered gets the position-filled alert + pop-up. */
+    if (assigned.length >= (offer.spots || 1) && offer.status !== "filled") {
+      await TessaMsg.updateOffer(offer.id, { status: "filled" });
+      const dirF = await staffDirectory();
+      const rest = (offer.targets || []).filter(em => !assigned.map(e => String(e).toLowerCase()).includes(String(em).toLowerCase()))
+        .map(em => dirF.find(r => String(r.email).toLowerCase() === String(em).toLowerCase()) || { email: em, name: (offer.targetNames || {})[em] || em });
+      if (rest.length) await TessaMsg.send({ recipients: rest, kind: "alert", title: "Position filled — " + (offer.event || "TES"),
+        body: "Position filled: " + (offer.event || "") + " · " + (offer.dateLabel || offer.dateISO || "") + " · " + (offer.job || "") + " filled first-come. Thanks for answering — the next offer will land in your portal.",
+        event: offer.event, offerId: offer.id, audienceLabel: offer.audienceLabel }).catch(() => {});
+      OFFER_MSG[offer.id] += " Position filled — everyone else alerted.";
+    }
     render();
   } catch (e) {
     OFFER_MSG[offer.id] = "Assign failed: " + e.message;
