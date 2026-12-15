@@ -697,6 +697,26 @@ function docTypeSelect_(d){
     opts.map(t => `<option value="${esc(t)}"${t === d.docType ? " selected" : ""}>${esc(t)}</option>`).join("") + "</select>";
 }
 
+
+/* Dec 15 2026 (Bismark): all document dates one format MM/DD/YYYY,
+ * chronological oldest first (same date: alphabetical by type).
+ * Endpoint rows arrive mixed (02/01/2026 vs 2025-12-10) — normalize
+ * at render so cached pages/endpoints can't show mixed formats. */
+function docDateKeyT_(v){
+  const s=String(v||"").trim(); let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m) return (+m[1])*10000+(+m[2])*100+(+m[3]);
+  m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if(m) return (+m[3])*10000+(+m[1])*100+(+m[2]);
+  const d=new Date(s); return isNaN(d)?0:d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();
+}
+function docDateFmtT_(v){
+  const k=docDateKeyT_(v); if(!k) return String(v||"");
+  const p=n=>String(n).padStart(2,"0");
+  return p(Math.floor(k/100)%100)+"/"+p(k%100)+"/"+Math.floor(k/10000);
+}
+function sortDocsChronoT_(rows){
+  return (rows||[]).slice().sort((a,b)=>docDateKeyT_(a.timestamp)-docDateKeyT_(b.timestamp)||String(a.docType||"").localeCompare(String(b.docType||"")));
+}
 function pktChip_(status){
   const colors = { Approved: "#7fc97f", Pending: "#f7d57b", Rejected: "#e06c5c", Requested: "#b8b8b8" };
   const c = colors[status] || "#b8b8b8";
@@ -714,18 +734,18 @@ async function loadPackets(){
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${p.items.map(it => `<span>${esc(it.item)} ${pktChip_(it.status)}</span>`).join("")}</div>
       </div>`).join("")
       : '<p style="color:#b8b8b8">No packets in flight. Send the first one above.</p>';
-    const pending = docs.filter(d => d.status === "Pending");
+    const pending = sortDocsChronoT_(docs.filter(d => d.status === "Pending"));
     const doneAll = docs.filter(d => d.status !== "Pending");
     // Bismark (Dec 7 2026): Approved documents shows only the 5 most
     // recent — older ones fall off the list. Records stay in the Staff
     // Documents log and in each staffer's own portal view.
-    const done = doneAll.slice().sort((x, y) => (y.row || 0) - (x.row || 0)).slice(0, 5);
+    const done = sortDocsChronoT_(doneAll.slice().sort((x, y) => docDateKeyT_(y.timestamp) - docDateKeyT_(x.timestamp) || (y.row || 0) - (x.row || 0)).slice(0, 5));
     document.getElementById("docCount").textContent = pending.length ? "(" + pending.length + " waiting approval)" : "";
     const pktStatus = pending.length ? "<strong>" + pending.length + "</strong> document" + (pending.length === 1 ? "" : "s") + " waiting for your approval" : (packets.length ? packets.length + " packet" + (packets.length === 1 ? "" : "s") + " in flight · no documents waiting" : "No packets in flight");
     setMiniInfo_("p-documents", pktStatus + '<div class="mini-pkt"><div class="mi-row"><input id="pktMiniName" type="text" placeholder="Full name" autocomplete="off"><input id="pktMiniEmail" type="email" placeholder="Email" autocomplete="off"></div><div class="mi-row"><select id="pktMiniZone"><option value="">City — pick one</option><option>NYC</option><option>Boston</option><option>LA</option><option>SF</option><option>DC</option><option>Philadelphia</option><option>Orlando</option><option>Miami</option><option>Hartford</option><option>Port Canaveral</option></select><label style="flex:none;display:flex;gap:5px;align-items:center;color:#b8b8b8;font-size:.85rem"><input type="checkbox" id="pktMiniCore" style="width:auto"> Core staff</label></div><div class="mi-row"><button type="button" id="pktMiniSend">Send packet</button><span class="mini-pkt-status" style="flex:1"></span></div></div>');
     document.getElementById("docQueue").innerHTML = pending.length ? pending.map(d =>
       `<div class="controls" style="align-items:center">
-        <span><strong>${esc(d.first)} ${esc(d.last)}</strong> — ${esc(d.docType)} <span style="color:#b8b8b8">${esc(d.timestamp)}</span>${d.note ? ' <span style="color:#b8b8b8">' + esc(d.note) + "</span>" : ""}</span>
+        <span><strong>${esc(d.first)} ${esc(d.last)}</strong> — ${esc(d.docType)} <span style="color:#b8b8b8">${docDateFmtT_(d.timestamp)}</span>${d.note ? ' <span style="color:#b8b8b8">' + esc(d.note) + "</span>" : ""}</span>
         ${d.url ? '<a href="' + esc(d.url) + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : ""}
         ${docTypeSelect_(d)}
         <button class="small doc-review" type="button" data-row="${d.row}" data-decision="approve">Approve</button>
@@ -734,19 +754,19 @@ async function loadPackets(){
       : '<p style="color:#b8b8b8">Nothing waiting — documents staff send will appear here for approval.</p>';
     document.getElementById("docList").innerHTML = done.length
       ? `<div style="overflow-x:auto"><table><thead><tr><th>Staff</th><th>Document</th><th>Uploaded</th><th>Status</th><th>File</th></tr></thead><tbody>` +
-        done.map(d => `<tr><td><strong>${esc(d.first)} ${esc(d.last)}</strong></td><td>${esc(d.docType)}</td><td>${esc(d.timestamp)}</td><td>${esc(d.status || "Approved")}</td>` +
+        done.map(d => `<tr><td><strong>${esc(d.first)} ${esc(d.last)}</strong></td><td>${esc(d.docType)}</td><td>${docDateFmtT_(d.timestamp)}</td><td>${esc(d.status || "Approved")}</td>` +
           `<td>${d.url ? '<a href="' + esc(d.url) + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("") +
         `</tbody></table></div>`
       : '<p style="color:#b8b8b8">No approved documents yet.</p>';
     // Staff Invoices panel (Dec 7 2026): invoices live in their OWN
     // section, not inside Onboarding Packets — newest 5, from the
     // same documents feed.
-    const invDocs = docs.filter(d => d.docType === "Invoice" && d.status !== "Pending")
-      .slice().sort((x, y) => (y.row || 0) - (x.row || 0)).slice(0, 5);
+    const invDocs = sortDocsChronoT_(docs.filter(d => d.docType === "Invoice" && d.status !== "Pending")
+      .slice().sort((x, y) => docDateKeyT_(y.timestamp) - docDateKeyT_(x.timestamp) || (y.row || 0) - (x.row || 0)).slice(0, 5));
     const invListEl = document.getElementById("invList");
     if (invListEl) invListEl.innerHTML = invDocs.length
       ? `<div style="overflow-x:auto"><table><thead><tr><th>Staff</th><th>Uploaded</th><th>File</th></tr></thead><tbody>` +
-        invDocs.map(d => `<tr><td><strong>${esc(d.first)} ${esc(d.last)}</strong></td><td>${esc(d.timestamp)}</td>` +
+        invDocs.map(d => `<tr><td><strong>${esc(d.first)} ${esc(d.last)}</strong></td><td>${docDateFmtT_(d.timestamp)}</td>` +
           `<td>${d.url ? '<a href="' + esc(d.url) + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("") +
         `</tbody></table></div>`
       : '<p style="color:#b8b8b8">No invoices on file yet.</p>';
@@ -2133,8 +2153,8 @@ async function loadStaffView(){
     const expRows = (data.expenses || []).map(r =>
       `<tr><td>${fmtClockDate(r)}</td><td>${r.event}</td><td>${money(r.amount)}</td><td>${r.reason}</td><td>${r.status}</td>` +
       `<td>${r.receipt ? '<a href="' + r.receipt + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("");
-    const docRows = (data.documents || []).map(r =>
-      `<tr><td>${r.docType}</td><td>${r.timestamp}</td><td>${r.note || ""}</td>` +
+    const docRows = sortDocsChronoT_(data.documents || []).map(r =>
+      `<tr><td>${r.docType}</td><td>${docDateFmtT_(r.timestamp)}</td><td>${r.note || ""}</td>` +
       `<td>${r.url ? '<a href="' + r.url + '" target="_blank" rel="noopener" style="color:var(--gold)">View</a>' : "—"}</td></tr>`).join("");
     out.innerHTML =
       `<div class="stats" style="margin-top:6px">

@@ -359,7 +359,7 @@
 <script src="app-login.js?v=16"></script>
 <script src="../tower/auth.js?v=228"></script>
 <script src="../tower/messaging.js?v=16"></script>
-<script src="portal.js?v=271"></script>
+<script src="portal.js?v=272"></script>
 <script src="ads.js?v=7"></script>
 <script>
 /* Self-busting shell (Dec 13 2026): GitHub Pages sends max-age=600,
@@ -369,7 +369,7 @@
  * the network (no-store) what the current build is, and if this
  * copy is behind, reloads itself once with a cache-busting URL.
  * Future ships land on the next open, no reinstall, no waiting. */
-(function(){var PAGE_BUILD=274;try{
+(function(){var PAGE_BUILD=275;try{
   if(sessionStorage.getItem("tessaBustFor")==String(PAGE_BUILD))return;
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(j&&j.build&&j.build>PAGE_BUILD){

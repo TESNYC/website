@@ -136,6 +136,28 @@ function fmtDate_(v) {
   }
   return String(v == null ? "" : v);
 }
+/* Dec 15 2026 (Bismark): document dates one format MM/DD/YYYY,
+ * chronological oldest first (same date: alphabetical by type). */
+function docDate_(v) {
+  if (Object.prototype.toString.call(v) === "[object Date]" && !isNaN(v))
+    return Utilities.formatDate(v, sheetTz_(), "MM/dd/yyyy");
+  var s = String(v == null ? "" : v).trim(), m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  function p2(n) { return (n < 10 ? "0" : "") + n; }
+  if (m) return p2(+m[2]) + "/" + p2(+m[3]) + "/" + m[1];
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return p2(+m[1]) + "/" + p2(+m[2]) + "/" + m[3];
+  return s;
+}
+function docDateKey_(v) {
+  var m = String(v || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return m ? (+m[3]) * 10000 + (+m[1]) * 100 + (+m[2]) : 0;
+}
+function sortDocsChrono_(rows) {
+  return rows.slice().sort(function (a, b) {
+    return docDateKey_(a.timestamp) - docDateKey_(b.timestamp) ||
+      String(a.docType || "").localeCompare(String(b.docType || ""));
+  });
+}
 function monthName_(v) {
   if (Object.prototype.toString.call(v) === "[object Date]" && !isNaN(v)) return MONTHS[v.getMonth()];
   var s = String(v == null ? "" : v).trim();
@@ -162,10 +184,35 @@ function rowToShift_(row, bg) {
     total: num_(row[11]), expenses: num_(row[12]), balanceToMin: num_(row[13]),
     dailyTotal: num_(row[14]), paidDate: fmtDate_(row[16]),
     shiftId: String(row[17] || ""), owed: String(bg || "").toLowerCase() === YELLOW,
+    scheduled: String(bg || "").toLowerCase() === GREEN,
+    paid: String(bg || "").toLowerCase() !== YELLOW && String(bg || "").toLowerCase() !== GREEN,
     city: "",
     tz: String(row[18] || ""), siteAddress: String(row[19] || ""),
     siteLat: num_(row[20]), siteLng: num_(row[21]), siteRadius: num_(row[22]), client: String(row[23] || ""), report: fmtReport_(row[24], row[18])
   };
+}
+
+/* Earnings — Year to Date (Bismark, Dec 14 2026, revised same day):
+ * PAID shifts only. A shift counts once it is paid (row neither
+ * yellow/owed nor green/scheduled); owed-but-unpaid shifts do NOT
+ * count until Bismark pays them, and future scheduled shifts never
+ * count. Shift pay only (Total column; expenses excluded). Computed
+ * HERE in the endpoint data so the number is right even before a
+ * cached portal page refreshes; the portal render applies the same
+ * rule as fallback. */
+function earningsYtd_(shifts) {
+  var todayStr = Utilities.formatDate(new Date(), sheetTz_(), "yyyy-MM-dd");
+  var year = Number(todayStr.slice(0, 4));
+  var sum = 0;
+  (shifts || []).forEach(function (s) {
+    if (!s.paid || Number(s.year) !== year) return;
+    var mi = MONTHS.indexOf(s.month);
+    if (mi < 0) return;
+    var dStr = s.year + "-" + ("0" + (mi + 1)).slice(-2) + "-" + ("0" + Number(s.day)).slice(-2);
+    if (dStr > todayStr) return;
+    sum += num_(s.total) || (num_(s.hours) * num_(s.rate) + num_(s.balanceToMin));
+  });
+  return Math.round(sum * 100) / 100;
 }
 
 function readShifts_(tabName) {
@@ -533,7 +580,7 @@ function readDocLog_() {
   for (var i = 1; i < vals.length; i++) {
     var r = vals[i];
     if (!r[1] && !r[5]) continue;
-    out.push({ row: i + 1, timestamp: fmtDate_(r[0]), email: String(r[1] || ""), last: String(r[2] || ""), first: String(r[3] || ""),
+    out.push({ row: i + 1, timestamp: docDate_(r[0]), email: String(r[1] || ""), last: String(r[2] || ""), first: String(r[3] || ""),
       docType: String(r[4] || ""), fileName: String(r[5] || ""), url: String(r[6] || ""), note: String(r[7] || ""),
       status: String(r[8] || ""), fileId: String(r[9] || "") });
   }
@@ -1876,7 +1923,7 @@ function doGet(e) {
       var mine = readShiftsCached_(p.tab || "2026").filter(function (s) {
         return samePerson_(s.last, s.first, rec.last, rec.first);
       });
-      return json_({ approved: true, linked: true, name: rec.first + " " + rec.last, mustReset: String(rec.mustReset || "").toLowerCase() === "yes", shifts: mine });
+      return json_({ approved: true, linked: true, name: rec.first + " " + rec.last, mustReset: String(rec.mustReset || "").toLowerCase() === "yes", earningsYtd: earningsYtd_(mine), shifts: mine });
     }
     if (p.action === "myclock") {
       // A staffer's own clock sessions (any status), newest first.
@@ -1891,10 +1938,9 @@ function doGet(e) {
       return json_(mineExp.slice(0, 50));
     }
     if (p.action === "mydocuments") {
-      // A staffer's own uploaded onboarding documents, newest first.
-      var mineDocs = readDocLog_().filter(function (x) { return x.email.trim().toLowerCase() === email; });
-      mineDocs.reverse();
-      return json_(mineDocs.slice(0, 50));
+      // A staffer's own documents, chronological oldest first.
+      var mineDocs = sortDocsChrono_(readDocLog_().filter(function (x) { return x.email.trim().toLowerCase() === email; }));
+      return json_(mineDocs.slice(-50));
     }
     if (p.action === "mydocfile") {
       // V48 (Dec 6 2026): the actual FILE behind one My Documents row,
@@ -2008,11 +2054,10 @@ if (p.action === "staffView") {
         return x.last.toLowerCase() === vLast && x.first.toLowerCase() === vFirst;
       });
       vExp.reverse();
-      var vDocs = readDocLog_().filter(function (x) {
+      var vDocs = sortDocsChrono_(readDocLog_().filter(function (x) {
         return x.last.toLowerCase() === vLast && x.first.toLowerCase() === vFirst;
-      });
-      vDocs.reverse();
-      return json_({ name: p.first + " " + p.last, shifts: vShifts, expenses: vExp.slice(0, 50), documents: vDocs.slice(0, 50) });
+      }));
+      return json_({ name: p.first + " " + p.last, earningsYtd: earningsYtd_(vShifts), shifts: vShifts, expenses: vExp.slice(0, 50), documents: vDocs.slice(-50) });
     }
     if (p.action === "staffDocuments") {
       var allDocs = readDocLog_();
@@ -2022,8 +2067,8 @@ if (p.action === "staffView") {
       // data, so the list is short even from a cached copy of the
       // Tower page. Pending rows always pass through in full; the
       // full history stays in the Staff Documents log.
-      var pendDocs = allDocs.filter(function (d) { return d.status === "Pending"; });
-      var doneDocs = allDocs.filter(function (d) { return d.status !== "Pending"; }).slice(0, 5);
+      var pendDocs = sortDocsChrono_(allDocs.filter(function (d) { return d.status === "Pending"; }));
+      var doneDocs = sortDocsChrono_(allDocs.filter(function (d) { return d.status !== "Pending"; }).slice(0, 5));
       return json_(pendDocs.concat(doneDocs).slice(0, 200));
     }
     if (p.action === "vendorPay") return json_(readVendors_());

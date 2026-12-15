@@ -564,6 +564,26 @@ function setupDocuments() {
   loadMyDocuments();
 }
 
+
+/* Dec 15 2026 (Bismark): all document dates one format MM/DD/YYYY,
+ * chronological oldest first (same date: alphabetical by type).
+ * Endpoint rows arrive mixed (02/01/2026 vs 2025-12-10) — normalize
+ * at render so cached pages/endpoints can't show mixed formats. */
+function docDateKey_(v){
+  const s=String(v||"").trim(); let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m) return (+m[1])*10000+(+m[2])*100+(+m[3]);
+  m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if(m) return (+m[3])*10000+(+m[1])*100+(+m[2]);
+  const d=new Date(s); return isNaN(d)?0:d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();
+}
+function docDateFmt_(v){
+  const k=docDateKey_(v); if(!k) return String(v||"");
+  const p=n=>String(n).padStart(2,"0");
+  return p(Math.floor(k/100)%100)+"/"+p(k%100)+"/"+Math.floor(k/10000);
+}
+function sortDocsChrono_(rows){
+  return (rows||[]).slice().sort((a,b)=>docDateKey_(a.timestamp)-docDateKey_(b.timestamp)||String(a.docType||"").localeCompare(String(b.docType||"")));
+}
 function docStatusHtml_(status) {
   // Approval-first: documents wait for Bismark's review in the Tower.
   // No status = filed before the approval flow existed = on file.
@@ -576,9 +596,9 @@ async function loadMyDocuments() {
   const body = document.getElementById("docBody");
   if (!body) return;
   try {
-    const rows = await TowerSync.loadMyDocuments();
+    const rows = sortDocsChrono_(await TowerSync.loadMyDocuments());
     body.innerHTML = rows.length ? rows.map(r =>
-      `<tr><td>${escP(r.docType || "")}</td><td>${r.timestamp || ""}</td><td>${escP(r.note || "")}</td>` +
+      `<tr><td>${escP(r.docType || "")}</td><td>${docDateFmt_(r.timestamp)}</td><td>${escP(r.note || "")}</td>` +
       `<td>${docStatusHtml_(r.status || "")}</td>` +
       `<td>${r.fileId ? '<button type="button" class="docview" data-docrow="' + r.row + '" style="background:none;border:none;color:var(--gold);cursor:pointer;font:inherit;padding:0">View</button>' : "—"}</td></tr>`).join("")
       : "<tr><td colspan='5'>No documents uploaded yet.</td></tr>";
