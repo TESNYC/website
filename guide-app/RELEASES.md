@@ -48,6 +48,13 @@ folder.
   App Store Connect ~50 min after the bundle34 push (runner
   capacity suspected, same day as TES ONSITE build 66 delay);
   this note re-triggers the workflow unchanged.
+  Re-dispatch 2 Dec 14, 2026 (~7:05 PM ET): still no build in
+  App Store Connect ~4 hours after the first bundle34 push and
+  ~3 hours after re-dispatch 1. GitHub macOS arm64 jobs were
+  being cancelled in queue without a runner all day Dec 14
+  (capacity), so both runs are presumed dead in queue; this
+  note re-triggers the workflow unchanged. Bundle in Firebase
+  is unchanged (7,747,656 bytes, md5 above).
 - App Store rating prompt (owner-approved Dec 10, 2026): local
   `TesReviewPlugin` in AppDelegate.swift exposes Apple's official
   StoreKit review prompt; `TesBridgeViewController`
