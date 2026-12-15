@@ -11,13 +11,13 @@
  * screen asks the phone to verify the user, reads the credentials back
  * out of the Keychain, and signs in with them.
  *
- * AUTOMATIC UNLOCK (Dec 4 2026): once Face ID is established, the
- * scan starts BY ITSELF when the login/lock screen arrives (cold
- * open, or the 3-minute timeout lock) — no button tap first. A
- * failed/cancelled scan leaves the full login screen (with the
- * button as manual retry); a deliberate sign-out lands on the login
- * screen WITHOUT an automatic scan. See the gate's AUTO FACE ID
- * note and maybeAutoUnlock below.
+ * NO AUTOMATIC UNLOCK (Bismark, Dec 15 2026): he turned Face ID
+ * OFF for TES OnSite in iOS Settings and the app still prompted
+ * his face at login. Login NEVER starts a biometric scan by
+ * itself — cold open and timeout lock land on the plain login
+ * screen, manual password entry only. The "Unlock with Face ID"
+ * button remains a deliberate tap for anyone who keeps Face ID
+ * on; nothing scans without that tap.
  *
  * This file only does anything inside the native app (Capacitor). In a
  * regular browser it stays completely inert. It also only activates after
@@ -253,7 +253,7 @@
       skipAuto = sessionStorage.getItem(SKIP_KEY) === "1";
       if (skipAuto) sessionStorage.removeItem(SKIP_KEY);
     } catch (e) { /* ignore */ }
-    autoUnlockArmed = !skipAuto;
+    autoUnlockArmed = false; // Dec 15 2026: never auto-scan (see header)
   }
   window.TessaAppGate = {
     /* Called by tower/auth.js on EVERY auth-state event, before it
@@ -343,9 +343,10 @@
      * failed or cancelled auto-scan never re-prompts in a loop; the
      * manual "Unlock with Face ID" button is the retry. */
     consumeAutoUnlock: function () {
-      if (!autoUnlockArmed) return false;
+      // Dec 15 2026: automatic Face ID is OFF for good — login
+      // never prompts a face scan on arrival.
       autoUnlockArmed = false;
-      return true;
+      return false;
     },
     /* App entry routing (see the APP ENTRY ROUTING note above).
      * Called by tower/auth.js on every auth event on Tower pages,
@@ -437,7 +438,7 @@
     if (window.PORTAL_LOGIN) {
       active = true;
       sawFirst = true; // intercept() is for cold opens; we sign out directly here
-      autoUnlockArmed = true; // a lock landing is an auto-unlock arrival
+      autoUnlockArmed = false; // Dec 15 2026: lock lands on plain login, no scan
       document.documentElement.classList.add("app-gate");
       try {
         var p = firebase.auth().signOut();
@@ -579,6 +580,7 @@
    * neutral: the same plugin and the same code path serve iOS Face
    * ID and Android fingerprint/face unlock. */
   async function maybeAutoUnlock() {
+    return; // Dec 15 2026: no automatic biometric prompt, ever.
     try {
       if (!window.TessaAppGate || !window.TessaAppGate.consumeAutoUnlock()) return;
       var p = plugin();
@@ -657,7 +659,7 @@
       wrap.style.cssText = "position:relative;display:block";
       var input = document.createElement("input");
       input.type = "password";
-      input.autocomplete = "current-password";
+      input.autocomplete = "off"; // no iCloud Passwords Face ID autofill prompt
       input.placeholder = "Your current password";
       input.style.cssText = "width:100%;padding:12px;padding-right:42px;font-size:16px";
       var eye = document.createElement("button");

@@ -13,7 +13,7 @@
  * once with a cache-busting URL. Future Tower ships land on the
  * next app open — no reinstall, no waiting, no cache clearing.
  * On every Tower ship: bump PAGE_BUILD here AND tower/build.json. */
-(function(){var PAGE_BUILD=319;try{
+(function(){var PAGE_BUILD=320;try{
   if(sessionStorage.getItem("towerBustFor")==String(PAGE_BUILD))return;
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(j&&j.build&&j.build>PAGE_BUILD){
@@ -501,8 +501,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
-<script src="../portal/app-login.js?v=16"></script>
-<script src="auth.js?v=228"></script>
+<script src="../portal/app-login.js?v=17"></script>
+<script src="auth.js?v=229"></script>
 <script src="sync.js?v=253"></script>
 <script src="messaging.js?v=16"></script>
 <script src="tower.js?v=315"></script>
