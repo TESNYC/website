@@ -8,6 +8,14 @@ folder.
 
 ## Unreleased - next build
 
+- Story Path entry findability fix (owner report Dec 14, 2026
+  8:17 PM ET, "No 11 lessons in build 36"): bundle35 anchored the
+  Home Story Path card after the full level road, buried below the
+  fold. bundle36 (7,818,525 bytes, md5
+  4f590306d45df8f0194da64ae7c15513; `integrate_bundle36.py` on
+  bundle35) moves the card above the road and adds a Story Path
+  row to the Home menu. If Apple kicks back build 32, the lessons
+  build with this fix is the resubmission vehicle.
 - Story Path lessons (owner order Dec 14, 2026 7:56 PM ET): 11 era
   video lessons integrated in bundle35 (7,817,882 bytes, md5
   26ab41fde10980608ed28bcf44b85a66; `integrate_bundle35.py` on
