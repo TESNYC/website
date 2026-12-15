@@ -8,6 +8,17 @@ folder.
 
 ## Unreleased - next build
 
+- Story Path lessons (owner order Dec 14, 2026 7:56 PM ET): 11 era
+  video lessons integrated in bundle35 (7,817,882 bytes, md5
+  26ab41fde10980608ed28bcf44b85a66; `integrate_bundle35.py` on
+  bundle34). Second road from Home, sequential unlock on watched,
+  in-app streaming player (Firebase Storage
+  `site-media/story-path/lesson-<n>-final-v4.mp4`), written story
+  under video (English-only), pre-roll interstitial per lesson
+  (ad-free/welcome skip, preview sample ads), TES Academy house
+  sponsor card open/close + road stop, sponsors remote-editable
+  via `site-media/story-path/sponsors.json`. If Apple kicks back
+  build 32, this lessons build is the resubmission vehicle.
 - Ad-Free Monthly purchase flow (Dec 14, 2026): build 31 was
   rejected Dec 10 under Guideline 2.1(b) — the reviewer could not
   locate the subscription because the "Go ad-free" button only
