@@ -187,11 +187,18 @@ function renderMine_(data) {
     document.getElementById("pTitle").textContent = "✅ Completed Shifts — " + (data.name || "");
     document.getElementById("pTitleUp").textContent = "🆕 Upcoming Shifts — " + (data.name || "");
     document.getElementById("pOwed").textContent = money(owedSum);
-    /* Earnings — Year to Date (Bismark, Dec 14 2026): shift pay
-     * (shiftTotal, expenses excluded) for shifts worked this year
-     * up to today, paid + owed; future scheduled shifts excluded. */
-    const ytdSum = shifts.filter(s => { const d = shiftDate(s); return d.getFullYear() === now.getFullYear() && d <= now; })
-      .reduce((a, s) => a + shiftTotal(s), 0);
+    /* Earnings — Year to Date (Bismark, Dec 14 2026, revised same
+     * day): PAID shifts only — "YTD should not change unless I pay
+     * the last shift." Owed-but-unpaid shifts do not count until
+     * paid; future scheduled shifts never count. Shift pay only
+     * (shiftTotal, expenses excluded). The endpoint computes it in
+     * the data (earningsYtd); this render applies the same rule as
+     * fallback for older payloads/caches. */
+    const ytdSum = (typeof data.earningsYtd === "number") ? data.earningsYtd
+      : shifts.filter(s => { const d = shiftDate(s);
+          const paid = (typeof s.paid === "boolean") ? s.paid : ShiftStatus(s) === "Paid";
+          return paid && d.getFullYear() === now.getFullYear() && d <= now; })
+        .reduce((a, s) => a + shiftTotal(s), 0);
     document.getElementById("pYtd").textContent = money(ytdSum);
     document.getElementById("pYtdSub").textContent = String(now.getFullYear());
     document.getElementById("pHours").textContent = thisMonth.reduce((a, s) => a + (Number(s.hours) || 0), 0);
