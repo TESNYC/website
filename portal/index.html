@@ -73,8 +73,8 @@
     <h2>🔑 Set Your Password</h2>
     <p style="color:#b8b8b8">You're signed in with a temporary password. Set your own password to continue — you only do this once.</p>
     <form class="shift" id="resetForm">
-      <label>New password <input id="rsNew" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
-      <label>Confirm password <input id="rsConfirm" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+      <label>New password <input id="rsNew" type="text" style="-webkit-text-security:disc" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+      <label>Confirm password <input id="rsConfirm" type="text" style="-webkit-text-security:disc" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
       <div style="display:flex;gap:8px;align-items:end"><button type="submit" id="rsSubmit">Set My Password</button></div>
     </form>
     <p id="rsMsg" style="margin-top:10px"></p>
@@ -356,8 +356,8 @@
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true; window.PORTAL_LOGIN = true;</script>
 <script src="../tower/sync.js?v=255"></script>
-<script src="app-login.js?v=17"></script>
-<script src="../tower/auth.js?v=229"></script>
+<script src="app-login.js?v=18"></script>
+<script src="../tower/auth.js?v=230"></script>
 <script src="../tower/messaging.js?v=16"></script>
 <script src="portal.js?v=272"></script>
 <script src="ads.js?v=7"></script>
@@ -369,7 +369,7 @@
  * the network (no-store) what the current build is, and if this
  * copy is behind, reloads itself once with a cache-busting URL.
  * Future ships land on the next open, no reinstall, no waiting. */
-(function(){var PAGE_BUILD=276;try{
+(function(){var PAGE_BUILD=277;try{
   if(sessionStorage.getItem("tessaBustFor")==String(PAGE_BUILD))return;
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
     if(j&&j.build&&j.build>PAGE_BUILD){

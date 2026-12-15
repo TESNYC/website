@@ -81,6 +81,12 @@
   window.tesMaskWithEye = function (input, opts) {
     if (!input || input.__tesEye) return input;
     input.__tesEye = true;
+    // Dec 15 2026 (second report): iOS Password AutoFill ignores
+    // autocomplete="off" on type=password and Face-ID-prompts on tap.
+    // A text field masked with -webkit-text-security is invisible to
+    // the credential manager — no autofill, no face prompt, ever.
+    const secureMask = !!(window.CSS && CSS.supports && CSS.supports("-webkit-text-security", "disc"));
+    if (secureMask) { input.type = "text"; input.style.webkitTextSecurity = "disc"; }
     const textToggle = !!(opts && opts.textToggle);
     const wrap = document.createElement("span");
     wrap.style.cssText = "position:relative;display:block";
@@ -97,8 +103,9 @@
       ? "position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:.95rem;font-weight:600;padding:6px 2px;color:#a26f20;text-decoration:underline"
       : "position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1.05rem;padding:6px;color:inherit";
     eye.onclick = () => {
-      const show = input.type === "password";
-      input.type = show ? "text" : "password";
+      const show = secureMask ? input.style.webkitTextSecurity === "disc" : input.type === "password";
+      if (secureMask) input.style.webkitTextSecurity = show ? "none" : "disc";
+      else input.type = show ? "text" : "password";
       if (textToggle) eye.textContent = show ? "Hide" : "Show";
       else eye.style.opacity = show ? "0.45" : "1";
       input.focus();
@@ -261,8 +268,8 @@
     panel.style.cssText = "display:grid;gap:8px;width:100%;max-width:340px;margin-top:10px";
     panel.innerHTML =
       '<div style="font-size:.9rem;color:var(--mut)">' + (hasPasswordProvider(u) ? 'Change the password for ' : 'Set a password for ') + '<b>' + u.email + '</b> so you can sign in by typing it — for example in the mobile app.</div>' +
-      '<input id="spNew" type="password" placeholder="New password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">' +
-      '<input id="spConfirm" type="password" placeholder="Type it again" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">' +
+      '<input id="spNew" type="text" style="-webkit-text-security:disc" placeholder="New password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">' +
+      '<input id="spConfirm" type="text" style="-webkit-text-security:disc" placeholder="Type it again" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">' +
       '<div id="spRules" style="display:grid;gap:2px"></div>' +
       '<div style="display:flex;gap:6px">' +
         '<button id="spGo" style="flex:1;padding:10px">Set password</button>' +
@@ -415,10 +422,10 @@
     area.innerHTML =
       '<div style="display:grid;gap:10px;width:100%;max-width:340px">' +
         '<span style="position:relative;display:block">' +
-          '<input id="authEmail" type="email" placeholder="Email (your username)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">' +
+          '<input id="authEmail" type="text" inputmode="email" name="tes-user-field" placeholder="Email (your username)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">' +
           '<button type="button" id="authFaceGlyph" aria-label="Unlock with Face ID" title="Unlock with Face ID" style="display:none;position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;padding:5px;color:#a26f20;line-height:0">' + FACE_GLYPH + '</button>' +
         '</span>' +
-        '<input id="authPass" type="password" placeholder="Password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">' +
+        '<input id="authPass" type="text" name="tes-pass-field" style="-webkit-text-security:disc" placeholder="Password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">' +
         '<label class="tes-save-user"><input type="checkbox" id="authSaveUser"> Save username</label>' +
         '<div style="display:flex;gap:6px">' +
           '<button id="authIn" style="flex:1;padding:12px">Sign in</button>' +

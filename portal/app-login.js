@@ -483,11 +483,31 @@
 (function () {
   var SERVER = "tessa.traveleventstaffing.com";
   var FLAG = "tessaBioEnrolled";
+  /* OPT-IN ONLY (Bismark, Dec 15 2026, second report): Face ID off in
+   * iOS Settings still prompted. Remaining paths were ours: the silent
+   * Keychain credential refresh after every password sign-in (a
+   * biometric-protected Keychain write can scan), and any plugin call
+   * made before the user ever approved Face ID in-app. By construction
+   * now: NO native biometric plugin call of any kind — no isAvailable,
+   * no verifyIdentity, no get/setCredentials — unless the user tapped
+   * "Enable Face ID" in this app (tessaBioOptIn). Legacy enrolled
+   * devices without that flag are treated as OFF: no unlock button, no
+   * silent refresh, no offer. Declining the offer is permanent. */
+  var OPTIN = "tessaBioOptIn";
+  var DECLINED = "tessaBioDeclined";
+  function bioOptIn() { try { return localStorage.getItem(OPTIN) === "1"; } catch (e) { return false; } }
+  function bioDeclined() { try { return localStorage.getItem(DECLINED) === "1"; } catch (e) { return false; } }
+  var enrollmentApproved = false; // set only by the Enable tap, this session
 
   function plugin() {
+    if (!bioOptIn() && !enrollmentApproved) return null; // never touch the plugin unapproved
     var C = window.Capacitor;
     if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform()) return null;
     return (C.Plugins && C.Plugins.NativeBiometric) || null;
+  }
+  function nativeApp() {
+    var C = window.Capacitor;
+    return !!(C && typeof C.isNativePlatform === "function" && C.isNativePlatform());
   }
   function platform() {
     var C = window.Capacitor;
@@ -658,8 +678,10 @@
       var wrap = document.createElement("span");
       wrap.style.cssText = "position:relative;display:block";
       var input = document.createElement("input");
-      input.type = "password";
-      input.autocomplete = "off"; // no iCloud Passwords Face ID autofill prompt
+      input.type = "text";
+      input.style.webkitTextSecurity = "disc"; // masked, but iOS credential manager never sees a password field
+      input.autocomplete = "off";
+      input.setAttribute("autocapitalize", "none"); input.setAttribute("autocorrect", "off"); input.spellcheck = false;
       input.placeholder = "Your current password";
       input.style.cssText = "width:100%;padding:12px;padding-right:42px;font-size:16px";
       var eye = document.createElement("button");
@@ -669,8 +691,8 @@
       eye.title = "Show / hide password";
       eye.style.cssText = "position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:1.05rem;padding:6px;color:#f2f2f2";
       eye.onclick = function () {
-        var show = input.type === "password";
-        input.type = show ? "text" : "password";
+        var show = input.style.webkitTextSecurity === "disc";
+        input.style.webkitTextSecurity = show ? "none" : "disc";
         eye.style.opacity = show ? "0.45" : "1";
         input.focus();
       };
@@ -896,11 +918,13 @@
         try { cur = firebase.auth().currentUser; } catch (e) { return; }
         if (!cur || cur.uid !== u.uid) return;
         if (window.TessaAppGate && window.TessaAppGate.blocksEnrollment()) return;
-        var p = plugin();
-        if (!p || !(await available(p))) return;
-        if (window.__tessaNavigatingToTower) return;
+        if (!nativeApp()) return;
+        if (bioDeclined()) return;
+        if (enrolled() && !bioOptIn()) return; // legacy enrollment = OFF, no plugin calls
         var label = platform() === "android" ? "fingerprint / face unlock" : "Face ID";
         if (enrolled()) {
+          var p = plugin();
+          if (!p) return;
           if (pending && pending.email && pending.pass) {
             await p.setCredentials({ username: pending.email, password: pending.pass, server: SERVER });
           }
@@ -918,7 +942,18 @@
         // on every path: decline, kick-out, failure, success.
         window.tesPrivacyCover.show();
         try {
-          if (!(await askEnableBiometric(label))) return; // declined the offer itself — never a sign-out
+          if (!(await askEnableBiometric(label))) {
+            try { localStorage.setItem(DECLINED, "1"); } catch (e) {}
+            return; // declined — permanent, never a sign-out, never re-offered
+          }
+          enrollmentApproved = true; // the ONLY door to the plugin
+          var p = plugin();
+          if (!p || !(await available(p))) {
+            enrollmentApproved = false;
+            try { localStorage.setItem(DECLINED, "1"); } catch (e) {}
+            window.alert(label + " is turned off for TES OnSite in your phone Settings, so it was not enabled. You stay signed in — just use your password.");
+            return;
+          }
           var email = u.email || (pending && pending.email);
           var pass = pending && pending.pass;
           if (!email) return;
@@ -973,12 +1008,14 @@
               description: "Verify it's you to enable " + label
             });
           } catch (e) {
-            window.alert(label + " wasn't completed, so it wasn't enabled — and you've been signed out. Sign back in to try again.");
-            await enrollmentKickOut();
+            enrollmentApproved = false;
+            try { localStorage.setItem(DECLINED, "1"); } catch (e2) {}
+            window.alert(label + " wasn't completed, so it wasn't enabled. You stay signed in — just use your password.");
             return;
           }
           await p.setCredentials({ username: email, password: pass, server: SERVER });
           setEnrolled(true);
+          try { localStorage.setItem(OPTIN, "1"); } catch (e) {}
         } finally {
           window.tesPrivacyCover.hide();
         }
