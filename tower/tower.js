@@ -21,6 +21,13 @@ paintAppCommandBanner_();
 document.addEventListener("DOMContentLoaded", paintAppCommandBanner_);
 window.addEventListener("load", paintAppCommandBanner_);
 let SHIFTS = [];
+/* Retired clients (Bismark, Dec 15 2026): Details NYC shut down —
+ * never offer it in client pickers again, even though historical
+ * shifts/invoices keep the name untouched. */
+const RETIRED_CLIENTS_ = new Set(["details nyc"]);
+function activeClients_(names){
+  return [...new Set((names || []).filter(Boolean))].filter(c => !RETIRED_CLIENTS_.has(String(c).trim().toLowerCase())).sort();
+}
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const money = n => "$" + (Number(n)||0).toLocaleString("en-US",{minimumFractionDigits:2, maximumFractionDigits:2});
 const sameDay = (a,b) => a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
@@ -99,8 +106,8 @@ async function loadData_(){
     if (clEl) {
       let fromList = [];
       try { fromList = await TowerSync.getClients(); } catch (e) {}
-      clEl.innerHTML = [...new Set([...fromList, ...SHIFTS.map(s => s.client).filter(Boolean)])].sort().map(c => `<option value="${esc(c)}">`).join("");
-      clientListCache_ = [...new Set([...fromList, ...SHIFTS.map(s => s.client).filter(Boolean)])].sort();
+      clientListCache_ = activeClients_([...fromList, ...SHIFTS.map(s => s.client)]);
+      clEl.innerHTML = clientListCache_.map(c => `<option value="${esc(c)}">`).join("");
     }
   }
   catch(e){
@@ -834,16 +841,16 @@ async function clientList_(){
   let fromList = [];
   try { fromList = await TowerSync.getClients(); } catch (e) {}
   const fromShifts = (typeof SHIFTS !== "undefined" ? SHIFTS : []).map(s => s.client).filter(Boolean);
-  clientListCache_ = [...new Set([...fromList, ...fromShifts])].sort();
+  clientListCache_ = activeClients_([...fromList, ...fromShifts]);
   return clientListCache_;
 }
 /* The bubble must open INSTANTLY with a useful list, even before the
  * endpoint answers (Apps Script cold calls take seconds): seed names
  * + clients already on loaded shifts + the cached endpoint list. */
-const CLIENT_SEED_ = ["Akorn", "Aerom\u00e9xico", "Big Wave Events", "Bschool Travel", "FIDE", "On Location", "Samsung", "UFC", "Ultimate Transportation", "Zuffa Boxing"];
+const CLIENT_SEED_ = ["Akorn", "Aerom\u00e9xico", "Big Wave Events", "Bschool Travel", "FIDE", "Incentiva, Inc.", "On Location", "Samsung", "UFC", "Ultimate Transportation", "Zuffa Boxing"];
 function clientListSync_(){
   const fromShifts = (typeof SHIFTS !== "undefined" ? SHIFTS : []).map(s => s.client).filter(Boolean);
-  return [...new Set([...(clientListCache_ || []), ...fromShifts, ...CLIENT_SEED_])].sort();
+  return activeClients_([...(clientListCache_ || []), ...fromShifts, ...CLIENT_SEED_]);
 }
 let cpEl_ = null, cpInput_ = null;
 function closeClientPick_(){ if (cpEl_) { cpEl_.remove(); cpEl_ = null; cpInput_ = null; } }
