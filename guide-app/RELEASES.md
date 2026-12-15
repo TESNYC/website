@@ -8,6 +8,27 @@ folder.
 
 ## Unreleased - next build
 
+- Story Path 13 lessons, every answer in the videos (owner
+  order Dec 15, 2026 10:09 AM ET "Build it all"): bundle39
+  (7,849,209 bytes, md5 a8994dcfb5784626a0dc2e5d9fbe70a0)
+  adds Lesson 12 Getting There + Lesson 13 The Guide's Craft
+  (present-day practicum) after Lesson 11; sequential unlock
+  continues, progress for 1-11 preserved. Era lessons re-cut
+  as `lesson-<n>-final-v5.mp4` (L3 stays v4) with the
+  answer-coverage audit gap lines recorded and spliced;
+  new `lesson-12-final-v1.mp4` / `lesson-13-final-v1.mp4`;
+  written stories = final narration. Coverage re-audit:
+  480/480 core answers stated in narration (475/480 strict
+  every-list-item, 5 partial sub-facts, 0 missing). Bank
+  correction pending: SS101 Times Square lines answer is
+  wrong as stated; L12 teaches the correct lines. Start
+  Here copy 13 lessons, progress x/13, 8 languages.
+  sponsors.json 13 TES Academy entries. All 12 videos +
+  sponsors.json + bundle uploaded to Firebase Storage
+  Dec 15, 2026 and size/served-verified; this push rides
+  the next TestFlight build. Build 32 in App Review
+  untouched; this build is the resubmission vehicle if
+  Apple kicks back 32.
 - Story Path "Start Here" section (owner order Dec 14, 2026
   8:19 PM ET): bundle37 (7,826,567 bytes, md5
   6cad91be5ed5236b58bd21d4fc0a400d; `integrate_bundle37.py` on
