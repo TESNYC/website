@@ -13,11 +13,14 @@
  * once with a cache-busting URL. Future Tower ships land on the
  * next app open — no reinstall, no waiting, no cache clearing.
  * On every Tower ship: bump PAGE_BUILD here AND tower/build.json. */
-(function(){var PAGE_BUILD=322;try{
-  if(sessionStorage.getItem("towerBustFor")==String(PAGE_BUILD))return;
+(function(){var PAGE_BUILD=323;try{
+  /* Loop-proof (Dec 15 2026, "still self loading"): see portal shell.
+   * URL ?v= + localStorage once-per-build stamp stop reload loops. */
+  var urlV=Number(new URLSearchParams(location.search).get("v")||0);
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
-    if(j&&j.build&&j.build>PAGE_BUILD){
-      sessionStorage.setItem("towerBustFor",String(PAGE_BUILD));
+    if(j&&j.build&&j.build>PAGE_BUILD&&urlV<j.build){
+      var k="towerBustTo"+j.build;
+      try{ if(localStorage.getItem(k))return; localStorage.setItem(k,String(Date.now())); }catch(e){}
       var u=new URL(location.href);u.searchParams.set("v",j.build);
       location.replace(u.pathname+u.search+u.hash);
     }
@@ -507,7 +510,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js?v=210"></script>
-<script src="../portal/app-login.js?v=18"></script>
+<script src="../portal/app-login.js?v=19"></script>
 <script src="auth.js?v=230"></script>
 <script src="sync.js?v=253"></script>
 <script src="messaging.js?v=17"></script>

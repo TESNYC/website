@@ -356,7 +356,7 @@
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true; window.PORTAL_LOGIN = true;</script>
 <script src="../tower/sync.js?v=255"></script>
-<script src="app-login.js?v=18"></script>
+<script src="app-login.js?v=19"></script>
 <script src="../tower/auth.js?v=230"></script>
 <script src="../tower/messaging.js?v=17"></script>
 <script src="portal.js?v=273"></script>
@@ -369,11 +369,17 @@
  * the network (no-store) what the current build is, and if this
  * copy is behind, reloads itself once with a cache-busting URL.
  * Future ships land on the next open, no reinstall, no waiting. */
-(function(){var PAGE_BUILD=278;try{
-  if(sessionStorage.getItem("tessaBustFor")==String(PAGE_BUILD))return;
+(function(){var PAGE_BUILD=279;try{
+  /* Loop-proof (Dec 15 2026, "still self loading"): WKWebView may not
+   * keep sessionStorage across the bust reload, so a stale page +
+   * fresh build.json could reload itself forever. Guard by the ?v=
+   * already in the URL and by a localStorage once-per-build stamp —
+   * either one stops a second reload for the same build. */
+  var urlV=Number(new URLSearchParams(location.search).get("v")||0);
   fetch("build.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
-    if(j&&j.build&&j.build>PAGE_BUILD){
-      sessionStorage.setItem("tessaBustFor",String(PAGE_BUILD));
+    if(j&&j.build&&j.build>PAGE_BUILD&&urlV<j.build){
+      var k="tessaBustTo"+j.build;
+      try{ if(localStorage.getItem(k))return; localStorage.setItem(k,String(Date.now())); }catch(e){}
       location.replace(location.pathname+"?v="+j.build);
     }
   }).catch(function(){});

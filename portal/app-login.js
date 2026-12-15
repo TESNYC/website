@@ -920,7 +920,15 @@
         if (window.TessaAppGate && window.TessaAppGate.blocksEnrollment()) return;
         if (!nativeApp()) return;
         if (bioDeclined()) return;
-        if (enrolled() && !bioOptIn()) return; // legacy enrollment = OFF, no plugin calls
+        /* NO SELF-LOADING FACE ID (Bismark, Dec 15 2026, third report:
+         * "It's still self loading"). The enrollment OFFER itself was
+         * auto-popping after sign-in for anyone not flagged enrolled —
+         * a Face ID dialog loading itself. Removed: nothing biometric
+         * loads, offers, or prompts on its own, ever. Only a device
+         * that already approved Face ID in-app (tessaBioOptIn) keeps
+         * the manual Unlock button; everyone else gets plain password
+         * login, full stop. */
+        if (!bioOptIn()) return;
         var label = platform() === "android" ? "fingerprint / face unlock" : "Face ID";
         if (enrolled()) {
           var p = plugin();
