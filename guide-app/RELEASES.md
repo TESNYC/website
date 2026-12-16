@@ -8,6 +8,13 @@ folder.
 
 ## Unreleased - next build
 
+- Bundle42 (7,866,476 bytes, md5
+  1989796858d0d56b18a2e5df06cc7b24) uploaded to Firebase
+  Dec 16, 2026 10:07 AM ET: multiple-choice duplicate-answer
+  audit across all 480 questions (owner order Dec 16, 2026
+  10:00 AM ET "Fix it for all the multiple choice answers") —
+  repeated/near-duplicate options cleaned up, incl. the
+  subway/Times Square 1904 question. Rides version 1.1.
 - Version 1.1 (owner order Dec 16, 2026: all updates ASAP,
   distribute): MARKETING_VERSION 1.0 -> 1.1. Bundle40
   (7,864,867 bytes, md5 1e850180e1ddb2acbd07b7f8b4b6f39b)
