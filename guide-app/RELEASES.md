@@ -8,6 +8,17 @@ folder.
 
 ## Unreleased - next build
 
+- Version 1.1 (owner order Dec 16, 2026: all updates ASAP,
+  distribute): MARKETING_VERSION 1.0 -> 1.1. Bundle40
+  (7,864,867 bytes, md5 1e850180e1ddb2acbd07b7f8b4b6f39b)
+  uploaded to Firebase Dec 16, 2026 9:35 AM ET: Ad-Free
+  copy $2.99 -> $4.99 in all 8 languages (price switch
+  effective Dec 17, 2026) + Dec 15 stale-fact sweep
+  (SS101 Times Square lines corrected, OMNY/MetroCard,
+  Verrazzano, Star Walk, Forbes, Dahesh, Hilton/Lyric,
+  pickup/coach rules). Carries the 13-lesson Story Path
+  below. First App Store update after 1.0 approval
+  (Dec 16, 2026).
 - Story Path 13 lessons, every answer in the videos (owner
   order Dec 15, 2026 10:09 AM ET "Build it all"): bundle39
   (7,849,209 bytes, md5 a8994dcfb5784626a0dc2e5d9fbe70a0)
