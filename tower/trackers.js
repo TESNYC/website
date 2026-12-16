@@ -103,6 +103,27 @@ document.addEventListener("click", async ev => {
   catch (e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = "Mark paid"; alert("Could not mark paid: " + e.message); }
 });
 
+/* Top stat cards navigate (Dec 16, Bismark): tapping Invoices Due /
+ * Staff Payroll Owed / Vendor Pay Owed smooth-scrolls to that section
+ * and briefly highlights it. */
+function trkGoTo_(id, fallbackId) {
+  const el = document.getElementById(id) || (fallbackId && document.getElementById(fallbackId));
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  const prev = el.style.boxShadow;
+  el.style.transition = "box-shadow .3s";
+  el.style.boxShadow = "0 0 0 2px var(--gold), 0 0 24px rgba(247,213,123,.45)";
+  setTimeout(() => { el.style.boxShadow = prev; }, 1600);
+}
+document.addEventListener("click", ev => {
+  const card = ev.target.closest(".trk-nav");
+  if (card) trkGoTo_(card.dataset.target, card.dataset.fallback);
+});
+document.addEventListener("keydown", ev => {
+  const card = ev.target.closest && ev.target.closest(".trk-nav");
+  if (card && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); trkGoTo_(card.dataset.target, card.dataset.fallback); }
+});
+
 /* Called by auth.js whenever sign-in state changes. */
 window.towerOnAuth = function (user) {
   if (user && (user.email || "").toLowerCase() !== "bismark@traveleventstaffing.com") { location.replace("../portal/"); return; }

@@ -58,13 +58,13 @@
   <div class="notice" id="trkNotice">Loading the trackers from Master Hours…</div>
 
   <div class="stats">
-    <div class="stat"><div class="label">Vendor Pay Owed</div><div class="value" id="trkVenTotal">—</div><div class="sub" id="trkVenSub">unpaid vendor rows</div></div>
-    <div class="stat"><div class="label">Staff Payroll Owed</div><div class="value" id="trkStaffTotal">—</div><div class="sub" id="trkStaffSub">unpaid shifts</div></div>
-    <div class="stat"><div class="label">Invoices Due to Us</div><div class="value" id="trkInvTotal">—</div><div class="sub" id="trkInvSub">open client invoices</div></div>
+    <div class="stat trk-nav" data-target="trkVendorPanel" role="button" tabindex="0" style="cursor:pointer" title="Go to Vendor Pay"><div class="label">Vendor Pay Owed ↓</div><div class="value" id="trkVenTotal">—</div><div class="sub" id="trkVenSub">unpaid vendor rows</div></div>
+    <div class="stat trk-nav" data-target="trkPayPanel" data-fallback="trkStaffPanel" role="button" tabindex="0" style="cursor:pointer" title="Go to Who We Owe"><div class="label">Staff Payroll Owed ↓</div><div class="value" id="trkStaffTotal">—</div><div class="sub" id="trkStaffSub">unpaid shifts</div></div>
+    <div class="stat trk-nav" data-target="trkInvPanel" role="button" tabindex="0" style="cursor:pointer" title="Go to Invoices Due to Us"><div class="label">Invoices Due to Us ↓</div><div class="value" id="trkInvTotal">—</div><div class="sub" id="trkInvSub">open client invoices</div></div>
     <div class="stat"><div class="label">Net Open</div><div class="value" id="trkNet">—</div><div class="sub">due to us minus vendor + staff owed</div></div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="trkVendorPanel">
     <h2>💸 Vendor Pay</h2>
     <p style="color:#b8b8b8;margin-bottom:10px">What we owe outside vendors. Add and mark paid from the Vendor Pay panel in the Command Tower.</p>
     <div style="overflow-x:auto"><table>
@@ -73,7 +73,7 @@
     </table></div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="trkStaffPanel">
     <h2>👥 Staff Payroll Owed</h2>
     <p style="color:#b8b8b8;margin-bottom:10px">What we owe our own staff — the yellow rows in Master Hours. Pay and mark paid from Who We Owe in the Command Tower.</p>
     <div style="overflow-x:auto"><table>
@@ -82,7 +82,7 @@
     </table></div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="trkInvPanel">
     <h2>📥 Invoices Due to Us</h2>
     <p style="color:#b8b8b8;margin-bottom:10px">What clients still owe us. When one pays, tap Mark paid and it clears off the list; if one was marked in error, undo it below.</p>
     <div style="overflow-x:auto"><table>
@@ -103,7 +103,7 @@
 <script src="../portal/app-login.js?v=18"></script>
 <script src="auth.js?v=230"></script>
 <script src="sync.js?v=253"></script>
-<script src="trackers.js?v=218"></script>
+<script src="trackers.js?v=219"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>
