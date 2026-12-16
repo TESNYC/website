@@ -1,6 +1,9 @@
 /* Money Trackers — standalone view of the Vendor Pay + Invoices Due
- * tabs in Master Hours. Mostly read-only; the one action here is Undo
- * on a paid invoice (Bismark, Dec 3 — a mistaken mark-paid goes back). */
+ * tabs in Master Hours. Actions here: Mark paid on a due client
+ * invoice (Bismark, Dec 16 — "I should be able to mark paid invoices
+ * in the app"; same endpoint action as the Tower panel, two-tap
+ * confirm) and Undo on a paid invoice (Dec 3). This page is
+ * Super Admin only — auth.js bounces anyone who is not Bismark. */
 const money = n => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 let trkLoaded = false;
 
@@ -27,8 +30,9 @@ async function loadTrackers() {
     document.getElementById("trkInvTotal").textContent = money(invTotal);
     document.getElementById("trkInvSub").textContent = invOpen.length + " open invoice" + (invOpen.length === 1 ? "" : "s");
     document.getElementById("trkInvBody").innerHTML = invOpen.length ? invOpen.map(r =>
-      `<tr><td><strong>${r.client}</strong></td><td>${r.invoice}</td><td>${money(r.amount)}</td></tr>`).join("")
-      : '<tr><td colspan="3" style="color:#b8b8b8">Nothing pending — all caught up.</td></tr>';
+      `<tr><td><strong>${r.client}</strong></td><td>${r.invoice}</td><td>${money(r.amount)}</td>` +
+      `<td><button class="ghost trk-inv-paid" data-row="${r.row}">Mark paid</button></td></tr>`).join("")
+      : '<tr><td colspan="4" style="color:#b8b8b8">Nothing pending — all caught up.</td></tr>';
 
     const paidWrap = document.getElementById("trkInvPaidWrap");
     if (paidWrap) {
@@ -65,7 +69,7 @@ async function loadTrackers() {
     renderTrkPay_(allShifts);
 
     document.getElementById("trkNet").textContent = money(invTotal - venTotal - staffTotal);
-    notice.textContent = "Live from Master Hours — Vendor Pay, staff payroll owed, and Invoices Due. Add vendors and mark items paid from the Command Tower; undo a mistaken mark-paid right here.";
+    notice.textContent = "Live from Master Hours — Vendor Pay, staff payroll owed, and Invoices Due. Mark client invoices paid right here; undo a mistaken mark-paid below.";
   } catch (e) {
     notice.textContent = "Could not load the trackers: " + e.message;
   }
@@ -79,6 +83,24 @@ document.addEventListener("click", async ev => {
   btn.disabled = true; btn.textContent = "Putting back…";
   try { await TowerSync.unmarkInvoicePaid(Number(btn.dataset.row)); loadTrackers(); }
   catch (e) { btn.disabled = false; btn.textContent = "Undo"; alert("Could not undo: " + e.message); }
+});
+
+/* Mark a client invoice paid from the Trackers page (Dec 16): two-tap
+ * confirm, same pattern as staff Mark paid and the Tower panel. Uses
+ * the existing markInvoicePaid endpoint action — Invoices Due sheet
+ * status + the standing Tower→Xero payment sync. */
+document.addEventListener("click", async ev => {
+  const btn = ev.target.closest(".trk-inv-paid");
+  if (!btn) return;
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = "1";
+    btn.textContent = "Tap again to confirm";
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = "Mark paid"; } }, 6000);
+    return;
+  }
+  btn.disabled = true; btn.textContent = "Marking…";
+  try { await TowerSync.markInvoicePaid(Number(btn.dataset.row)); loadTrackers(); }
+  catch (e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = "Mark paid"; alert("Could not mark paid: " + e.message); }
 });
 
 /* Called by auth.js whenever sign-in state changes. */

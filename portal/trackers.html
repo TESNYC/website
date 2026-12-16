@@ -84,10 +84,10 @@
 
   <div class="panel">
     <h2>📥 Invoices Due to Us</h2>
-    <p style="color:#b8b8b8;margin-bottom:10px">What clients still owe us. Mark paid from the Command Tower; if one was marked in error, undo it below.</p>
+    <p style="color:#b8b8b8;margin-bottom:10px">What clients still owe us. When one pays, tap Mark paid and it clears off the list; if one was marked in error, undo it below.</p>
     <div style="overflow-x:auto"><table>
-      <thead><tr><th>Client</th><th>Invoice</th><th>Amount</th></tr></thead>
-      <tbody id="trkInvBody"><tr><td colspan="3">Loading…</td></tr></tbody>
+      <thead><tr><th>Client</th><th>Invoice</th><th>Amount</th><th></th></tr></thead>
+      <tbody id="trkInvBody"><tr><td colspan="4">Loading…</td></tr></tbody>
     </table></div>
     <div id="trkInvPaidWrap" style="display:none;margin-top:14px">
       <p style="color:#b8b8b8;margin-bottom:6px">Paid invoices — marked paid in error? Undo puts it back on the due list:</p>
@@ -103,7 +103,7 @@
 <script src="../portal/app-login.js?v=18"></script>
 <script src="auth.js?v=230"></script>
 <script src="sync.js?v=253"></script>
-<script src="trackers.js?v=215"></script>
+<script src="trackers.js?v=218"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js").catch(function(){})}</script>
 </body>
 </html>
