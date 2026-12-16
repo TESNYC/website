@@ -178,8 +178,9 @@ function renderTrkPay_(allShifts) {
         <a class="btn trk-wfpay" href="https://www.wellsfargo.com/biz/" target="_blank" rel="noopener" style="text-decoration:none">Pay ${money(p.total)} at Wells Fargo →</a>
         <button class="ghost trk-markpaid" data-last="${p.last.replace(/"/g, "&quot;")}" data-first="${p.first.replace(/"/g, "&quot;")}" data-name="${k.replace(/"/g, "&quot;")}">Mark paid</button>
         <button class="ghost trk-geninv" data-last="${p.last.replace(/"/g, "&quot;")}" data-first="${p.first.replace(/"/g, "&quot;")}" data-name="${k.replace(/"/g, "&quot;")}">Generate invoice</button>
+        <button class="ghost trk-seeshifts" aria-expanded="false">See shifts ▸</button>
       </div>
-      <div style="overflow-x:auto"><table>
+      <div class="trk-shifts" style="overflow-x:auto;display:none"><table>
       <thead><tr><th>Date</th><th>Event</th><th>Job</th><th class="hide-m">Time</th><th>Hours</th><th>Rate</th><th>Pay</th><th>Expenses</th><th>Owed</th></tr></thead>
       <tbody>${rows}</tbody></table></div></div>`;
   }).join("");
@@ -364,4 +365,17 @@ document.addEventListener("click", async ev => {
     delete btn.dataset.armed;
     btn.textContent = "Generate invoice";
   }
+});
+
+/* Per-person shift table collapsed by default (Dec 16, Bismark):
+ * name + total + count + buttons only; "See shifts" expands. */
+document.addEventListener("click", ev => {
+  const btn = ev.target.closest(".trk-seeshifts");
+  if (!btn) return;
+  const box = btn.closest("div").parentElement.querySelector(".trk-shifts");
+  if (!box) return;
+  const open = box.style.display !== "none";
+  box.style.display = open ? "none" : "";
+  btn.textContent = open ? "See shifts ▸" : "Hide shifts ▾";
+  btn.setAttribute("aria-expanded", String(!open));
 });
