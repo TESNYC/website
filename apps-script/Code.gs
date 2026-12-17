@@ -2073,6 +2073,15 @@ if (p.action === "staffView") {
     }
     if (p.action === "vendorPay") return json_(readVendors_());
     if (p.action === "invoicesDue") return json_(readInvoicesDue_());
+    if (p.action === "xeroStatus") {
+      // Tower visibility (Dec 16): outbox health at a glance.
+      var xo = xeroReadOutbox_();
+      var counts = {};
+      xo.forEach(function (r) { counts[r.status] = (counts[r.status] || 0) + 1; });
+      var bad = xo.filter(function (r) { return r.status !== "DONE" && r.status !== "REMOVED"; })
+        .map(function (r) { return { kind: r.kind, person: r.person, amount: r.amount, status: r.status }; });
+      return json_({ configured: xeroConfigured_(), counts: counts, open: bad });
+    }
     if (p.action === "packets") return json_(readPackets_());
     if (p.action === "coordination") return json_(readCoordination_());
     
@@ -2122,10 +2131,11 @@ if (p.action === "staffView") {
     // the col K Calendar Token header. Nobody is flagged by
     // code — Bismark fills the column himself.
     if (!shL.getRange(1, 12).getValue()) shL.getRange(1, 12).setValue("Core");
+    if (!shL.getRange(1, 15).getValue()) shL.getRange(1, 15).setValue("Licensed Guide");
     var vL = shL.getDataRange().getValues();
         for (var j = 1; j < vL.length; j++) {
           if (!vL[j][0] && !vL[j][1] && !vL[j][2]) continue;
-          outL.push({ email: String(vL[j][0] || ""), last: String(vL[j][1] || ""), first: String(vL[j][2] || ""), role: String(vL[j][3] || "staff"), status: String(vL[j][4] || ""), mustReset: String(vL[j][5] || ""), zone: String(vL[j][7] || ""), core: String(vL[j][11] || "").trim().toLowerCase() === "yes" });
+          outL.push({ email: String(vL[j][0] || ""), last: String(vL[j][1] || ""), first: String(vL[j][2] || ""), role: String(vL[j][3] || "staff"), status: String(vL[j][4] || ""), mustReset: String(vL[j][5] || ""), zone: String(vL[j][7] || ""), core: String(vL[j][11] || "").trim().toLowerCase() === "yes", licensedGuide: String(vL[j][14] || "").trim().toLowerCase() === "yes" });
         }
       }
       return json_(outL);
@@ -2773,6 +2783,10 @@ function doPost(e) {
           invNumber + " — generated from approved times", "Approved", invFile.getId()]);
         logG.appendRow([invNumber, todayG, gRec.first + " " + gRec.last, gRec.email, shiftKeys.join(", "), totalHrs, totalAmt, fileNameG, invFile.getUrl()]);
         SpreadsheetApp.flush();
+        // Approval-first Xero (Dec 16): the generated staff invoice is
+        // an approved bill — it lands in Xero now, PDF attached.
+        try { xeroOnStaffInvoice_({ number: invNumber, personName: gRec.first + " " + gRec.last, email: gRec.email,
+          date: todayG, fileId: invFile.getId(), lines: lines }); } catch (eXS) { /* never break generation */ }
         return json_({ ok: true, existing: false, number: invNumber, amount: totalAmt, hours: totalHrs,
           fileName: fileNameG, viewUrl: invFile.getUrl() });
       } finally {
@@ -3075,6 +3089,13 @@ cLast = recC.last; cFirst = recC.first;
       if (rowA) shA.getRange(rowA, 1, 1, 18).setBackground(YELLOW);
       logSh.getRange(aRow, 13).setValue("Approved " + todayA + (edited ? " (edited at approval)" : ""));
       SpreadsheetApp.flush();
+      // Approval-first Xero (Dec 16): approved expense = open bill
+      // with its receipt, in Xero at approval.
+      try { xeroOnExpenseApproved_({ row: aRow, email: String(aVals[1] || ""),
+        personName: (String(aVals[3] || "") + " " + String(aVals[2] || "")).trim(),
+        date: String(aVals[4] || todayA), event: String(aVals[5] || ""), shiftId: String(aVals[6] || ""),
+        amount: finalAmt, reason: String(logSh.getRange(aRow, 10).getValue() || aVals[9] || ""),
+        receiptUrl: String(aVals[11] || "") }); } catch (eXE) { /* never break the approval */ }
       bustShiftsCache_(String(aVals[7] || "2026"));
       return json_({ ok: true, status: "Approved " + todayA, expensesNow: newExp, finalAmount: finalAmt, edited: edited });
     }
@@ -3087,6 +3108,11 @@ cLast = recC.last; cFirst = recC.first;
       if (vTarget >= 2) vsh.getRange(vTarget, 1, 1, 7).setValues([vRow]);
       else { vsh.appendRow(vRow); vTarget = vsh.getLastRow(); }
       SpreadsheetApp.flush();
+      // Approval-first Xero (Dec 16): a vendor entry is an approved
+      // bill — open in Xero now; mark-paid pays it.
+      try {
+        if (!vRow[4]) { xeroOnVendorBill_({ row: vTarget, vendor: vRow[0], event: vRow[1], amount: vRow[2], dueDate: vRow[3], note: vRow[5], client: vRow[6] }); xeroDrain_(); }
+      } catch (eXV) { /* never break the save */ }
       return json_({ ok: true, row: vTarget });
     }
     if (body.action === "markVendorPaid") {

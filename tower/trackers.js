@@ -85,6 +85,19 @@ async function loadTrackersInner_() {
 
     document.getElementById("trkNet").textContent = money(invTotal - venTotal - staffTotal);
     notice.textContent = "Live from Master Hours — Vendor Pay, staff payroll owed, and Invoices Due. Mark client invoices paid right here; undo a mistaken mark-paid below.";
+    // Xero outbox visibility (Dec 16): everything approved lands in
+    // Xero; anything pending/failed says so right here.
+    trkQuiet_(async () => {
+      try {
+        const xs = await TowerSync._get({ action: "xeroStatus" });
+        if (xs && xs.configured) {
+          const open = xs.open || [];
+          notice.textContent += open.length
+            ? " Xero: " + open.length + " item" + (open.length === 1 ? "" : "s") + " pending/failed (" + open.map(o => o.person + " " + money(o.amount) + " " + o.status).join("; ") + ") — retrying automatically every 5 minutes."
+            : " Xero: everything approved is in Xero ✓";
+        }
+      } catch (e) { /* older endpoint — no line */ }
+    });
   } catch (e) {
     notice.textContent = "Could not load the trackers: " + e.message;
   }
