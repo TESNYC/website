@@ -6,8 +6,20 @@
  * Super Admin only — auth.js bounces anyone who is not Bismark. */
 const money = n => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 let trkLoaded = false;
+let trkTotals_ = { ven: 0, inv: 0, staff: 0, invCount: 0, staffShifts: 0, staffPeople: 0 };
+const trkQuiet_ = fn => (window.TessaBusy && TessaBusy.quiet) ? TessaBusy.quiet(fn) : fn();
+function trkPaintTotals_() {
+  document.getElementById("trkStaffTotal").textContent = money(trkTotals_.staff);
+  document.getElementById("trkStaffSub").textContent = trkTotals_.staffShifts + " unpaid shift" + (trkTotals_.staffShifts === 1 ? "" : "s") + " · " + trkTotals_.staffPeople + " people";
+  document.getElementById("trkInvTotal").textContent = money(trkTotals_.inv);
+  document.getElementById("trkInvSub").textContent = trkTotals_.invCount + " open invoice" + (trkTotals_.invCount === 1 ? "" : "s");
+  document.getElementById("trkNet").textContent = money(trkTotals_.inv - trkTotals_.ven - trkTotals_.staff);
+}
 
-async function loadTrackers() {
+function loadTrackers(quiet) {
+  return quiet ? trkQuiet_(loadTrackersInner_) : loadTrackersInner_();
+}
+async function loadTrackersInner_() {
   const notice = document.getElementById("trkNotice");
   try {
     const [vendors, invoices, shiftData] = await Promise.all([TowerSync.loadVendorPay(), TowerSync.loadInvoicesDue(), TowerSync.loadShifts()]);
@@ -15,6 +27,7 @@ async function loadTrackers() {
 
     const venOpen = vendors.filter(r => !r.paidDate);
     const venTotal = venOpen.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+    trkTotals_.ven = venTotal;
     document.getElementById("trkVenTotal").textContent = money(venTotal);
     document.getElementById("trkVenSub").textContent = venOpen.length + " unpaid vendor row" + (venOpen.length === 1 ? "" : "s");
     document.getElementById("trkVenBody").innerHTML = vendors.length ? vendors.map(r =>
@@ -27,11 +40,12 @@ async function loadTrackers() {
     const invOpen = invoices.filter(r => String(r.status).toLowerCase() !== "paid");
     const invPaid = invoices.filter(r => String(r.status).toLowerCase() === "paid");
     const invTotal = invOpen.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+    trkTotals_.inv = invTotal; trkTotals_.invCount = invOpen.length;
     document.getElementById("trkInvTotal").textContent = money(invTotal);
     document.getElementById("trkInvSub").textContent = invOpen.length + " open invoice" + (invOpen.length === 1 ? "" : "s");
     document.getElementById("trkInvBody").innerHTML = invOpen.length ? invOpen.map(r =>
       `<tr><td><strong>${r.client}</strong></td><td>${r.invoice}</td><td>${money(r.amount)}</td>` +
-      `<td><button class="ghost trk-inv-paid" data-row="${r.row}">Mark paid</button></td></tr>`).join("")
+      `<td><button class="ghost trk-inv-paid" data-row="${r.row}" data-amount="${Number(r.amount) || 0}" data-label="${r.invoice}">Mark paid</button></td></tr>`).join("")
       : '<tr><td colspan="4" style="color:#b8b8b8">Nothing pending — all caught up.</td></tr>';
 
     const paidWrap = document.getElementById("trkInvPaidWrap");
@@ -59,10 +73,11 @@ async function loadTrackers() {
     });
     const people = Object.values(byPerson).sort((a, b) => b.total - a.total);
     const staffTotal = people.reduce((a, p) => a + p.total, 0);
+    trkTotals_.staff = staffTotal; trkTotals_.staffShifts = owedShifts.length; trkTotals_.staffPeople = people.length;
     document.getElementById("trkStaffTotal").textContent = money(staffTotal);
     document.getElementById("trkStaffSub").textContent = owedShifts.length + " unpaid shift" + (owedShifts.length === 1 ? "" : "s") + " · " + people.length + " people";
     document.getElementById("trkStaffBody").innerHTML = people.length ? people.map(p =>
-      `<tr><td><strong>${p.name}</strong></td><td>${p.shifts}</td><td>${money(p.total)}</td></tr>`).join("")
+      `<tr data-name="${p.name.replace(/"/g, "&quot;")}"><td><strong>${p.name}</strong></td><td>${p.shifts}</td><td>${money(p.total)}</td></tr>`).join("")
       : '<tr><td colspan="3" style="color:#b8b8b8">Nobody is owed right now.</td></tr>';
 
     // Who We Owe — pay staff section at the top of the page (Dec 9).
@@ -98,9 +113,25 @@ document.addEventListener("click", async ev => {
     setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = "Mark paid"; } }, 6000);
     return;
   }
-  btn.disabled = true; btn.textContent = "Marking…";
-  try { await TowerSync.markInvoicePaid(Number(btn.dataset.row)); loadTrackers(); }
-  catch (e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = "Mark paid"; alert("Could not mark paid: " + e.message); }
+  /* Optimistic (Dec 16): row + totals update the instant he confirms;
+   * sheet/Xero sync runs quiet in the background, then a silent
+   * refresh reconciles. Failure restores via that same refresh. */
+  const rowEl = btn.closest("tr");
+  const amt = Number(btn.dataset.amount) || 0;
+  if (rowEl) rowEl.remove();
+  trkTotals_.inv -= amt; trkTotals_.invCount = Math.max(0, trkTotals_.invCount - 1);
+  trkPaintTotals_();
+  const notice = document.getElementById("trkNotice");
+  if (notice) notice.textContent = "✓ " + (btn.dataset.label || "Invoice") + " marked paid — updating…";
+  trkQuiet_(async () => {
+    try {
+      await TowerSync.markInvoicePaid(Number(btn.dataset.row));
+      if (notice) notice.textContent = "✓ " + (btn.dataset.label || "Invoice") + " marked paid.";
+    } catch (e) {
+      if (notice) notice.textContent = "Could not mark paid: " + e.message + " — list restored below.";
+    }
+    loadTrackers(true);
+  });
 });
 
 /* Top stat cards navigate (Dec 16, Bismark): tapping Invoices Due /
@@ -173,7 +204,7 @@ function renderTrkPay_(allShifts) {
         <td>${s.event}</td><td>${s.job}</td><td class="hide-m">${TZHelp.range(s, true)}</td>
         <td>${s.hours}</td><td>${money(s.rate)}</td><td>${money(shiftTotal(s))}</td>
         <td>${money(s.expenses || 0)}</td><td style="color:var(--red);font-weight:bold">${money(shiftDaily(s))}</td></tr>`).join("");
-    return `<div style="border-top:1px solid var(--gold-deep);padding-top:12px;margin-top:12px"><h3 style="margin:0 0 4px">${k} — <span style="color:var(--red)">${money(p.total)}</span> <span style="color:var(--mut);font-size:.85rem">(${p.shifts.length} shift${p.shifts.length === 1 ? "" : "s"})</span></h3>
+    return `<div class="trk-person" data-name="${k.replace(/"/g, "&quot;")}" style="border-top:1px solid var(--gold-deep);padding-top:12px;margin-top:12px"><h3 style="margin:0 0 4px">${k} — <span style="color:var(--red)">${money(p.total)}</span> <span style="color:var(--mut);font-size:.85rem">(${p.shifts.length} shift${p.shifts.length === 1 ? "" : "s"})</span></h3>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 14px">
         <a class="btn trk-wfpay" href="https://www.wellsfargo.com/biz/" target="_blank" rel="noopener" style="text-decoration:none">Pay ${money(p.total)} at Wells Fargo →</a>
         <button class="ghost trk-markpaid" data-last="${p.last.replace(/"/g, "&quot;")}" data-first="${p.first.replace(/"/g, "&quot;")}" data-name="${k.replace(/"/g, "&quot;")}">Mark paid</button>
@@ -299,28 +330,43 @@ document.addEventListener("click", async ev => {
     setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = "Mark paid"; } }, 6000);
     return;
   }
-  btn.disabled = true;
-  btn.textContent = "Marking paid…";
   const grp = trkPayGroups_[btn.dataset.name];
-  try {
-    const res = await TowerSync.markPaid(btn.dataset.last, btn.dataset.first);
-    if (res.marked && grp) {
-      let note = "";
-      try { note = await trkNotifyPaid_(res.name || btn.dataset.name, btn.dataset.first, btn.dataset.last, grp, res.paidDate); }
-      catch (e) { note = "the payment notification could not be sent (" + e.message + ")"; }
-      if (msg) msg.textContent = "✓ " + res.name + " marked paid — " + res.marked + " shift" + (res.marked === 1 ? "" : "s") + ", paid date " + res.paidDate + ", highlight cleared in Master Hours. Notification: " + note + ".";
-    } else if (msg) {
-      msg.textContent = res.marked
-        ? "✓ " + res.name + " marked paid — " + res.marked + " shift" + (res.marked === 1 ? "" : "s") + ", paid date " + res.paidDate + ", highlight cleared in Master Hours."
-        : "No yellow rows found for " + res.name + " — nothing was changed.";
-    }
-    loadTrackers();
-  } catch (e) {
-    if (msg) msg.textContent = "Could not mark paid: " + e.message;
-    btn.disabled = false;
-    delete btn.dataset.armed;
-    btn.textContent = "Mark paid";
+  /* Optimistic (Dec 16, Bismark: "I made a payment but it takes a
+   * while to update"): person + totals clear the instant he confirms.
+   * Endpoint (sheet + Xero), payment notification and the reconciling
+   * reload all run quiet in the background — no seal spinner. On
+   * failure the silent reload puts the person back and the message
+   * says so. */
+  const section = btn.closest(".trk-person");
+  if (section) section.remove();
+  const staffRow = document.querySelector('#trkStaffBody tr[data-name="' + CSS.escape(btn.dataset.name) + '"]');
+  if (staffRow) staffRow.remove();
+  if (grp) {
+    trkTotals_.staff -= grp.total;
+    trkTotals_.staffShifts = Math.max(0, trkTotals_.staffShifts - grp.shifts.length);
+    trkTotals_.staffPeople = Math.max(0, trkTotals_.staffPeople - 1);
+    delete trkPayGroups_[btn.dataset.name];
   }
+  trkPaintTotals_();
+  if (msg) msg.textContent = "✓ " + btn.dataset.name + " marked paid — updating…";
+  trkQuiet_(async () => {
+    try {
+      const res = await TowerSync.markPaid(btn.dataset.last, btn.dataset.first);
+      if (res.marked && grp) {
+        let note = "";
+        try { note = await trkNotifyPaid_(res.name || btn.dataset.name, btn.dataset.first, btn.dataset.last, grp, res.paidDate); }
+        catch (e) { note = "the payment notification could not be sent (" + e.message + ")"; }
+        if (msg) msg.textContent = "✓ " + res.name + " marked paid — " + res.marked + " shift" + (res.marked === 1 ? "" : "s") + ", paid date " + res.paidDate + ", highlight cleared in Master Hours. Notification: " + note + ".";
+      } else if (msg) {
+        msg.textContent = res.marked
+          ? "✓ " + res.name + " marked paid — " + res.marked + " shift" + (res.marked === 1 ? "" : "s") + ", paid date " + res.paidDate + ", highlight cleared in Master Hours."
+          : "No yellow rows found for " + res.name + " — nothing was changed.";
+      }
+    } catch (e) {
+      if (msg) msg.textContent = "Could not mark paid: " + e.message + " — " + btn.dataset.name + " is back on the list below.";
+    }
+    loadTrackers(true);
+  });
 });
 
 /* Generate invoice (Dec 10 2026, Bismark): one click bundles this
@@ -358,7 +404,7 @@ document.addEventListener("click", async ev => {
         + " for " + res.hours + " approved hours. Filed in Staff Invoices and their documents. "
         + (res.viewUrl ? '<a href="' + res.viewUrl + '" target="_blank" rel="noopener">View invoice</a>' : "");
     }
-    loadTrackers();
+    loadTrackers(true);
   } catch (e) {
     if (msg) msg.textContent = "Could not generate the invoice: " + e.message;
     btn.disabled = false;
