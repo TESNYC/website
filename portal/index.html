@@ -38,7 +38,12 @@
     try {
       var C = window.Capacitor;
       if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform()) return;
-      if (sessionStorage.getItem("tessaAppUnlocked") === "1") return;
+      /* Dec 16 2026: the unlocked flag alone is not proof — iOS can
+       * restore it hours later. The persisted last-activity stamp
+       * (portal/app-login.js) must also be under 3 minutes old. */
+      var lastActive = Number(localStorage.getItem("tessaLastActiveAt") || 0);
+      if (sessionStorage.getItem("tessaAppUnlocked") === "1" &&
+          lastActive > 0 && (Date.now() - lastActive) < 3 * 60 * 1000) return;
       window.__tessaGateColdOpen = true;
       document.documentElement.classList.add("app-gate");
     } catch (e) { /* fail closed is handled by body.locked */ }
@@ -356,7 +361,7 @@
 <script src="../tower/firebase-config.js?v=210"></script>
 <script>window.TOWER_ALLOW_SIGNUP = true; window.PORTAL_LOGIN = true;</script>
 <script src="../tower/sync.js?v=255"></script>
-<script src="app-login.js?v=19"></script>
+<script src="app-login.js?v=20"></script>
 <script src="../tower/auth.js?v=230"></script>
 <script src="../tower/messaging.js?v=17"></script>
 <script src="portal.js?v=273"></script>
@@ -369,7 +374,7 @@
  * the network (no-store) what the current build is, and if this
  * copy is behind, reloads itself once with a cache-busting URL.
  * Future ships land on the next open, no reinstall, no waiting. */
-(function(){var PAGE_BUILD=279;try{
+(function(){var PAGE_BUILD=280;try{
   /* Loop-proof (Dec 15 2026, "still self loading"): WKWebView may not
    * keep sessionStorage across the bust reload, so a stale page +
    * fresh build.json could reload itself forever. Guard by the ?v=

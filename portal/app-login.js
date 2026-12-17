@@ -204,6 +204,47 @@
    * page opened directly on desktop is his to land on). */
   var HANDOFF_KEY = "tessaDoorHandoff";
   var HANDOFF_FRESH_MS = 60 * 1000;
+  /* PERSISTENT LAST-ACTIVITY CLOCK (Bismark, Dec 16 2026, 7:05 PM
+   * field report): he left the app on Money Trackers, was off the
+   * phone for HOURS, and came back still signed in — the 3-minute
+   * lock never fired. Root cause: both lock clocks were in-memory
+   * only (hiddenAt + the idle setTimeout). iOS suspends/kills the
+   * WKWebView process while backgrounded, timers never run, and on
+   * restore the page RELOADS with hiddenAt=null and a brand-new
+   * 3-minute idle timer — while the sessionStorage unlocked flag
+   * and the Firebase session both survive the restore, so every
+   * in-session proof still passed and nothing ever locked.
+   * Fix by construction: last ACTIVITY is persisted in
+   * localStorage (survives process death) and stamped on every
+   * tap/key/scroll and on deliberate sign-in — never on page load,
+   * navigation, or backgrounding, so neither a reload nor hiding
+   * the app can forgive elapsed time. Every authenticated page
+   * load, visibility return, pageshow, and focus compares
+   * now-minus-stamp against the timeout BEFORE content unlocks
+   * (body.locked / app-gate fail closed until auth.js acts, and
+   * auth.js asks intercept()/entryCheck() first). A missing stamp
+   * with a restored session counts as stale: pre-fix sessions lock
+   * exactly once after this ships, then sign-in stamps fresh. */
+  var LAST_ACTIVE_KEY = "tessaLastActiveAt";
+  var APP_LOCK_TIMEOUT_MS = 3 * 60 * 1000; // THE knob: 3 minutes
+  function lockTimeoutMs() {
+    // Test-harness override only; production never sets this.
+    var o = window.__TESSA_LOCK_TIMEOUT_MS;
+    return (typeof o === "number" && o > 0) ? o : APP_LOCK_TIMEOUT_MS;
+  }
+  var lastStampWrite = 0;
+  function stampActivity(force) {
+    var now = Date.now();
+    if (!force && now - lastStampWrite < 5000) return; // throttle writes
+    lastStampWrite = now;
+    try { localStorage.setItem(LAST_ACTIVE_KEY, String(now)); } catch (e) { /* ignore */ }
+  }
+  function activityStale() {
+    var t = 0;
+    try { t = Number(localStorage.getItem(LAST_ACTIVE_KEY) || 0); } catch (e) { t = 0; }
+    if (!(t > 0)) return true; // no stamp: unknown age = stale (see above)
+    return (Date.now() - t) >= lockTimeoutMs();
+  }
   var entryBounced = false;
   function stampDoorHandoff() {
     try { localStorage.setItem(HANDOFF_KEY, String(Date.now())); } catch (e) { /* ignore */ }
@@ -238,7 +279,11 @@
    * stays inert: no intercept, no sign-out. (A signed-out Tower page in
    * the app is handled by tower/auth.js bouncing to the portal login —
    * the app never shows the Tower's own login form.) */
-  if (isApp() && !unlockedStored() && window.PORTAL_LOGIN) {
+  if (isApp() && window.PORTAL_LOGIN && (!unlockedStored() || activityStale())) {
+    // Stale activity re-arms the gate even when the unlocked flag
+    // survived an iOS WebView restore (Dec 16 2026): clear the flag
+    // so intercept() signs the restored session out to the login.
+    if (activityStale()) { try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ } }
     active = true;
     document.documentElement.classList.add("app-gate");
     // A cold open is an auto-unlock arrival — UNLESS the previous
@@ -293,12 +338,14 @@
      * button Bismark tapped did nothing, on every repeat attempt. */
     noteDeliberate: function () {
       deliberate = true;
+      locking = false; // a fresh sign-in re-arms the timeout lock
       try { sessionStorage.setItem(KEY, "1"); } catch (e) { /* ignore */ }
       // Door handoff stamp (entry routing, see above): every
       // deliberate sign-in refreshes it, so the page the door routes
       // to — and any page he reaches in the seconds after — can
       // prove it is in-session rather than a cold WebView restore.
       stampDoorHandoff();
+      stampActivity(true); // deliberate sign-in starts the lock clock
       autoUnlockArmed = false; // any pending arrival is over
       // A deliberate sign-in ends the "just signed out on purpose"
       // episode: clear its one-shot marker so it can never suppress
@@ -365,7 +412,13 @@
     entryCheck: function (u) {
       if (!u || window.PORTAL_LOGIN || entryBounced) return false;
       if (!isApp()) return false;
-      if (unlockedStored() || doorHandoffFresh() || arrivedFromOurPages()) return false;
+      // Stale last-activity beats every in-session proof (Dec 16
+      // 2026): a WebView restored hours later onto a Tower sub-page
+      // still carries the unlocked flag, but the persisted activity
+      // stamp is old, so this load is a lock arrival — bounce to
+      // the portal door before anything renders or loads.
+      if (!activityStale() && (unlockedStored() || doorHandoffFresh() || arrivedFromOurPages())) return false;
+      try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ }
       entryBounced = true;
       window.__tessaEntryBounce = true; // observable for tests/diagnostics
       // This bounce is a lock-style arrival at the door, not a
@@ -416,12 +469,8 @@
    * Face ID" works immediately after the lock. Signed-out locks are
    * a no-op (already at a login screen). Browsers: isApp() gates
    * everything, desktop is unaffected. */
-  var APP_LOCK_TIMEOUT_MS = 3 * 60 * 1000; // THE knob: 3 minutes
-  function lockTimeoutMs() {
-    // Test-harness override only; production never sets this.
-    var o = window.__TESSA_LOCK_TIMEOUT_MS;
-    return (typeof o === "number" && o > 0) ? o : APP_LOCK_TIMEOUT_MS;
-  }
+  // APP_LOCK_TIMEOUT_MS / lockTimeoutMs() are defined with the
+  // persistent activity clock above (the gate needs them at load).
   var hiddenAt = null;   // Date.now() when the page last went hidden
   var idleTimer = null;  // pending foreground-idle lock
   function currentUserOrNull() {
@@ -430,9 +479,16 @@
       return firebase.auth().currentUser;
     } catch (e) { return null; }
   }
+  var locking = false;
   function lockNow() {
-    if (!isApp()) return;
+    if (!isApp() || locking) return;
     if (!currentUserOrNull()) return;
+    locking = true;
+    // Cover synchronously, before any navigation, so a return from
+    // the background never paints signed-in content for a frame.
+    if (!window.PORTAL_LOGIN && window.tesPrivacyCover) {
+      try { window.tesPrivacyCover.show(); } catch (e) { /* ignore */ }
+    }
     deliberate = false;
     try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ }
     if (window.PORTAL_LOGIN) {
@@ -458,25 +514,42 @@
     if (!isApp()) return;
     idleTimer = setTimeout(function () { idleTimer = null; lockNow(); }, lockTimeoutMs());
   }
-  // Any tap, key, or scroll counts as activity and resets the idle
-  // clock. (Registered on both document and window: events bubble
-  // through both, and a double reset is harmless.)
+  // Any tap, key, or scroll counts as activity: it resets the idle
+  // timer AND stamps the persistent activity clock. (Registered on
+  // both document and window: events bubble through both, and a
+  // double reset is harmless; stamping is throttled.)
+  function onActivity() { stampActivity(false); resetIdleTimer(); }
   ["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (evName) {
-    document.addEventListener(evName, resetIdleTimer, { passive: true });
-    window.addEventListener(evName, resetIdleTimer, { passive: true });
+    document.addEventListener(evName, onActivity, { passive: true });
+    window.addEventListener(evName, onActivity, { passive: true });
   });
+  /* The by-construction stale check (Dec 16 2026): whatever iOS
+   * did to timers/process while away, the persisted stamp tells
+   * the truth on return. Runs on visibility return, pageshow
+   * (bfcache/WebView restore), focus, and a 15s tick (foreground
+   * idle even if the one-shot timer was throttled). Only locks a
+   * session that exists — signed-out pages are already at login.
+   * Deliberately NOT stamped here or on hide/pagehide: background
+   * time must count against the clock, never reset it. */
+  function checkStaleAndLock() {
+    if (!isApp() || locking) return;
+    if (!activityStale()) return;
+    if (currentUserOrNull() || deliberate || unlockedStored()) lockNow();
+  }
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
       hiddenAt = Date.now();
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } // absence clock takes over
       return;
     }
-    if (hiddenAt === null) return; // not a return from the background
-    var awayMs = Date.now() - hiddenAt;
+    var awayMs = hiddenAt === null ? 0 : Date.now() - hiddenAt;
     hiddenAt = null;
-    if (awayMs >= lockTimeoutMs()) lockNow();
+    if (awayMs >= lockTimeoutMs() || activityStale()) checkStaleAndLock();
     else resetIdleTimer(); // quick trip: fresh foreground idle window
   });
+  window.addEventListener("pageshow", checkStaleAndLock);
+  window.addEventListener("focus", checkStaleAndLock);
+  setInterval(checkStaleAndLock, 15000);
   resetIdleTimer(); // the foreground idle clock runs from page load
 })();
 
