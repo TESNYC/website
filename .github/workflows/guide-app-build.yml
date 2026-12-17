@@ -119,115 +119,115 @@ jobs:
           EXPECTED_BUILD: ${{ github.run_number }}
         run: ASC_KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8" node ci/asc-verify.mjs
 
-  android-debug:
-    name: Android (debug build)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: guide-app
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: guide-app/package-lock.json
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      # gradle-wrapper.jar is a binary and is not carried in this repo's
-      # push pipeline, so CI installs the wrapper's Gradle version
-      # directly and builds with it instead of ./gradlew.
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.11.1
-      - name: Install dependencies
-        run: npm ci
-      - name: Fetch game bundle
-        run: |
-          mkdir -p www && curl -fsSL "https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets-guide%2Findex.html?alt=media" -o www/index.html
-          wc -c www/index.html
-      - name: Generate icons and splash, sync Android
-        run: |
-          npm run assets
-          npx cap sync android
-      - name: Build debug APK
-        working-directory: guide-app/android
-        run: gradle assembleDebug --stacktrace
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: guide-debug-apk
-          path: guide-app/android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: warn
-  android-release:
-    name: Android (signed release AAB for Play)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: guide-app
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: guide-app/package-lock.json
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.11.1
-      - name: Install dependencies
-        run: npm ci
-      - name: Fetch game bundle
-        run: |
-          curl -fsSL "https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets-guide%2Findex.html?alt=media" -o www/index.html
-          wc -c www/index.html
-          md5sum www/index.html
-      - name: Generate icons and splash, sync Android
-        run: |
-          npm run assets
-          npx cap sync android
-      - name: Prepare upload signing
-        env:
-          GUIDE_UPLOAD_KEYSTORE_B64: ${{ secrets.GUIDE_UPLOAD_KEYSTORE_B64 }}
-          GUIDE_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.GUIDE_UPLOAD_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -n "$GUIDE_UPLOAD_KEYSTORE_B64" ]; then
-            printf '%s' "$GUIDE_UPLOAD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/guide-upload-keystore.jks"
-            PW="$GUIDE_UPLOAD_KEYSTORE_PASSWORD"
-            echo "Using GUIDE_UPLOAD_KEYSTORE_B64 secret."
-          else
-            PW="$(openssl rand -base64 24 | tr -d '/+=' | head -c 28)"
-            keytool -genkeypair -keystore "$RUNNER_TEMP/guide-upload-keystore.jks" -alias guide-upload -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PW" -keypass "$PW" -dname "CN=Travel Event Staffing LLP, O=Travel Event Staffing LLP, L=Orlando, ST=FL, C=US"
-            printf '%s' "$PW" > "$RUNNER_TEMP/guide-keystore-password.txt"
-            base64 -w0 "$RUNNER_TEMP/guide-upload-keystore.jks" > "$RUNNER_TEMP/guide-upload-keystore.b64.txt"
-            echo "::warning::No GUIDE_UPLOAD_KEYSTORE_B64 secret; generated a new upload keystore. Download the guide-upload-keystore artifact and store it as repo secrets before the next release."
-          fi
-          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=guide-upload\nkeyPassword=%s\n' "$RUNNER_TEMP/guide-upload-keystore.jks" "$PW" "$PW" > android/keystore.properties
-      - name: Build release AAB
-        working-directory: guide-app/android
-        run: gradle bundleRelease --stacktrace
-      - name: Verify AAB
-        run: |
-          ls -la android/app/build/outputs/bundle/release/
-          unzip -l android/app/build/outputs/bundle/release/app-release.aab | head -20
-      - name: Upload AAB
-        uses: actions/upload-artifact@v4
-        with:
-          name: guide-release-aab
-          path: guide-app/android/app/build/outputs/bundle/release/*.aab
-          if-no-files-found: error
-      - name: Upload generated keystore (only when secret absent)
-       uses: actions/upload-artifact@v4
-       with:
-          name: guide-upload-keystore
-          path: |
-            ${{ runner.temp }}/guide-upload-keystore.jks
-            ${{ runner.temp }}/guide-upload-keystore.b64.txt
-            ${{ runner.temp }}/guide-keystore-password.txt
-          if-no-files-found: ignore
+    android-debug:
+      name: Android (debug build)
+      runs-on: ubuntu-latest
+      defaults:
+        run:
+          working-directory: guide-app
+      steps:
+        - uses: actions/checkout@v4
+        - uses: actions/setup-node@v4
+          with:
+            node-version: 24
+            cache: npm
+            cache-dependency-path: guide-app/package-lock.json
+        - uses: actions/setup-java@v4
+          with:
+            distribution: temurin
+            java-version: 21
+        # gradle-wrapper.jar is a binary and is not carried in this repo's
+        # push pipeline, so CI installs the wrapper's Gradle version
+        # directly and builds with it instead of ./gradlew.
+        - uses: gradle/actions/setup-gradle@v4
+          with:
+            gradle-version: 8.11.1
+        - name: Install dependencies
+          run: npm ci
+        - name: Fetch game bundle
+          run: |
+            mkdir -p www && curl -fsSL "https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets-guide%2Findex.html?alt=media" -o www/index.html
+            wc -c www/index.html
+        - name: Generate icons and splash, sync Android
+          run: |
+            npm run assets
+            npx cap sync android
+        - name: Build debug APK
+          working-directory: guide-app/android
+          run: gradle assembleDebug --stacktrace
+        - name: Upload debug APK
+          uses: actions/upload-artifact@v4
+          with:
+            name: guide-debug-apk
+            path: guide-app/android/app/build/outputs/apk/debug/*.apk
+            if-no-files-found: warn
+    android-release:
+      name: Android (signed release AAB for Play)
+      runs-on: ubuntu-latest
+      defaults:
+        run:
+          working-directory: guide-app
+      steps:
+        - uses: actions/checkout@v4
+        - uses: actions/setup-node@v4
+          with:
+            node-version: 24
+            cache: npm
+            cache-dependency-path: guide-app/package-lock.json
+        - uses: actions/setup-java@v4
+          with:
+            distribution: temurin
+            java-version: 21
+        - uses: gradle/actions/setup-gradle@v4
+          with:
+            gradle-version: 8.11.1
+        - name: Install dependencies
+          run: npm ci
+        - name: Fetch game bundle
+          run: |
+            curl -fsSL "https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets-guide%2Findex.html?alt=media" -o www/index.html
+            wc -c www/index.html
+            md5sum www/index.html
+        - name: Generate icons and splash, sync Android
+          run: |
+            npm run assets
+            npx cap sync android
+        - name: Prepare upload signing
+          env:
+            GUIDE_UPLOAD_KEYSTORE_B64: ${{ secrets.GUIDE_UPLOAD_KEYSTORE_B64 }}
+            GUIDE_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.GUIDE_UPLOAD_KEYSTORE_PASSWORD }}
+          run: |
+            if [ -n "$GUIDE_UPLOAD_KEYSTORE_B64" ]; then
+              printf '%s' "$GUIDE_UPLOAD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/guide-upload-keystore.jks"
+              PW="$GUIDE_UPLOAD_KEYSTORE_PASSWORD"
+              echo "Using GUIDE_UPLOAD_KEYSTORE_B64 secret."
+              else
+              PW="$(openssl rand -base64 24 | tr -d '/+=' | head -c 28)"
+              keytool -genkeypair -keystore "$RUNNER_TEMP/guide-upload-keystore.jks" -alias guide-upload -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PW" -keypass "$PW" -dname "CN=Travel Event Staffing LLP, O=Travel Event Staffing LLP, L=Orlando, ST=FL, C=US"
+              printf '%s' "$PW" > "$RUNNER_TEMP/guide-keystore-password.txt"
+              base64 -w0 "$RUNNER_TEMP/guide-upload-keystore.jks" > "$RUNNER_TEMP/guide-upload-keystore.b64.txt"
+              echo "::warning::No GUIDE_UPLOAD_KEYSTORE_B64 secret; generated a new upload keystore. Download the guide-upload-keystore artifact and store it as repo secrets before the next release."
+            fi
+            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=guide-upload\nkeyPassword=%s\n' "$RUNNER_TEMP/guide-upload-keystore.jks" "$PW" "$PW" > android/keystore.properties
+        - name: Build release AAB
+          working-directory: guide-app/android
+          run: gradle bundleRelease --stacktrace
+        - name: Verify AAB
+          run: |
+            ls -la android/app/build/outputs/bundle/release/
+            unzip -l android/app/build/outputs/bundle/release/app-release.aab | head -20
+        - name: Upload AAB
+          uses: actions/upload-artifact@v4
+          with:
+            name: guide-release-aab
+            path: guide-app/android/app/build/outputs/bundle/release/*.aab
+            if-no-files-found: error
+        - name: Upload generated keystore (only when secret absent)
+         uses: actions/upload-artifact@v4
+         with:
+            name: guide-upload-keystore
+            path: |
+              ${{ runner.temp }}/guide-upload-keystore.jks
+              ${{ runner.temp }}/guide-upload-keystore.b64.txt
+              ${{ runner.temp }}/guide-keystore-password.txt
+            if-no-files-found: ignore
