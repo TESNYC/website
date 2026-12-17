@@ -1,4 +1,4 @@
-# NYC  Tour Guide License Prep — native app builds.
+# NYC Tour Guide License Prep — native app builds.
 #
 # Mirrors the TES ONSITE pipeline (app-build.yml): the iOS job provisions
 # manual signing through the App Store Connect API (ci/asc-provision.mjs),
@@ -14,10 +14,11 @@
 # effect as TES ONSITE fetching its icon sources at build time.
 #
 # The game bundle (www/index.html, ~6.2 MB) is likewise too large for the
-# push pipeline, so each job downloads it before syncing. TEMPORARY URL
-# (Muse file storage, expires 2026-12-08 22:06 UTC): refresh by
-# re-uploading www/index.html and updating the two curl lines, or move
-# the bundle to the Firebase app-assets bucket like TES ONSITE's icons.
+# push pipeline, so each job downloads it before syncing from Firebase
+# Storage (same bucket/prefix pattern as TES ONSITE's app-assets). The
+# earlier Muse file-storage links return HTTP 403 to unauthenticated
+# fetches and failed every run at this step — do not use them here.
+# Refresh by re-uploading www/index.html to the same Firebase object.
 name: Guide App Build
 
 on:
@@ -45,7 +46,8 @@ jobs:
         run: npm ci
       - name: Fetch game bundle
         run: |
-          mkdir -p www && curl -fsSL "https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets-guide%2Findex.html?alt=media" -o www/index.html
+          mkdir -p www
+          curl -fsSL "https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets-guide%2Findex.html?alt=media" -o www/index.html
           wc -c www/index.html
       - name: Generate icons and splash, sync iOS
         run: |
@@ -146,7 +148,8 @@ jobs:
         run: npm ci
       - name: Fetch game bundle
         run: |
-          mkdir -p www && curl -fsSL "https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets-guide%2Findex.html?alt=media" -o www/index.html
+          mkdir -p www
+          curl -fsSL "https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets-guide%2Findex.html?alt=media" -o www/index.html
           wc -c www/index.html
       - name: Generate icons and splash, sync Android
         run: |
@@ -161,6 +164,7 @@ jobs:
           name: guide-debug-apk
           path: guide-app/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
+
   android-release:
     name: Android (signed release AAB for Play)
     runs-on: ubuntu-latest
@@ -185,6 +189,7 @@ jobs:
         run: npm ci
       - name: Fetch game bundle
         run: |
+          mkdir -p www
           curl -fsSL "https://firebasestorage.googleapis.com/v0/b/command-tower-72fbf.firebasestorage.app/o/site-media%2Fapp-assets-guide%2Findex.html?alt=media" -o www/index.html
           wc -c www/index.html
           md5sum www/index.html
@@ -201,7 +206,7 @@ jobs:
             printf '%s' "$GUIDE_UPLOAD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/guide-upload-keystore.jks"
             PW="$GUIDE_UPLOAD_KEYSTORE_PASSWORD"
             echo "Using GUIDE_UPLOAD_KEYSTORE_B64 secret."
-            else
+          else
             PW="$(openssl rand -base64 24 | tr -d '/+=' | head -c 28)"
             keytool -genkeypair -keystore "$RUNNER_TEMP/guide-upload-keystore.jks" -alias guide-upload -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PW" -keypass "$PW" -dname "CN=Travel Event Staffing LLP, O=Travel Event Staffing LLP, L=Orlando, ST=FL, C=US"
             printf '%s' "$PW" > "$RUNNER_TEMP/guide-keystore-password.txt"
@@ -222,12 +227,12 @@ jobs:
           name: guide-release-aab
           path: guide-app/android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
-        - name: Upload generated keystore (only when secret absent)
-           uses: actions/upload-artifact@v4
-           with:
-            name: guide-upload-keystore
-            path: |
-              ${{ runner.temp }}/guide-upload-keystore.jks
-              ${{ runner.temp }}/guide-upload-keystore.b64.txt
-              ${{ runner.temp }}/guide-keystore-password.txt
-            if-no-files-found: ignore
+      - name: Upload generated keystore (only when secret absent)
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-upload-keystore
+          path: |
+            ${{ runner.temp }}/guide-upload-keystore.jks
+            ${{ runner.temp }}/guide-upload-keystore.b64.txt
+            ${{ runner.temp }}/guide-keystore-password.txt
+          if-no-files-found: ignore
