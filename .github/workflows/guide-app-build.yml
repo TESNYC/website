@@ -223,8 +223,8 @@ jobs:
           path: guide-app/android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
       - name: Upload generated keystore (only when secret absent)
-        uses: actions/upload-artifact@v4
-         with:
+       uses: actions/upload-artifact@v4
+       with:
           name: guide-upload-keystore
           path: |
             ${{ runner.temp }}/guide-upload-keystore.jks
