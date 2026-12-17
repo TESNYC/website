@@ -1,0 +1,1 @@
+# CI downloads the game bundle to www/index.html; directory must exist in checkout.
