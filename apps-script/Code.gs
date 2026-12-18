@@ -1236,7 +1236,80 @@ function readInvoicesDue_() {
     out.push({ row: i + 1, invoice: String(r[0] || ""), client: String(r[1] || ""), sent: fmtDate_(r[2]),
       amount: num_(r[3]), status: String(r[4] || "Open"), note: String(r[5] || "") });
   }
+  // Undo window (Bismark, Dec 18 2026): only the 2 most recently
+  // marked paid invoices carry undoable=true — the cap lives HERE in
+  // the endpoint payload so every page (and every cached copy that
+  // still renders the full list) is bounded by the same data.
+  var undoKeys = invUndoKeys_(out);
+  out.forEach(function (r) {
+    r.undoable = String(r.status).toLowerCase() === "paid" &&
+      undoKeys.indexOf(clientInvoiceNumKey_(r.invoice)) >= 0;
+  });
   return out;
+}
+
+/* ---------- Paid-invoice undo window (Dec 18 2026) ----------
+ * Bismark: "once invoice is processed as approved, it knocks out the
+ * oldest invoice to undo — we should only have two pending invoices
+ * to undo if needed." Marking a third invoice paid pushes the oldest
+ * off the undo list: it stays Paid in the tracker and in Xero, it
+ * just can no longer be undone from the Tower / Trackers UI.
+ * Order (newest first) lives in Tower Settings "invPaidOrder",
+ * stamped by markInvoicePaid, cleared by unmarkInvoicePaid. Paid
+ * rows missing from the list (marked before this rule) seed from
+ * their Xero payment date, newest first. */
+var INV_UNDO_CAP = 2;
+function invPaidOrder_() {
+  try {
+    var arr = JSON.parse(readSetting_("invPaidOrder") || "[]");
+    return Array.isArray(arr) ? arr.map(function (x) { return String(x); }) : [];
+  } catch (e) { return []; }
+}
+function invPaidOrderSave_(arr) {
+  try { writeSetting_("invPaidOrder", JSON.stringify(arr.slice(0, 12))); } catch (e) {}
+}
+function invPaidTouch_(invoice) {
+  var k = clientInvoiceNumKey_(invoice);
+  if (!k) return;
+  var arr = invPaidOrder_().filter(function (x) { return clientInvoiceNumKey_(x) !== k; });
+  arr.unshift(String(invoice));
+  invPaidOrderSave_(arr);
+}
+function invPaidForget_(invoice) {
+  var k = clientInvoiceNumKey_(invoice);
+  if (!k) return;
+  invPaidOrderSave_(invPaidOrder_().filter(function (x) { return clientInvoiceNumKey_(x) !== k; }));
+}
+function invUndoKeys_(rows) {
+  var paidByKey = {};
+  rows.forEach(function (r) {
+    if (String(r.status).toLowerCase() === "paid") {
+      var k = clientInvoiceNumKey_(r.invoice);
+      if (k) paidByKey[k] = true;
+    }
+  });
+  var keys = invPaidOrder_().map(function (x) { return clientInvoiceNumKey_(x); })
+    .filter(function (k, i, a) { return k && paidByKey[k] && a.indexOf(k) === i; });
+  var missing = Object.keys(paidByKey).filter(function (k) { return keys.indexOf(k) < 0; });
+  if (missing.length) {
+    var paidAt = {};
+    try {
+      xeroReadOutbox_().forEach(function (o) {
+        if (o.kind !== "CLIENT_INV_PAY") return;
+        var p = xeroOutboxPayload_(o.detail);
+        if (!p || !p.invoice) return;
+        var k = clientInvoiceNumKey_(p.invoice);
+        if (!k) return;
+        var t = Date.parse(p.paidDate || "") || (o.timestamp ? new Date(o.timestamp).getTime() : 0) || 0;
+        if (!paidAt[k] || t > paidAt[k]) paidAt[k] = t;
+      });
+    } catch (e) { /* Xero module unavailable — number order still seeds */ }
+    missing.sort(function (a, b) {
+      return (paidAt[b] || 0) - (paidAt[a] || 0) || (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0);
+    });
+    keys = keys.concat(missing);
+  }
+  return keys.slice(0, INV_UNDO_CAP);
 }
 
 /* ---------- Tower settings (key/value) ----------
@@ -3143,6 +3216,9 @@ cLast = recC.last; cFirst = recC.first;
       // page. Every list filters Status = Paid out of what's due.
       invoiceSheet_().getRange(iRow, 5).setValue("Paid");
       SpreadsheetApp.flush();
+      // Undo window (Dec 18 2026): this mark-paid becomes the newest
+      // undoable invoice; the oldest falls off the 2-slot list.
+      try { invPaidTouch_(invoiceSheet_().getRange(iRow, 1).getValue()); } catch (eT) {}
       try {
         var iVals = invoiceSheet_().getRange(iRow, 1, 1, 6).getValues()[0];
         xeroOnClientInvoicePaid_({ invoice: String(iVals[0] || ""), client: String(iVals[1] || ""), amount: num_(iVals[3]),
@@ -3157,6 +3233,7 @@ cLast = recC.last; cFirst = recC.first;
       // Undo a mark-paid: the invoice goes back to Open (due to us).
       invoiceSheet_().getRange(uRow, 5).setValue("Open");
       SpreadsheetApp.flush();
+      try { invPaidForget_(invoiceSheet_().getRange(uRow, 1).getValue()); } catch (eF) {}
       try {
         var uVals = invoiceSheet_().getRange(uRow, 1, 1, 6).getValues()[0];
         xeroOnClientInvoiceUnpaid_({ invoice: String(uVals[0] || "") });

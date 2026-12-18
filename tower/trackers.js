@@ -38,7 +38,16 @@ async function loadTrackersInner_() {
     // Open = still owed to us. Paid rows stay on the sheet and list
     // underneath with an Undo button.
     const invOpen = invoices.filter(r => String(r.status).toLowerCase() !== "paid");
-    const invPaid = invoices.filter(r => String(r.status).toLowerCase() === "paid");
+    // Undo window (Bismark, Dec 18 2026): only the 2 most recently
+    // marked paid stay undoable — a third mark-paid knocks the oldest
+    // off (it stays Paid in the tracker + Xero). Endpoint stamps
+    // undoable=true on exactly those two; an older payload falls
+    // back to the newest invoice numbers so cached pages cap too.
+    const invPaidAll = invoices.filter(r => String(r.status).toLowerCase() === "paid");
+    const trkInvNum_ = r => parseInt(String(r.invoice).replace(/[^0-9]/g, ""), 10) || 0;
+    const invPaid = invPaidAll.some(r => typeof r.undoable === "boolean")
+      ? invPaidAll.filter(r => r.undoable)
+      : invPaidAll.slice().sort((a, b) => trkInvNum_(b) - trkInvNum_(a)).slice(0, 2);
     const invTotal = invOpen.reduce((a, r) => a + (Number(r.amount) || 0), 0);
     trkTotals_.inv = invTotal; trkTotals_.invCount = invOpen.length;
     document.getElementById("trkInvTotal").textContent = money(invTotal);

@@ -1239,7 +1239,17 @@ async function loadInvoicesDue(){
     // Open = still owed to us. Paid rows stay on the sheet (Status
     // "Paid") and list below with an Undo button (Bismark, Dec 3).
     const open = rows.filter(r => String(r.status).toLowerCase() !== "paid");
-    const paid = rows.filter(r => String(r.status).toLowerCase() === "paid");
+    // Undo window (Bismark, Dec 18 2026): only the 2 most recently
+    // marked paid stay undoable — marking a third knocks the oldest
+    // off this list (it stays Paid in the tracker + Xero). Endpoint
+    // stamps undoable=true on exactly those two; an older payload
+    // falls back to the newest invoice numbers so cached pages are
+    // capped too.
+    const paidAll = rows.filter(r => String(r.status).toLowerCase() === "paid");
+    const invNum_ = r => parseInt(String(r.invoice).replace(/[^0-9]/g, ""), 10) || 0;
+    const paid = paidAll.some(r => typeof r.undoable === "boolean")
+      ? paidAll.filter(r => r.undoable)
+      : paidAll.slice().sort((a, b) => invNum_(b) - invNum_(a)).slice(0, 2);
     const openTotal = open.reduce((a, r) => a + (Number(r.amount) || 0), 0);
     document.getElementById("invDueCount").textContent = open.length
       ? "(" + open.length + " due)" : "";

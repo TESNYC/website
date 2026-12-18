@@ -13,7 +13,7 @@
  * once with a cache-busting URL. Future Tower ships land on the
  * next app open — no reinstall, no waiting, no cache clearing.
  * On every Tower ship: bump PAGE_BUILD here AND tower/build.json. */
-(function(){var PAGE_BUILD=328;try{
+(function(){var PAGE_BUILD=331;try{
   /* Loop-proof (Dec 15 2026, "still self loading"): see portal shell.
    * URL ?v= + localStorage once-per-build stamp stop reload loops. */
   var urlV=Number(new URLSearchParams(location.search).get("v")||0);
@@ -544,7 +544,7 @@
 <script src="auth.js?v=230"></script>
 <script src="sync.js?v=254"></script>
 <script src="messaging.js?v=17"></script>
-<script src="tower.js?v=317"></script>
+<script src="tower.js?v=318"></script>
 <script src="relays.js?v=2"></script>
 <script src="../portal/ads.js?v=7"></script>
 </div>
