@@ -67,7 +67,7 @@ window.TowerRelays = (() => {
     function seed_(){
       const bId = uid_(), tId = uid_();
       return {
-        pool: [{ id: "pool-1", label: "Pool #1", note: "Number pending purchase" }],
+        pool: [{ id: "pool-1", label: "Pool #1", note: "(551) 410-0885 · relay pool number" }],
         bindings: [{ id: bId, poolId: "pool-1", staffName: "Sample staffer", staffEmail: "",
                      program: "Sample program", clientLabel: "Sample Client — Example Co",
                      boundAt: nowIso_(), active: true, sample: true }],
