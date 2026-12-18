@@ -193,3 +193,16 @@ header h1.tower-head{display:flex;align-items:center;gap:14px}
  * Banner text WITHOUT the gold box (Dec 14 eve: box removed). */
 .app-command-banner{padding:16px;margin-bottom:18px;text-align:center;font-size:clamp(1.4rem,6vw,2rem);letter-spacing:.18em}
 .app-command-banner[hidden]{display:none}
+
+/* Relays board (Phase 1, Dec 18 2026): pool card, thread list,
+ * thread bubbles. Labels only — no raw numbers anywhere. Client
+ * left, staffer right, Bismark stepped-in right with gold edge. */
+.relay-pool-card{border:1px solid var(--gold-deep);border-radius:10px;padding:10px 12px;background:rgba(247,213,123,.05)}
+.relay-thread-row{display:block;width:100%;text-align:left;background:rgba(0,0,0,.35);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:400}
+.relay-thread-row:hover{border-color:var(--gold)}
+.relay-msg{border:1px solid var(--line);border-radius:10px;padding:8px 12px;max-width:85%;white-space:pre-wrap;word-break:break-word}
+.relay-msg-who{color:#b8b8b8;font-size:.78rem;margin-bottom:3px}
+.relay-msg.from-client{justify-self:start;background:rgba(0,0,0,.35)}
+.relay-msg.from-staff{justify-self:end;background:rgba(214,160,60,.14)}
+.relay-msg.from-boss{justify-self:end;background:rgba(214,160,60,.14);border:1px solid var(--gold);border-right:4px solid var(--gold)}
+button.relay-as-on{background:var(--gold-grad);color:#fff;border:0}

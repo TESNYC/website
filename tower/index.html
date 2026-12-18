@@ -59,7 +59,7 @@
 
 <title>Command Tower — Travel Event Staffing</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="tower.css?v=199">
+<link rel="stylesheet" href="tower.css?v=200">
 <link rel="stylesheet" href="login.css?v=2">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="../assets/tes-logo.svg">
@@ -353,6 +353,36 @@
     <div id="dmList" style="display:grid;gap:8px"><p style="color:#b8b8b8">Loading…</p></div>
   </div>
 
+  <div class="panel" id="p-relays">
+    <h2>📡 Relays <span id="relayCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
+    <p class="x-note" style="color:#b8b8b8;margin-bottom:10px">Client texts to the TES pool number land here — never on a staffer's personal phone. Bind the number to a staffer + program + client when a job starts; unbind the moment it ends and the line goes dead both ways. You can watch every thread live and step in as yourself. Labels only — real numbers never appear on this board.</p>
+    <p class="x-note" style="color:var(--gold-light);margin-bottom:10px">Phase 1 preview: bindings and threads are saved on this device only until the endpoint deploy lands (same deploy as doc dates + the guide flag). SMS send/receive wires in with that deploy.</p>
+    <div id="relayPool" style="display:grid;gap:8px;margin-bottom:12px"><p style="color:#b8b8b8">Loading…</p></div>
+    <div class="controls">
+      <label>Staffer <input type="text" id="relayStaffName" placeholder="Type a name, tap the match…" autocomplete="off"></label>
+      <label>Program <input type="text" id="relayProgram" placeholder="e.g. Port Canaveral — Hapag-Lloyd"></label>
+      <label>Client label <input type="text" id="relayClient" placeholder="e.g. Lisa M. — Akorn"></label>
+      <button type="button" id="relayBindBtn">Bind pool number</button>
+      <span id="relayMsg" style="color:#7fc97f"></span>
+    </div>
+    <h3 style="margin:16px 0 6px;color:var(--gold-light);font-size:.95rem">Threads — tap one to open it</h3>
+    <div id="relayThreads" style="display:grid;gap:6px"><p style="color:#b8b8b8">Loading…</p></div>
+    <div id="relayThreadView" style="display:none;margin-top:12px">
+      <h3 id="relayThreadTitle" style="margin:6px 0 2px"></h3>
+      <p id="relayThreadSub" style="color:#b8b8b8;margin:0 0 8px;font-size:.85rem"></p>
+      <div id="relayMsgs" style="display:grid;gap:8px;max-height:420px;overflow:auto;margin-bottom:8px"></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+        <span style="color:#b8b8b8;font-size:.85rem">Send as:</span>
+        <button type="button" class="ghost small" data-relay-as="staff">The staffer</button>
+        <button type="button" class="ghost small" data-relay-as="boss">Step in as Bismark</button>
+      </div>
+      <div style="display:flex;gap:8px">
+        <input id="relayInput" placeholder="Reply on this thread…" style="flex:1">
+        <button type="button" id="relaySend">Send</button>
+      </div>
+    </div>
+  </div>
+
   <div class="panel" id="p-offers">
     <h2>📣 Job Offers <span id="offCount" style="color:#b8b8b8;font-size:.85rem"></span></h2>
     <p class="x-note" style="color:#b8b8b8;margin-bottom:10px">Post an open job to targeted staff — they Accept or Decline in their portal. Accept joins the <strong>first-come queue</strong> — you approve in order, approval creates the shift (green) and alerts them. When spots fill, everyone else gets a <strong>position filled</strong> pop-up. Offers also arrive as a portal message, with push/email by the usual routing.</p>
@@ -514,7 +544,8 @@
 <script src="auth.js?v=230"></script>
 <script src="sync.js?v=254"></script>
 <script src="messaging.js?v=17"></script>
-<script src="tower.js?v=316"></script>
+<script src="tower.js?v=317"></script>
+<script src="relays.js?v=1"></script>
 <script src="../portal/ads.js?v=7"></script>
 </div>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("../sw.js",{updateViaCache:"none"}).then(function(r){if(r&&r.update)r.update()}).catch(function(){})}</script>

@@ -1338,8 +1338,8 @@ const SIZES_KEY = "tesTowerSizes";
  * Settings that night. Reset layout restores THIS — never the factory
  * arrangement. Do not edit these constants unless he re-arranges and
  * says to make the new one the default. */
-const DEFAULT_LAYOUT_ORDER_ = ["p-stats","p-working","p-weather","p-vendor","p-offers","vaPanel","p-trips","p-shiftform","p-documents","p-staffinv","viewas","p-pickups","p-messages","p-clock","p-chats","p-cancels","p-expenses","accounts","p-invoices","p-payroll"];
-const DEFAULT_LAYOUT_SIZES_ = {"p-offers":{"w":1,"h":1},"p-shiftform":{"w":1,"h":1},"p-clock":{"w":2,"h":2},"p-weather":{"w":1,"h":2},"p-documents":{"w":1,"h":2},"p-staffinv":{"w":1,"h":2},"p-trips":{"w":2,"h":2},"p-messages":{"w":2,"h":1},"p-invoices":{"w":1,"h":1},"p-pickups":{"w":2,"h":2},"p-vendor":{"w":2,"h":1},"p-expenses":{"w":2,"h":2},"p-cancels":{"w":1,"h":1},"p-chats":{"w":2,"h":1}};
+const DEFAULT_LAYOUT_ORDER_ = ["p-stats","p-working","p-weather","p-vendor","p-offers","vaPanel","p-trips","p-shiftform","p-documents","p-staffinv","viewas","p-pickups","p-messages","p-clock","p-chats","p-relays","p-cancels","p-expenses","accounts","p-invoices","p-payroll"];
+const DEFAULT_LAYOUT_SIZES_ = {"p-offers":{"w":1,"h":1},"p-shiftform":{"w":1,"h":1},"p-clock":{"w":2,"h":2},"p-weather":{"w":1,"h":2},"p-documents":{"w":1,"h":2},"p-staffinv":{"w":1,"h":2},"p-trips":{"w":2,"h":2},"p-messages":{"w":2,"h":1},"p-invoices":{"w":1,"h":1},"p-pickups":{"w":2,"h":2},"p-vendor":{"w":2,"h":1},"p-expenses":{"w":2,"h":2},"p-cancels":{"w":1,"h":1},"p-chats":{"w":2,"h":1},"p-relays":{"w":2,"h":1}};
 const SIZE_W2_ = { "p-weather": 2, "p-shiftform": 2, "p-clock": 2, "p-offers": 2 };
 let panelSizes = {};
 try { panelSizes = JSON.parse(localStorage.getItem(SIZES_KEY) || "{}") || {}; } catch(e) { panelSizes = {}; }
@@ -3546,6 +3546,7 @@ const PANEL_SUMS_ = {
   "p-invoices": "Invoices clients owe us.",
   "p-messages": "Message all staff, a zone, an event crew, or one person.",
   "p-chats": "Event group chats and office messages.",
+  "p-relays": "Client texts through the TES pool number — bind it, watch the thread, step in.",
   "p-offers": "Post a job and see who answers.",
   "p-cancels": "Staff who cancelled — re-offer the shift from here.",
   "p-trips": "Today's pickups, live status, and the no-show trigger.",
